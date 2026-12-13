@@ -1,0 +1,2651 @@
+{
+ "WoodenChair_01": {
+  "src": "WoodenChair_01",
+  "kind": "prop",
+  "desc": "tall carved Gothic wooden chair (2.27 m high back)",
+  "size": [
+   0.688,
+   2.274,
+   0.658
+  ],
+  "bounds": [
+   -0.3441,
+   0,
+   -0.3292,
+   0.3441,
+   2.2735,
+   0.3291
+  ],
+  "tris": 5999,
+  "verts": 5077,
+  "srcTris": 19992,
+  "alpha": false,
+  "uvRepeat": true,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "WoodenChair_01",
+    "tex": "WoodenChair_01/m0",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.1139,
+     0.0619,
+     0.0521
+    ],
+    "metal": 0.007
+   }
+  ],
+  "front": "+z",
+  "bytes": 107144,
+  "url": "https://polyhaven.com/a/WoodenChair_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Jake Mobley"
+ },
+ "antique_ceramic_vase_01": {
+  "src": "antique_ceramic_vase_01",
+  "kind": "prop",
+  "desc": "antique crackle-glazed ceramic vase",
+  "size": [
+   0.255,
+   0.439,
+   0.255
+  ],
+  "bounds": [
+   -0.1275,
+   0.0003,
+   -0.1275,
+   0.1275,
+   0.4396,
+   0.1275
+  ],
+  "tris": 4000,
+  "verts": 2239,
+  "srcTris": 9408,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "antique_ceramic_vase_01",
+    "tex": "antique_ceramic_vase_01/m0",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.3651,
+     0.3309,
+     0.3377
+    ],
+    "metal": 0.011
+   }
+  ],
+  "front": "+z",
+  "bytes": 55418,
+  "url": "https://polyhaven.com/a/antique_ceramic_vase_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "James Ray Cock"
+ },
+ "boulder_01": {
+  "src": "boulder_01",
+  "kind": "rock",
+  "desc": "jagged boulder with lichen and rust streaks",
+  "size": [
+   1.269,
+   0.999,
+   1.822
+  ],
+  "bounds": [
+   -0.6336,
+   0,
+   -0.9107,
+   0.6353,
+   0.999,
+   0.9108
+  ],
+  "tris": 6000,
+  "verts": 5325,
+  "srcTris": 66122,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "boulder_01",
+    "tex": "boulder_01/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.1735,
+     0.1168,
+     0.0743
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 110622,
+  "url": "https://polyhaven.com/a/boulder_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rico Cilliers"
+ },
+ "branch_a": {
+  "src": "dry_branches_medium_01",
+  "kind": "wood",
+  "desc": "dry fallen branch",
+  "size": [
+   0.322,
+   0.341,
+   1.299
+  ],
+  "bounds": [
+   -0.1615,
+   0,
+   -0.6496,
+   0.1602,
+   0.341,
+   0.6496
+  ],
+  "tris": 1999,
+  "verts": 1413,
+  "srcTris": 5933,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "dry_branches_medium_01",
+    "tex": "dry_branches_medium_01/m0",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.0828,
+     0.0691,
+     0.0538
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 31848,
+  "url": "https://polyhaven.com/a/dry_branches_medium_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rico Cilliers"
+ },
+ "branch_b": {
+  "src": "dry_branches_medium_01",
+  "kind": "wood",
+  "desc": "dry fallen branch",
+  "size": [
+   0.151,
+   0.141,
+   1.039
+  ],
+  "bounds": [
+   -0.0756,
+   0,
+   -0.5193,
+   0.0756,
+   0.1412,
+   0.5193
+  ],
+  "tris": 2000,
+  "verts": 1405,
+  "srcTris": 5254,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "dry_branches_medium_01",
+    "tex": "dry_branches_medium_01/m0",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.0828,
+     0.0691,
+     0.0538
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 31742,
+  "url": "https://polyhaven.com/a/dry_branches_medium_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rico Cilliers"
+ },
+ "branch_c": {
+  "src": "dry_branches_medium_01",
+  "kind": "wood",
+  "desc": "dry fallen branch",
+  "size": [
+   0.13,
+   0.143,
+   0.777
+  ],
+  "bounds": [
+   -0.0642,
+   0,
+   -0.3886,
+   0.0653,
+   0.1433,
+   0.3886
+  ],
+  "tris": 2000,
+  "verts": 1379,
+  "srcTris": 5616,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "dry_branches_medium_01",
+    "tex": "dry_branches_medium_01/m0",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.0828,
+     0.0691,
+     0.0538
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 31378,
+  "url": "https://polyhaven.com/a/dry_branches_medium_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rico Cilliers"
+ },
+ "bull_head": {
+  "src": "bull_head",
+  "kind": "statue",
+  "desc": "dark bronze bull head with gilded horns on a plinth",
+  "size": [
+   0.306,
+   0.433,
+   0.281
+  ],
+  "bounds": [
+   -0.1532,
+   0,
+   -0.1404,
+   0.1532,
+   0.433,
+   0.1404
+  ],
+  "tris": 17148,
+  "verts": 9322,
+  "srcTris": 17148,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "bull_head",
+    "tex": "bull_head/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.0608,
+     0.0384,
+     0.0233
+    ],
+    "metal": 0.786
+   }
+  ],
+  "front": "+z",
+  "bytes": 233468,
+  "url": "https://polyhaven.com/a/bull_head",
+  "license": "CC0 (Poly Haven)",
+  "author": "Tina"
+ },
+ "candelabrum": {
+  "src": "brass_candleholders",
+  "kind": "prop",
+  "desc": "brass candleholder with candle stubs",
+  "size": [
+   0.408,
+   0.802,
+   0.365
+  ],
+  "bounds": [
+   -0.2041,
+   0,
+   -0.1823,
+   0.2041,
+   0.8019,
+   0.1823
+  ],
+  "tris": 4999,
+  "verts": 4284,
+  "srcTris": 32104,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "brass_candleholders_03",
+    "tex": "brass_candleholders/m0",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.3359,
+     0.2362,
+     0.1291
+    ],
+    "metal": 0.741
+   }
+  ],
+  "front": "+z",
+  "bytes": 90042,
+  "url": "https://polyhaven.com/a/brass_candleholders",
+  "license": "CC0 (Poly Haven)",
+  "author": "Tina"
+ },
+ "candleholder_double": {
+  "src": "brass_candleholders",
+  "kind": "prop",
+  "desc": "brass candleholder with candle stubs",
+  "size": [
+   0.261,
+   0.379,
+   0.097
+  ],
+  "bounds": [
+   -0.1306,
+   0,
+   -0.0487,
+   0.1306,
+   0.3792,
+   0.0487
+  ],
+  "tris": 5000,
+  "verts": 3884,
+  "srcTris": 7380,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 2,
+    "name": "brass_candleholders_02",
+    "tex": "brass_candleholders/m2",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.3221,
+     0.2152,
+     0.1109
+    ],
+    "metal": 0.988
+   },
+   {
+    "mat": 3,
+    "name": "brass_candleholders_candles",
+    "tex": "brass_candleholders/m3",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.6771,
+     0.5344,
+     0.3366
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 84460,
+  "url": "https://polyhaven.com/a/brass_candleholders",
+  "license": "CC0 (Poly Haven)",
+  "author": "Tina"
+ },
+ "candlestick_brass": {
+  "src": "brass_candleholders",
+  "kind": "prop",
+  "desc": "brass candleholder with candle stubs",
+  "size": [
+   0.097,
+   0.348,
+   0.097
+  ],
+  "bounds": [
+   -0.0487,
+   0,
+   -0.0487,
+   0.0487,
+   0.3479,
+   0.0487
+  ],
+  "tris": 2364,
+  "verts": 1755,
+  "srcTris": 2364,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 4,
+    "name": "brass_candleholders_01",
+    "tex": "brass_candleholders/m4",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.3911,
+     0.268,
+     0.1377
+    ],
+    "metal": 0.872
+   }
+  ],
+  "front": "+z",
+  "bytes": 38826,
+  "url": "https://polyhaven.com/a/brass_candleholders",
+  "license": "CC0 (Poly Haven)",
+  "author": "Tina"
+ },
+ "dandelion_a": {
+  "src": "dandelion_01",
+  "kind": "plant",
+  "desc": "dandelion rosette with flowers",
+  "size": [
+   0.22,
+   0.164,
+   0.258
+  ],
+  "bounds": [
+   -0.1102,
+   0,
+   -0.1288,
+   0.1102,
+   0.1642,
+   0.1288
+  ],
+  "tris": 5000,
+  "verts": 4929,
+  "srcTris": 23542,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "dandelion_01",
+    "tex": "dandelion_01/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.2273,
+     0.1662,
+     0.0284
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 99078,
+  "url": "https://polyhaven.com/a/dandelion_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "dandelion_b": {
+  "src": "dandelion_01",
+  "kind": "plant",
+  "desc": "dandelion rosette with flowers",
+  "size": [
+   0.202,
+   0.113,
+   0.218
+  ],
+  "bounds": [
+   -0.1009,
+   0,
+   -0.109,
+   0.1009,
+   0.1129,
+   0.109
+  ],
+  "tris": 5000,
+  "verts": 5004,
+  "srcTris": 23358,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "dandelion_01",
+    "tex": "dandelion_01/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.2273,
+     0.1662,
+     0.0284
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 100128,
+  "url": "https://polyhaven.com/a/dandelion_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "dandelion_c": {
+  "src": "dandelion_01",
+  "kind": "plant",
+  "desc": "dandelion rosette with flowers",
+  "size": [
+   0.17,
+   0.101,
+   0.167
+  ],
+  "bounds": [
+   -0.0849,
+   0,
+   -0.0836,
+   0.0849,
+   0.1009,
+   0.0836
+  ],
+  "tris": 3180,
+  "verts": 2169,
+  "srcTris": 3180,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "dandelion_01",
+    "tex": "dandelion_01/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.2273,
+     0.1662,
+     0.0284
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 49518,
+  "url": "https://polyhaven.com/a/dandelion_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "dandelion_d": {
+  "src": "dandelion_01",
+  "kind": "plant",
+  "desc": "dandelion rosette with flowers",
+  "size": [
+   0.122,
+   0.055,
+   0.144
+  ],
+  "bounds": [
+   -0.0611,
+   0,
+   -0.0718,
+   0.0611,
+   0.0554,
+   0.0718
+  ],
+  "tris": 2604,
+  "verts": 1734,
+  "srcTris": 2604,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "dandelion_01",
+    "tex": "dandelion_01/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.2273,
+     0.1662,
+     0.0284
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 39972,
+  "url": "https://polyhaven.com/a/dandelion_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "dandelion_e": {
+  "src": "dandelion_01",
+  "kind": "plant",
+  "desc": "dandelion rosette with flowers",
+  "size": [
+   0.214,
+   0.047,
+   0.205
+  ],
+  "bounds": [
+   -0.1069,
+   0,
+   -0.1026,
+   0.1069,
+   0.0475,
+   0.1026
+  ],
+  "tris": 2080,
+  "verts": 1355,
+  "srcTris": 2080,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "dandelion_01",
+    "tex": "dandelion_01/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.2273,
+     0.1662,
+     0.0284
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 31522,
+  "url": "https://polyhaven.com/a/dandelion_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "dead_tree_trunk": {
+  "src": "dead_tree_trunk",
+  "kind": "wood",
+  "desc": "fallen dead log, cracked bark, broken ends",
+  "size": [
+   3.049,
+   0.29,
+   0.277
+  ],
+  "bounds": [
+   -1.5255,
+   0.0007,
+   -0.1387,
+   1.5233,
+   0.2904,
+   0.1386
+  ],
+  "tris": 6000,
+  "verts": 3638,
+  "srcTris": 101802,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "dead_tree_trunk",
+    "tex": "dead_tree_trunk/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.0454,
+     0.0334,
+     0.0163
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 87004,
+  "url": "https://polyhaven.com/a/dead_tree_trunk",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel"
+ },
+ "fern_02_a": {
+  "src": "fern_02",
+  "kind": "plant",
+  "desc": "fern clump",
+  "size": [
+   0.552,
+   0.287,
+   0.613
+  ],
+  "bounds": [
+   -0.276,
+   0,
+   -0.3067,
+   0.276,
+   0.2868,
+   0.3067
+  ],
+  "tris": 784,
+  "verts": 525,
+  "srcTris": 784,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "fern_02",
+    "tex": "fern_02/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.0694,
+     0.1041,
+     0.0165
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 12126,
+  "url": "https://polyhaven.com/a/fern_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "fern_02_b": {
+  "src": "fern_02",
+  "kind": "plant",
+  "desc": "fern clump",
+  "size": [
+   0.99,
+   0.428,
+   0.894
+  ],
+  "bounds": [
+   -0.4949,
+   0,
+   -0.4468,
+   0.4949,
+   0.4277,
+   0.4468
+  ],
+  "tris": 2384,
+  "verts": 1590,
+  "srcTris": 2384,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "fern_02",
+    "tex": "fern_02/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.0694,
+     0.1041,
+     0.0165
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 36636,
+  "url": "https://polyhaven.com/a/fern_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "fern_02_c": {
+  "src": "fern_02",
+  "kind": "plant",
+  "desc": "fern clump",
+  "size": [
+   0.874,
+   0.349,
+   0.765
+  ],
+  "bounds": [
+   -0.4372,
+   0,
+   -0.3826,
+   0.4372,
+   0.349,
+   0.3826
+  ],
+  "tris": 2248,
+  "verts": 1500,
+  "srcTris": 2248,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "fern_02",
+    "tex": "fern_02/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.0694,
+     0.1041,
+     0.0165
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 34560,
+  "url": "https://polyhaven.com/a/fern_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "fern_02_d": {
+  "src": "fern_02",
+  "kind": "plant",
+  "desc": "fern clump",
+  "size": [
+   0.573,
+   0.213,
+   0.593
+  ],
+  "bounds": [
+   -0.2864,
+   0,
+   -0.2966,
+   0.2864,
+   0.2131,
+   0.2966
+  ],
+  "tris": 816,
+  "verts": 545,
+  "srcTris": 816,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "fern_02",
+    "tex": "fern_02/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.0694,
+     0.1041,
+     0.0165
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 12598,
+  "url": "https://polyhaven.com/a/fern_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "forearm_hand": {
+  "src": "forearm_hand",
+  "kind": "statue",
+  "desc": "plaster life cast of a left forearm and hand, fragment (study for the Greek Slave)",
+  "size": [
+   0.081,
+   0.098,
+   0.321
+  ],
+  "bounds": [
+   -0.0408,
+   0,
+   -0.1605,
+   0.0406,
+   0.0977,
+   0.1605
+  ],
+  "tris": 15000,
+  "verts": 10691,
+  "srcTris": 150000,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "default",
+    "tex": "forearm_hand/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.1645,
+     0.1189,
+     0.066
+    ],
+    "metal": 0.102
+   }
+  ],
+  "front": "+z",
+  "bytes": 239746,
+  "url": "https://3d.si.edu/object/3d/3d_package:7f2659ba-2953-47a5-9358-921da9b0ce16",
+  "license": "CC0 (Smithsonian Open Access, record edanmdm:saam_1968.155.136)",
+  "author": "Hiram Powers (sculptor); Smithsonian American Art Museum"
+ },
+ "gothic_statue": {
+  "src": "gothic_statue",
+  "kind": "statue",
+  "desc": "veiled, crowned robed figure wrapped in chains, holding a book, an anchor-like blade at her side, on a draped stone base; weathered mossy stone",
+  "size": [
+   1.477,
+   1.74,
+   1.564
+  ],
+  "bounds": [
+   -0.7387,
+   0,
+   -0.7819,
+   0.7387,
+   1.7399,
+   0.7819
+  ],
+  "tris": 27739,
+  "verts": 23314,
+  "srcTris": 27739,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "gothic_statue",
+    "tex": "gothic_statue/m0",
+    "px": 2048,
+    "alpha": false,
+    "albedo": [
+     0.127,
+     0.1064,
+     0.0741
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 492902,
+  "url": "https://polyhaven.com/a/gothic_statue",
+  "license": "CC0 (Poly Haven)",
+  "author": "Benny Weimer"
+ },
+ "greek_slave": {
+  "src": "greek_slave",
+  "kind": "statue",
+  "desc": "plaster model of a standing chained female nude (Hiram Powers, \"Model of the Greek Slave\", 19th c.), life size, on a low socle",
+  "size": [
+   0.5,
+   1.683,
+   0.51
+  ],
+  "bounds": [
+   -0.2499,
+   0,
+   -0.255,
+   0.2501,
+   1.6828,
+   0.2547
+  ],
+  "tris": 40000,
+  "verts": 31439,
+  "srcTris": 149999,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "default",
+    "tex": "greek_slave/m0",
+    "px": 1024,
+    "alpha": false,
+    "albedo": [
+     0.1024,
+     0.0698,
+     0.0335
+    ],
+    "metal": 0.102
+   }
+  ],
+  "front": "+z",
+  "bytes": 680218,
+  "url": "https://3d.si.edu/object/3d/3d_package:8edffe56-c358-4c3a-a61f-019f615ccef0",
+  "license": "CC0 (Smithsonian Open Access, record edanmdm:saam_1968.155.8)",
+  "author": "Hiram Powers (sculptor); Smithsonian American Art Museum"
+ },
+ "horse_head": {
+  "src": "horse_head",
+  "kind": "statue",
+  "desc": "antique bronze horse head with mane on a square plinth",
+  "size": [
+   0.215,
+   0.419,
+   0.334
+  ],
+  "bounds": [
+   -0.1075,
+   0,
+   -0.1671,
+   0.1075,
+   0.4187,
+   0.1671
+  ],
+  "tris": 12068,
+  "verts": 6902,
+  "srcTris": 12068,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "horse_head",
+    "tex": "horse_head/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.1629,
+     0.1162,
+     0.0814
+    ],
+    "metal": 0.867
+   }
+  ],
+  "front": "+z",
+  "bytes": 169108,
+  "url": "https://polyhaven.com/a/horse_head",
+  "license": "CC0 (Poly Haven)",
+  "author": "Tina"
+ },
+ "horse_statue_01": {
+  "src": "horse_statue_01",
+  "kind": "statue",
+  "desc": "rearing horse on a round base (a porcelain figurine scan, scaled here to a 2.4 m monument; use it with mat: MARBLE_VEINED / TRAVERTINE / BRONZE)",
+  "size": [
+   1.176,
+   2.399,
+   1.778
+  ],
+  "bounds": [
+   -0.588,
+   0,
+   -0.8891,
+   0.588,
+   2.3987,
+   0.8891
+  ],
+  "tris": 16000,
+  "verts": 9212,
+  "srcTris": 22388,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "horse_statue_01",
+    "tex": "horse_statue_01/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.5947,
+     0.5625,
+     0.5336
+    ],
+    "metal": 0
+   },
+   {
+    "mat": 1,
+    "name": "horse_statue_01_base",
+    "tex": "horse_statue_01/m1",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.5947,
+     0.5625,
+     0.5336
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 225052,
+  "url": "https://polyhaven.com/a/horse_statue_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rico Cilliers"
+ },
+ "lantern_chandelier_01": {
+  "src": "lantern_chandelier_01",
+  "kind": "prop",
+  "desc": "brass lantern chandelier, glass panes gone (hangs from its top: origin is at the bottom, height ~0.88 m)",
+  "size": [
+   0.579,
+   0.878,
+   0.575
+  ],
+  "bounds": [
+   -0.2896,
+   0,
+   -0.2873,
+   0.2896,
+   0.8776,
+   0.2873
+  ],
+  "tris": 4000,
+  "verts": 3994,
+  "srcTris": 5759,
+  "alpha": false,
+  "uvRepeat": true,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "lantern_chandelier_01",
+    "tex": "lantern_chandelier_01/m0",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.1523,
+     0.0855,
+     0.0489
+    ],
+    "metal": 0.785
+   }
+  ],
+  "front": "+z",
+  "bytes": 79988,
+  "url": "https://polyhaven.com/a/lantern_chandelier_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kirill Sannikov"
+ },
+ "lion_head": {
+  "src": "lion_head",
+  "kind": "statue",
+  "desc": "carved lion head with flowing mane on a square plinth, dark weathered wood/bronze patina",
+  "size": [
+   0.321,
+   0.436,
+   0.207
+  ],
+  "bounds": [
+   -0.1604,
+   0,
+   -0.1033,
+   0.1604,
+   0.4364,
+   0.1033
+  ],
+  "tris": 20000,
+  "verts": 11210,
+  "srcTris": 47214,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "lion_head",
+    "tex": "lion_head/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.1363,
+     0.1155,
+     0.0951
+    ],
+    "metal": 0.992
+   }
+  ],
+  "front": "+z",
+  "bytes": 277012,
+  "url": "https://polyhaven.com/a/lion_head",
+  "license": "CC0 (Poly Haven)",
+  "author": "Tina"
+ },
+ "marble_bust_01": {
+  "src": "marble_bust_01",
+  "kind": "statue",
+  "desc": "classical marble bust of a man (anonymous, Roman style) on a round socle; polished white marble",
+  "size": [
+   0.272,
+   0.515,
+   0.3
+  ],
+  "bounds": [
+   -0.1359,
+   0,
+   -0.1499,
+   0.1359,
+   0.5149,
+   0.1499
+  ],
+  "tris": 17456,
+  "verts": 9746,
+  "srcTris": 17456,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "marble_bust_01",
+    "tex": "marble_bust_01/m0",
+    "px": 1024,
+    "alpha": false,
+    "albedo": [
+     0.3571,
+     0.3218,
+     0.262
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 241252,
+  "url": "https://polyhaven.com/a/marble_bust_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rico Cilliers"
+ },
+ "metal_jug": {
+  "src": "metal_jug",
+  "kind": "prop",
+  "desc": "chipped enamel/metal milk jug",
+  "size": [
+   0.197,
+   0.288,
+   0.195
+  ],
+  "bounds": [
+   -0.0984,
+   0,
+   -0.0977,
+   0.0983,
+   0.2875,
+   0.0977
+  ],
+  "tris": 2500,
+  "verts": 1531,
+  "srcTris": 6040,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "metal_jug",
+    "tex": "metal_jug/m0",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.3336,
+     0.3518,
+     0.2992
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 36506,
+  "url": "https://polyhaven.com/a/metal_jug",
+  "license": "CC0 (Poly Haven)",
+  "author": "Anzor Lezhava"
+ },
+ "nettle_med_a": {
+  "src": "nettle_plant",
+  "kind": "plant",
+  "desc": "young stinging nettle",
+  "size": [
+   0.077,
+   0.131,
+   0.089
+  ],
+  "bounds": [
+   -0.0386,
+   0,
+   -0.0445,
+   0.0386,
+   0.1315,
+   0.0445
+  ],
+  "tris": 4000,
+  "verts": 2733,
+  "srcTris": 5896,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "nettle_plant",
+    "tex": "nettle_plant/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.1027,
+     0.1055,
+     0.0364
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 62334,
+  "url": "https://polyhaven.com/a/nettle_plant",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "nettle_med_b": {
+  "src": "nettle_plant",
+  "kind": "plant",
+  "desc": "young stinging nettle",
+  "size": [
+   0.065,
+   0.105,
+   0.066
+  ],
+  "bounds": [
+   -0.0327,
+   0,
+   -0.0331,
+   0.0327,
+   0.1046,
+   0.0331
+  ],
+  "tris": 4000,
+  "verts": 2704,
+  "srcTris": 5664,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "nettle_plant",
+    "tex": "nettle_plant/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.1027,
+     0.1055,
+     0.0364
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 61928,
+  "url": "https://polyhaven.com/a/nettle_plant",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "nettle_small_a": {
+  "src": "nettle_plant",
+  "kind": "plant",
+  "desc": "young stinging nettle",
+  "size": [
+   0.064,
+   0.063,
+   0.043
+  ],
+  "bounds": [
+   -0.0321,
+   0,
+   -0.0217,
+   0.0321,
+   0.0626,
+   0.0217
+  ],
+  "tris": 3592,
+  "verts": 2259,
+  "srcTris": 3592,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "nettle_plant",
+    "tex": "nettle_plant/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.1027,
+     0.1055,
+     0.0364
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 53250,
+  "url": "https://polyhaven.com/a/nettle_plant",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "nettle_small_b": {
+  "src": "nettle_plant",
+  "kind": "plant",
+  "desc": "young stinging nettle",
+  "size": [
+   0.06,
+   0.022,
+   0.039
+  ],
+  "bounds": [
+   -0.0299,
+   0,
+   -0.0193,
+   0.0299,
+   0.0217,
+   0.0193
+  ],
+  "tris": 1088,
+  "verts": 720,
+  "srcTris": 1088,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "nettle_plant",
+    "tex": "nettle_plant/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.1027,
+     0.1055,
+     0.0364
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 16680,
+  "url": "https://polyhaven.com/a/nettle_plant",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "nettle_tall_a": {
+  "src": "nettle_plant",
+  "kind": "plant",
+  "desc": "young stinging nettle",
+  "size": [
+   0.104,
+   0.217,
+   0.09
+  ],
+  "bounds": [
+   -0.0518,
+   0,
+   -0.045,
+   0.0518,
+   0.2168,
+   0.045
+  ],
+  "tris": 4000,
+  "verts": 2832,
+  "srcTris": 6984,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "nettle_plant",
+    "tex": "nettle_plant/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.1027,
+     0.1055,
+     0.0364
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 63720,
+  "url": "https://polyhaven.com/a/nettle_plant",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "nettle_tall_b": {
+  "src": "nettle_plant",
+  "kind": "plant",
+  "desc": "young stinging nettle",
+  "size": [
+   0.082,
+   0.193,
+   0.095
+  ],
+  "bounds": [
+   -0.0412,
+   0,
+   -0.0473,
+   0.0412,
+   0.1927,
+   0.0473
+  ],
+  "tris": 4000,
+  "verts": 2963,
+  "srcTris": 8080,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "nettle_plant",
+    "tex": "nettle_plant/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.1027,
+     0.1055,
+     0.0364
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 65554,
+  "url": "https://polyhaven.com/a/nettle_plant",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "old_bed_frame": {
+  "src": "old_bed_frame",
+  "kind": "prop",
+  "desc": "old iron bed frame, chipped white paint and rust, wire mesh base",
+  "size": [
+   0.905,
+   1.185,
+   2.002
+  ],
+  "bounds": [
+   -0.4523,
+   0,
+   -1.0009,
+   0.4523,
+   1.1851,
+   1.0009
+  ],
+  "tris": 7721,
+  "verts": 6206,
+  "srcTris": 49990,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "old_bed_frame",
+    "tex": "old_bed_frame/m0",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.1846,
+     0.1479,
+     0.1195
+    ],
+    "metal": 0.091
+   }
+  ],
+  "front": "+z",
+  "bytes": 133282,
+  "url": "https://polyhaven.com/a/old_bed_frame",
+  "license": "CC0 (Poly Haven)",
+  "author": "Luca B"
+ },
+ "rock_moss_a": {
+  "src": "rock_moss_set_01",
+  "kind": "rock",
+  "desc": "mossy forest rock",
+  "size": [
+   2.238,
+   1.471,
+   3.364
+  ],
+  "bounds": [
+   -1.1188,
+   0.0015,
+   -1.68,
+   1.1188,
+   1.4727,
+   1.6844
+  ],
+  "tris": 3000,
+  "verts": 1945,
+  "srcTris": 11000,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_01",
+    "tex": "rock_moss_set_01/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.079,
+     0.0518,
+     0.0233
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 45302,
+  "url": "https://polyhaven.com/a/rock_moss_set_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "rock_moss_b": {
+  "src": "rock_moss_set_01",
+  "kind": "rock",
+  "desc": "mossy forest rock",
+  "size": [
+   2.655,
+   1.262,
+   3.248
+  ],
+  "bounds": [
+   -1.3277,
+   0,
+   -1.616,
+   1.3277,
+   1.262,
+   1.6319
+  ],
+  "tris": 3000,
+  "verts": 2036,
+  "srcTris": 10996,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_01",
+    "tex": "rock_moss_set_01/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.079,
+     0.0518,
+     0.0233
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 46576,
+  "url": "https://polyhaven.com/a/rock_moss_set_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "rock_moss_c": {
+  "src": "rock_moss_set_01",
+  "kind": "rock",
+  "desc": "mossy forest rock",
+  "size": [
+   2.108,
+   1.1,
+   2.08
+  ],
+  "bounds": [
+   -1.0538,
+   0,
+   -1.0398,
+   1.0543,
+   1.0997,
+   1.0398
+  ],
+  "tris": 3000,
+  "verts": 1736,
+  "srcTris": 5000,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_01",
+    "tex": "rock_moss_set_01/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.079,
+     0.0518,
+     0.0233
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 42376,
+  "url": "https://polyhaven.com/a/rock_moss_set_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "rock_moss_d": {
+  "src": "rock_moss_set_01",
+  "kind": "rock",
+  "desc": "mossy forest rock",
+  "size": [
+   2.128,
+   1.768,
+   1.964
+  ],
+  "bounds": [
+   -1.0638,
+   0,
+   -0.9824,
+   1.0638,
+   1.7683,
+   0.982
+  ],
+  "tris": 3000,
+  "verts": 1805,
+  "srcTris": 10589,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_01",
+    "tex": "rock_moss_set_01/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.079,
+     0.0518,
+     0.0233
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 43342,
+  "url": "https://polyhaven.com/a/rock_moss_set_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "rock_moss_e": {
+  "src": "rock_moss_set_01",
+  "kind": "rock",
+  "desc": "mossy forest rock",
+  "size": [
+   1.814,
+   1.205,
+   2.998
+  ],
+  "bounds": [
+   -0.9057,
+   0,
+   -1.4993,
+   0.9087,
+   1.2049,
+   1.4986
+  ],
+  "tris": 3000,
+  "verts": 1688,
+  "srcTris": 16548,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_01",
+    "tex": "rock_moss_set_01/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.079,
+     0.0518,
+     0.0233
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 41704,
+  "url": "https://polyhaven.com/a/rock_moss_set_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "rock_moss_f": {
+  "src": "rock_moss_set_01",
+  "kind": "rock",
+  "desc": "mossy forest rock",
+  "size": [
+   2.126,
+   1.259,
+   2.749
+  ],
+  "bounds": [
+   -1.063,
+   0,
+   -1.3787,
+   1.063,
+   1.2588,
+   1.3703
+  ],
+  "tris": 3000,
+  "verts": 1724,
+  "srcTris": 8994,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_01",
+    "tex": "rock_moss_set_01/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.079,
+     0.0518,
+     0.0233
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 42208,
+  "url": "https://polyhaven.com/a/rock_moss_set_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "rock_moss_g": {
+  "src": "rock_moss_set_02",
+  "kind": "rock",
+  "desc": "weathered rock with moss in the crevices",
+  "size": [
+   1.693,
+   0.744,
+   1.215
+  ],
+  "bounds": [
+   -0.8465,
+   0.0009,
+   -0.6076,
+   0.8465,
+   0.7448,
+   0.6076
+  ],
+  "tris": 2500,
+  "verts": 1477,
+  "srcTris": 9826,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_02",
+    "tex": "rock_moss_set_02/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.0914,
+     0.0807,
+     0.0509
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 35750,
+  "url": "https://polyhaven.com/a/rock_moss_set_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "rock_moss_h": {
+  "src": "rock_moss_set_02",
+  "kind": "rock",
+  "desc": "weathered rock with moss in the crevices",
+  "size": [
+   1.206,
+   0.525,
+   0.984
+  ],
+  "bounds": [
+   -0.6032,
+   0.0023,
+   -0.4918,
+   0.603,
+   0.5269,
+   0.4918
+  ],
+  "tris": 2500,
+  "verts": 1378,
+  "srcTris": 8000,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_02",
+    "tex": "rock_moss_set_02/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.0914,
+     0.0807,
+     0.0509
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 34364,
+  "url": "https://polyhaven.com/a/rock_moss_set_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "rock_moss_i": {
+  "src": "rock_moss_set_02",
+  "kind": "rock",
+  "desc": "weathered rock with moss in the crevices",
+  "size": [
+   1.629,
+   0.607,
+   1.011
+  ],
+  "bounds": [
+   -0.8145,
+   0,
+   -0.5057,
+   0.8145,
+   0.6068,
+   0.5057
+  ],
+  "tris": 2500,
+  "verts": 1376,
+  "srcTris": 7894,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_02",
+    "tex": "rock_moss_set_02/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.0914,
+     0.0807,
+     0.0509
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 34336,
+  "url": "https://polyhaven.com/a/rock_moss_set_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "rock_moss_j": {
+  "src": "rock_moss_set_02",
+  "kind": "rock",
+  "desc": "weathered rock with moss in the crevices",
+  "size": [
+   2.199,
+   0.768,
+   1.552
+  ],
+  "bounds": [
+   -1.0997,
+   0,
+   -0.7758,
+   1.0988,
+   0.7685,
+   0.7758
+  ],
+  "tris": 2500,
+  "verts": 1385,
+  "srcTris": 8000,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_02",
+    "tex": "rock_moss_set_02/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.0914,
+     0.0807,
+     0.0509
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 34462,
+  "url": "https://polyhaven.com/a/rock_moss_set_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "rock_moss_k": {
+  "src": "rock_moss_set_02",
+  "kind": "rock",
+  "desc": "weathered rock with moss in the crevices",
+  "size": [
+   1.954,
+   1.311,
+   1.527
+  ],
+  "bounds": [
+   -0.9768,
+   0,
+   -0.7644,
+   0.9768,
+   1.3105,
+   0.7622
+  ],
+  "tris": 2500,
+  "verts": 1434,
+  "srcTris": 8000,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_02",
+    "tex": "rock_moss_set_02/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.0914,
+     0.0807,
+     0.0509
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 35148,
+  "url": "https://polyhaven.com/a/rock_moss_set_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "rock_moss_l": {
+  "src": "rock_moss_set_02",
+  "kind": "rock",
+  "desc": "weathered rock with moss in the crevices",
+  "size": [
+   1.578,
+   0.736,
+   1.443
+  ],
+  "bounds": [
+   -0.7898,
+   0,
+   -0.7217,
+   0.788,
+   0.736,
+   0.7217
+  ],
+  "tris": 2499,
+  "verts": 1515,
+  "srcTris": 7999,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_02",
+    "tex": "rock_moss_set_02/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.0914,
+     0.0807,
+     0.0509
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 36276,
+  "url": "https://polyhaven.com/a/rock_moss_set_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "rock_moss_m": {
+  "src": "rock_moss_set_02",
+  "kind": "rock",
+  "desc": "weathered rock with moss in the crevices",
+  "size": [
+   2.091,
+   1.256,
+   1.138
+  ],
+  "bounds": [
+   -1.0457,
+   0,
+   -0.5689,
+   1.0457,
+   1.2564,
+   0.5691
+  ],
+  "tris": 2500,
+  "verts": 1447,
+  "srcTris": 7928,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "rock_moss_set_02",
+    "tex": "rock_moss_set_02/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.0914,
+     0.0807,
+     0.0509
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 35330,
+  "url": "https://polyhaven.com/a/rock_moss_set_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Kless Gyzen"
+ },
+ "root_cluster_01": {
+  "src": "root_cluster_01",
+  "kind": "wood",
+  "desc": "tangle of big exposed tree roots on a forest-floor mound",
+  "size": [
+   4.122,
+   1.507,
+   2.682
+  ],
+  "bounds": [
+   -2.0603,
+   0,
+   -1.3414,
+   2.0614,
+   1.5069,
+   1.3409
+  ],
+  "tris": 8999,
+  "verts": 5724,
+  "srcTris": 225261,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "root_cluster_01",
+    "tex": "root_cluster_01/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.1288,
+     0.0645,
+     0.032
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 134202,
+  "url": "https://polyhaven.com/a/root_cluster_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Jenelle van Heerden, Rico Cilliers"
+ },
+ "shrub_04": {
+  "src": "shrub_04",
+  "kind": "plant",
+  "desc": "four low glossy-leaved shrub branches (young laurel-like undergrowth)",
+  "size": [
+   0.583,
+   0.219,
+   0.145
+  ],
+  "bounds": [
+   -0.2914,
+   0,
+   -0.0725,
+   0.2917,
+   0.219,
+   0.0727
+  ],
+  "tris": 7999,
+  "verts": 7374,
+  "srcTris": 27327,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "shrub_04",
+    "tex": "shrub_04/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.1904,
+     0.1512,
+     0.0879
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 151302,
+  "url": "https://polyhaven.com/a/shrub_04",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rico Cilliers"
+ },
+ "shrub_sorrel_01": {
+  "src": "shrub_sorrel_01",
+  "kind": "plant",
+  "desc": "patch of small wood-sorrel clumps with pink flowers",
+  "size": [
+   0.352,
+   0.058,
+   0.146
+  ],
+  "bounds": [
+   -0.176,
+   0,
+   -0.0732,
+   0.176,
+   0.058,
+   0.0732
+  ],
+  "tris": 3319,
+  "verts": 2844,
+  "srcTris": 3319,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "shrub_sorrel_01",
+    "tex": "shrub_sorrel_01/m0",
+    "px": 256,
+    "alpha": true,
+    "albedo": [
+     0.1511,
+     0.1589,
+     0.0724
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 59802,
+  "url": "https://polyhaven.com/a/shrub_sorrel_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rico Cilliers"
+ },
+ "street_rat": {
+  "src": "street_rat",
+  "kind": "prop",
+  "desc": "rat",
+  "size": [
+   0.032,
+   0.034,
+   0.148
+  ],
+  "bounds": [
+   -0.016,
+   0,
+   -0.0741,
+   0.016,
+   0.0339,
+   0.0742
+  ],
+  "tris": 1999,
+  "verts": 1537,
+  "srcTris": 57216,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "street_rat",
+    "tex": "street_rat/m0",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.0454,
+     0.0304,
+     0.0209
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 33584,
+  "url": "https://polyhaven.com/a/street_rat",
+  "license": "CC0 (Poly Haven)",
+  "author": "Sean Buckley"
+ },
+ "tree_stump_01": {
+  "src": "tree_stump_01",
+  "kind": "wood",
+  "desc": "decayed tree stump with exposed roots and leaf-littered soil base",
+  "size": [
+   1.426,
+   0.571,
+   1.59
+  ],
+  "bounds": [
+   -0.7128,
+   0.0002,
+   -0.795,
+   0.7128,
+   0.5711,
+   0.7952
+  ],
+  "tris": 5999,
+  "verts": 4001,
+  "srcTris": 41046,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "tree_stump_01",
+    "tex": "tree_stump_01/m0",
+    "px": 512,
+    "alpha": false,
+    "albedo": [
+     0.1213,
+     0.0849,
+     0.0454
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 92080,
+  "url": "https://polyhaven.com/a/tree_stump_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel"
+ },
+ "weed_02_a": {
+  "src": "weed_plant_02",
+  "kind": "plant",
+  "desc": "small weed rosette with reddish stems",
+  "size": [
+   0.219,
+   0.072,
+   0.291
+  ],
+  "bounds": [
+   -0.1097,
+   0,
+   -0.1455,
+   0.1097,
+   0.0725,
+   0.1455
+  ],
+  "tris": 2967,
+  "verts": 1756,
+  "srcTris": 2967,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "weed_plant_02",
+    "tex": "weed_plant_02/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.0759,
+     0.0853,
+     0.0177
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 42458,
+  "url": "https://polyhaven.com/a/weed_plant_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "weed_02_b": {
+  "src": "weed_plant_02",
+  "kind": "plant",
+  "desc": "small weed rosette with reddish stems",
+  "size": [
+   0.188,
+   0.068,
+   0.199
+  ],
+  "bounds": [
+   -0.0938,
+   0,
+   -0.0993,
+   0.0938,
+   0.0677,
+   0.0993
+  ],
+  "tris": 2273,
+  "verts": 1345,
+  "srcTris": 2273,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "weed_plant_02",
+    "tex": "weed_plant_02/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.0759,
+     0.0853,
+     0.0177
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 32540,
+  "url": "https://polyhaven.com/a/weed_plant_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "weed_02_c": {
+  "src": "weed_plant_02",
+  "kind": "plant",
+  "desc": "small weed rosette with reddish stems",
+  "size": [
+   0.142,
+   0.055,
+   0.143
+  ],
+  "bounds": [
+   -0.0712,
+   0,
+   -0.0717,
+   0.0712,
+   0.0549,
+   0.0717
+  ],
+  "tris": 1766,
+  "verts": 1049,
+  "srcTris": 1766,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "weed_plant_02",
+    "tex": "weed_plant_02/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.0759,
+     0.0853,
+     0.0177
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 25354,
+  "url": "https://polyhaven.com/a/weed_plant_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "weed_02_d": {
+  "src": "weed_plant_02",
+  "kind": "plant",
+  "desc": "small weed rosette with reddish stems",
+  "size": [
+   0.154,
+   0.039,
+   0.108
+  ],
+  "bounds": [
+   -0.077,
+   0,
+   -0.0541,
+   0.077,
+   0.0389,
+   0.0541
+  ],
+  "tris": 1928,
+  "verts": 1140,
+  "srcTris": 1928,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "weed_plant_02",
+    "tex": "weed_plant_02/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.0759,
+     0.0853,
+     0.0177
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 27600,
+  "url": "https://polyhaven.com/a/weed_plant_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "weed_02_e": {
+  "src": "weed_plant_02",
+  "kind": "plant",
+  "desc": "small weed rosette with reddish stems",
+  "size": [
+   0.119,
+   0.04,
+   0.061
+  ],
+  "bounds": [
+   -0.0596,
+   0,
+   -0.0305,
+   0.0596,
+   0.0401,
+   0.0305
+  ],
+  "tris": 2182,
+  "verts": 1294,
+  "srcTris": 2182,
+  "alpha": true,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "weed_plant_02",
+    "tex": "weed_plant_02/m0",
+    "px": 512,
+    "alpha": true,
+    "albedo": [
+     0.0759,
+     0.0853,
+     0.0177
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 31280,
+  "url": "https://polyhaven.com/a/weed_plant_02",
+  "license": "CC0 (Poly Haven)",
+  "author": "Rob Tuytel, Rico Cilliers"
+ },
+ "wine_barrel_01": {
+  "src": "wine_barrel_01",
+  "kind": "prop",
+  "desc": "oak barrel with iron hoops",
+  "size": [
+   0.742,
+   0.87,
+   0.752
+  ],
+  "bounds": [
+   -0.371,
+   0.0009,
+   -0.378,
+   0.371,
+   0.8704,
+   0.3741
+  ],
+  "tris": 4000,
+  "verts": 5044,
+  "srcTris": 10820,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "wine_barrel_01",
+    "tex": "wine_barrel_01/m0",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.1067,
+     0.0604,
+     0.0337
+    ],
+    "metal": 0.11
+   }
+  ],
+  "front": "+z",
+  "bytes": 94688,
+  "url": "https://polyhaven.com/a/wine_barrel_01",
+  "license": "CC0 (Poly Haven)",
+  "author": "James Ray Cock"
+ },
+ "wooden_candlestick": {
+  "src": "wooden_candlestick",
+  "kind": "prop",
+  "desc": "turned wooden candlestick with a melted candle",
+  "size": [
+   0.097,
+   0.219,
+   0.098
+  ],
+  "bounds": [
+   -0.0484,
+   0,
+   -0.0493,
+   0.0485,
+   0.2194,
+   0.049
+  ],
+  "tris": 1500,
+  "verts": 902,
+  "srcTris": 212992,
+  "alpha": false,
+  "uvRepeat": false,
+  "slots": [
+   {
+    "mat": 0,
+    "name": "wooden_candlestick",
+    "tex": "wooden_candlestick/m0",
+    "px": 256,
+    "alpha": false,
+    "albedo": [
+     0.1366,
+     0.075,
+     0.0469
+    ],
+    "metal": 0
+   }
+  ],
+  "front": "+z",
+  "bytes": 21700,
+  "url": "https://polyhaven.com/a/wooden_candlestick",
+  "license": "CC0 (Poly Haven)",
+  "author": "Josh Dean"
+ }
+}

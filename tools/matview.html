@@ -1,0 +1,261 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>matview — procedural material layers</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ccc; font: 12px/1.35 ui-monospace, Menlo, monospace; overflow: hidden; }
+  canvas { position: absolute; left: 0; top: 0; }
+  #labels div { position: absolute; color: #fff; background: rgba(0,0,0,.55); padding: 1px 4px; pointer-events: none; white-space: pre; }
+  #log { position: absolute; right: 0; bottom: 0; max-width: 60vw; max-height: 60vh; overflow: auto; margin: 0; padding: 6px 8px;
+         background: rgba(0,0,0,.78); white-space: pre; font-size: 11px; }
+  #log.hidden { display: none; }
+  #bar { position: absolute; left: 0; bottom: 0; height: 4px; background: #c96; width: 0; }
+</style>
+</head>
+<body>
+<div id="labels"></div>
+<pre id="log"></pre>
+<div id="bar"></div>
+<script type="module">
+// matview: test bench for src/materials.js
+//
+// URL params
+//   layer=N | NAME   show one layer as a sheet (big lit plane + 0.5 m close-up + albedo/rough/normal/height/ao/seams);
+//                    omitted / -1 = grid of all layers (lit)
+//   view=sheet|lit|sphere|albedo|normal|rough|height|ao   single-panel view of the layer (default sheet)
+//   close            close-up: plane spans 0.5 m (arm's length) instead of one repeat
+//   m=<metres>       plane span in metres (overrides close / tile)
+//   tile=<n>         repeats across the plane (default 1; 2 = seam check)
+//   off=u,v          plane offset in repeats
+//   el=<deg> az=<deg> sun elevation / azimuth (default 14 / 135: low warm raking light from upper left)
+//   size=<px>        texture size (default 1024)
+//   log              show timing + albedo stats table;   cold / bench / coldtrials=N timing modes
+// Console: show({ layer, view, m, tile, el, az, off:[u,v] }) re-draws synchronously without regenerating.
+import * as THREE from '../vendor/three.module.min.js';
+import { MATS } from '../world/defs.js';
+import { createMaterialTextures, MAT_RELIEF } from '../src/materials.js';
+
+const Q = new URLSearchParams(location.search);
+const byName = (s) => { if (s == null) return -1; const i = MATS.findIndex((m) => m.name === String(s).toUpperCase()); return i >= 0 ? i : +s; };
+const st = {
+  layer: byName(Q.get('layer')),
+  view: Q.get('view') || 'sheet',
+  m: Q.has('m') ? +Q.get('m') : (Q.has('close') ? 0.5 : 0),
+  tile: +(Q.get('tile') || 1),
+  el: +(Q.get('el') || 14), az: +(Q.get('az') || 135),
+  off: (Q.get('off') || '0,0').split(',').map(Number),
+  coff: (Q.get('coff') || '0.3,0.3').split(',').map(Number),   // close-up panel offset (repeats)
+};
+const SIZE = +(Q.get('size') || 1024);
+const logEl = document.getElementById('log');
+const log = (s) => { logEl.textContent += s + '\n'; console.log(s); };
+if (!Q.has('log')) logEl.classList.add('hidden');
+window.addEventListener('error', (e) => { logEl.classList.remove('hidden'); log('ERROR: ' + e.message); });
+window.addEventListener('unhandledrejection', (e) => { logEl.classList.remove('hidden'); log('ERROR: ' + (e.reason?.stack || e.reason)); });
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.debug.onShaderError = (gl, program, vs, fs) => {
+  logEl.classList.remove('hidden');
+  const flog = gl.getShaderInfoLog(fs);
+  log('SHADER ERROR\n' + gl.getProgramInfoLog(program) + '\nFS: ' + flog);
+  console.error('SHADER ERROR ' + flog);
+};
+document.body.prepend(renderer.domElement);
+const gl = renderer.getContext();
+const bar = document.getElementById('bar');
+
+if (Q.has('nobatch')) globalThis.__MATGEN_NOBATCH = true;
+if (Q.has('coldtrials')) {   // repeated cold-compile timings (fresh module + shader-cache bust each time)
+  for (let k = 0; k < +Q.get('coldtrials'); k++) {
+    globalThis.__MATGEN_BUST = (Math.random() * 1000 + 1).toFixed(4);
+    const mod = await import('../src/materials.js?trial=' + k + '_' + Date.now());
+    const ta = performance.now();
+    const rr = await mod.createMaterialTextures(renderer, THREE, SIZE);
+    const p = new Uint8Array(4); renderer.readRenderTargetPixels(rr._targets.normalHeight, 0, 0, 1, 1, p);
+    log(`cold trial ${k}: ${(performance.now() - ta).toFixed(0)} ms  [compileAsync ${rr.timings.compileMs.toFixed(0)}]  per-layer ${rr.timings.perLayer.map((v) => v.toFixed(0)).join(' ')}`);
+    rr._targets.albedoRough.dispose(); rr._targets.normalHeight.dispose();
+  }
+  delete globalThis.__MATGEN_BUST;
+}
+if (Q.has('cold')) globalThis.__MATGEN_BUST = (Math.random() * 1000 + 1).toFixed(4);
+const t0 = performance.now();
+let res = await createMaterialTextures(renderer, THREE, SIZE, (p) => { bar.style.width = (p * 100).toFixed(1) + '%'; });
+const px = new Uint8Array(4);
+renderer.readRenderTargetPixels(res._targets.normalHeight, 0, 0, 1, 1, px);   // force GPU completion
+const genMs = performance.now() - t0;
+window.__genMs = genMs;
+log(`generation (incl. shader compile${Q.has('cold') ? ', cold' : ''}): ${genMs.toFixed(0)} ms   [compileAsync ${res.timings.compileMs.toFixed(0)} ms, draw submit ${res.timings.drawMs.toFixed(0)} ms]  layers=${MATS.length}`);
+log('per-layer submit ms: ' + res.timings.perLayer.map((v, i) => i + ':' + v.toFixed(0)).join(' '));
+if (Q.has('bench')) {
+  for (let k = 0; k < 2; k++) {
+    res._targets.albedoRough.dispose(); res._targets.normalHeight.dispose();
+    const ta = performance.now();
+    res = await createMaterialTextures(renderer, THREE, SIZE);
+    renderer.readRenderTargetPixels(res._targets.normalHeight, 0, 0, 1, 1, px);
+    log(`generation (warm #${k + 1}): ${(performance.now() - ta).toFixed(0)} ms`);
+  }
+}
+bar.style.display = 'none';
+
+// ---------------- viewer shader ------------------------------------------------------------------
+// uMode: 0 lit plane, 1 albedo, 2 normal, 3 rough, 4 height, 5 ao, 6 lit sphere
+const MODES = { lit: 0, albedo: 1, normal: 2, rough: 3, height: 4, ao: 5, sphere: 6 };
+const viewMat = new THREE.RawShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  uniforms: { tA: { value: res.albedoRough }, tN: { value: res.normalHeight }, uLayer: { value: 0 }, uMode: { value: 0 },
+              uMetal: { value: 0 }, uSpan: { value: 1 }, uOff: { value: new THREE.Vector2() }, uL: { value: new THREE.Vector3(0, 0, 1) },
+              uAspect: { value: 1 } },
+  vertexShader: `precision highp float; in vec3 position; out vec2 vUv;
+    void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `precision highp float; precision highp sampler2DArray;
+    uniform sampler2DArray tA, tN; uniform int uLayer, uMode; uniform float uMetal, uSpan, uAspect; uniform vec2 uOff; uniform vec3 uL;
+    in vec2 vUv; out vec4 fragColor;
+    vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
+    vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0/2.4)) - 0.055, step(0.0031308, c)); }
+    vec3 sky(vec3 d){ float t = pow(max(d.z, 0.0), 0.5); return mix(vec3(1.0, 0.72, 0.45), vec3(0.22, 0.38, 0.8), t) * 0.55; }
+    vec3 shade(vec3 alb, float r, float ao, vec3 n, vec3 V, vec3 L){
+      r = max(r, 0.035);
+      vec3 H = normalize(L + V);
+      float ndl = max(dot(n, L), 0.0), ndv = max(dot(n, V), 1e-3), ndh = max(dot(n, H), 0.0), vdh = max(dot(V, H), 0.0);
+      float a = r * r, a2 = a * a;
+      float D = a2 / (3.14159 * pow(ndh * ndh * (a2 - 1.0) + 1.0, 2.0));
+      float k = a * 0.5;
+      float G = 1.0 / ((ndl * (1.0 - k) + k) * (ndv * (1.0 - k) + k));
+      vec3 F0 = mix(vec3(0.04), alb, uMetal);
+      vec3 F = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
+      vec3 spec = D * G * F * 0.25;
+      vec3 sun = vec3(11.0, 6.4, 2.9) / 3.14159;          // = SUN_E / PI (warm golden-hour sun, as in the scene)
+      vec3 amb = vec3(0.16, 0.18, 0.22);
+      vec3 R = reflect(-V, n);
+      vec3 Fe = F0 + (1.0 - F0) * pow(1.0 - ndv, 5.0) / (1.0 + 6.0 * r);
+      vec3 env = sky(R) * Fe * (1.0 - r) * (1.0 - r) * ao;
+      vec3 c = alb * (1.0 - uMetal) * (amb * ao + sun * ndl * mix(1.0, ao, 0.35)) + spec * sun * ndl * mix(1.0, ao, 0.35) + env;
+      return toSRGB(aces(c * 0.75));
+    }
+    vec3 tex(vec2 tc, out vec4 A, out vec4 N){
+      A = texture(tA, vec3(tc, float(uLayer))); N = texture(tN, vec3(tc, float(uLayer)));
+      vec3 n = vec3(N.rg * 2.0 - 1.0, 0.0); n.z = sqrt(max(0.0, 1.0 - dot(n.xy, n.xy))); return n;
+    }
+    void main(){
+      vec4 A, N; vec3 c;
+      if (uMode == 6){
+        vec2 p = (vUv * 2.0 - 1.0) * vec2(uAspect, 1.0) * 1.05;
+        float rr = dot(p, p);
+        if (rr > 1.0){ fragColor = vec4(vec3(0.07), 1.0); return; }
+        vec3 P = vec3(p, sqrt(1.0 - rr));                 // sphere of radius 0.5 m seen along -z, +y up
+        float lon = atan(P.x, P.z), lat = asin(P.y);
+        vec2 tc = vec2(lon, lat) * 0.5 / max(uSpan, 1e-3) + uOff;  // arc metres on the surface / rep
+        vec3 n = tex(tc, A, N);
+        vec3 T = normalize(vec3(P.z, 0.0, -P.x)), B = cross(P, T);
+        vec3 w = normalize(T * n.x + B * n.y + P * n.z);
+        c = shade(A.rgb, A.a, N.a, w, vec3(0.0, 0.0, 1.0), uL);
+      } else {
+        vec2 tc = vec2(vUv.x * uAspect, vUv.y) * uSpan + uOff;
+        vec3 n = tex(tc, A, N);
+        if (uMode == 1) c = toSRGB(A.rgb);
+        else if (uMode == 2) c = vec3(N.rg, n.z);
+        else if (uMode == 3) c = vec3(A.a);
+        else if (uMode == 4) c = vec3(N.b);
+        else if (uMode == 5) c = vec3(N.a);
+        else c = shade(A.rgb, A.a, N.a, n, normalize(vec3(0.1, -0.35, 1.0)), uL);
+      }
+      fragColor = vec4(c, 1.0);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+const quadGeo = new THREE.BufferGeometry();
+quadGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+const quad = new THREE.Mesh(quadGeo, viewMat); quad.frustumCulled = false;
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const labels = document.getElementById('labels');
+
+function panel(li, mode, x, y, w, h, spanM, label, off = st.off) {
+  const U = viewMat.uniforms, H = innerHeight;
+  const rep = MATS[li].rep;
+  U.uLayer.value = li; U.uMode.value = MODES[mode]; U.uMetal.value = MATS[li].metal;
+  U.uAspect.value = w / h;
+  U.uSpan.value = mode === 'sphere' ? rep : spanM / rep;           // sphere: uv per metre handled in shader
+  U.uOff.value.set(off[0], off[1]);
+  const e = st.el * Math.PI / 180, a = st.az * Math.PI / 180;
+  U.uL.value.set(Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e));
+  renderer.setViewport(x, H - y - h, w, h); renderer.setScissor(x, H - y - h, w, h);
+  renderer.render(quad, cam);
+  if (label) { const d = document.createElement('div'); d.style.left = (x + 3) + 'px'; d.style.top = (y + 3) + 'px'; d.textContent = label; labels.appendChild(d); }
+}
+
+function draw() {
+  const W = innerWidth, H = innerHeight;
+  renderer.setSize(W, H);
+  renderer.setScissorTest(true);
+  renderer.setClearColor(0x111111); renderer.setScissor(0, 0, W, H); renderer.clear();
+  labels.innerHTML = '';
+  const li = st.layer;
+  if (li < 0) {
+    const n = MATS.length, cols = Math.ceil(Math.sqrt(n * W / H)), rows = Math.ceil(n / cols);
+    const ts = Math.floor(Math.min(W / cols, H / rows));
+    for (let k = 0; k < n; k++) {
+      const x = (k % cols) * ts, y = Math.floor(k / cols) * ts;
+      panel(k, st.view === 'sheet' ? 'lit' : st.view, x, y, ts - 2, ts - 2, st.m || MATS[k].rep * st.tile, `${k} ${MATS[k].name}`);
+    }
+  } else {
+    const M = MATS[li], span = st.m || M.rep * st.tile;
+    const head = `${li} ${M.name}  rep ${M.rep} m  relief ${(MAT_RELIEF[li] * 1000).toFixed(1)} mm  span ${span.toFixed(2)} m  sun el ${st.el}`;
+    if (st.view !== 'sheet') panel(li, st.view, 0, 0, W, H, span, head);
+    else {
+      const big = Math.min(H, Math.floor(W * 0.62));
+      panel(li, 'lit', 0, 0, big, big, span, head);
+      const rw = W - big - 2, half = Math.floor((rw - 2) / 2);
+      const sph = Math.min(rw, Math.floor(H * 0.42));
+      panel(li, 'lit', big + 2, 0, rw, sph, st.close || 0.5, `close-up ${st.close || 0.5} m @ ${st.coff}`, st.coff);
+      const y0 = sph + 2, ch = Math.floor((H - y0 - 4) / 3);
+      panel(li, 'albedo', big + 2, y0, half, ch, span, 'albedo');
+      panel(li, 'rough', big + 4 + half, y0, half, ch, span, 'rough');
+      panel(li, 'normal', big + 2, y0 + ch + 2, half, ch, span, 'normal');
+      panel(li, 'height', big + 4 + half, y0 + ch + 2, half, ch, span, 'height');
+      panel(li, 'ao', big + 2, y0 + 2 * ch + 4, half, ch, span, 'cavity');
+      panel(li, 'lit', big + 4 + half, y0 + 2 * ch + 4, half, ch, M.rep * 2, '2x2 seams');
+    }
+  }
+  renderer.setScissorTest(false);
+  gl.finish();
+}
+window.show = (o = {}) => { Object.assign(st, o); if (typeof st.layer === 'string') st.layer = byName(st.layer); draw(); return st; };
+draw();
+addEventListener('resize', draw);
+
+// ---------------- stats: albedo means vs MATS, roughness / height / ao ranges -------------------
+const lut = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+const pct = (hist, total, p) => { let acc = 0; for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc >= total * p) return i / 255; } return 1; };
+window.stats = (only = null) => {
+  const buf = new Uint8Array(SIZE * SIZE * 4);
+  const lines = ['layer           mean lin albedo        target                 ratio          rough p5/mean/p95   height p5/mean/p95  ao mean'];
+  const out = [];
+  for (let li = 0; li < MATS.length; li++) {
+    if (only != null && li !== only) continue;
+    renderer.setRenderTarget(res._targets.albedoRough, li);
+    renderer.readRenderTargetPixels(res._targets.albedoRough, 0, 0, SIZE, SIZE, buf);
+    let r = 0, g = 0, b = 0, ro = 0; const hist = new Uint32Array(256), hh = new Uint32Array(256); const N = SIZE * SIZE;
+    for (let i = 0; i < buf.length; i += 4) { r += lut[buf[i]]; g += lut[buf[i + 1]]; b += lut[buf[i + 2]]; ro += buf[i + 3]; hist[buf[i + 3]]++; }
+    r /= N; g /= N; b /= N; ro /= N * 255;
+    renderer.setRenderTarget(res._targets.normalHeight, li);
+    renderer.readRenderTargetPixels(res._targets.normalHeight, 0, 0, SIZE, SIZE, buf);
+    let hm = 0, am = 0;
+    for (let i = 0; i < buf.length; i += 4) { hm += buf[i + 2]; am += buf[i + 3]; hh[buf[i + 2]]++; }
+    hm /= N * 255; am /= N * 255;
+    const T = MATS[li].albedo, f = (v) => v.toFixed(3);
+    out.push({ li, mean: [r, g, b], rough: ro, height: hm, ao: am });
+    lines.push(`${String(li).padStart(2)} ${MATS[li].name.padEnd(16)} ${f(r)} ${f(g)} ${f(b)}    ${f(T[0])} ${f(T[1])} ${f(T[2])}    ${(r / T[0]).toFixed(2)} ${(g / T[1]).toFixed(2)} ${(b / T[2]).toFixed(2)}   ${f(pct(hist, N, 0.05))}/${f(ro)}/${f(pct(hist, N, 0.95))}   ${f(pct(hh, N, 0.05))}/${f(hm)}/${f(pct(hh, N, 0.95))}   ${f(am)}`);
+  }
+  renderer.setRenderTarget(null);
+  window.__stats = out;
+  return lines.join('\n');
+};
+if (Q.has('log')) log(window.stats());
+draw();
+window.__ready = true;
+</script>
+</body>
+</html>

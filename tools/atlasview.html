@@ -1,0 +1,126 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Hollow Sun — atlas view</title>
+<style>
+  body { margin: 0; background: #2b2b2b; color: #ccc; font: 12px/1.4 monospace; }
+  #log { padding: 6px 10px; white-space: pre-wrap; }
+  #links a { color: #9cf; margin-right: 8px; text-decoration: none; }
+  #links { padding: 0 10px 6px; }
+  canvas { display: block; margin: 6px 10px; }
+  .row { display: flex; flex-wrap: wrap; align-items: flex-start; }
+</style></head>
+<body>
+<div id="log">painting…</div>
+<div id="links"></div>
+<div id="out"></div>
+<script type="module">
+// usage: atlasview.html                 → both atlases
+//        atlasview.html?atlas=decal|cutout
+//        atlasview.html?region=sigil[&zoom=2]  → one region enlarged (engraved/bronze: mask + relief preview)
+import { paintDecalAtlas, paintCutoutAtlas, decalKind } from '../src/atlas.js';
+import { DECAL_ATLAS, CUTOUT_ATLAS } from '../world/defs.js';
+
+const q = new URLSearchParams(location.search), out = document.getElementById('out'), logEl = document.getElementById('log');
+const dec = document.createElement('canvas'), cut = document.createElement('canvas');
+const t0 = performance.now(); paintDecalAtlas(dec); const t1 = performance.now(); paintCutoutAtlas(cut); const t2 = performance.now();
+const times = { decal: +(t1 - t0).toFixed(1), cutout: +(t2 - t1).toFixed(1), total: +(t2 - t0).toFixed(1) };
+window.__atlasTimes = times; console.log('atlas paint ms', times);
+logEl.textContent = `decal ${times.decal} ms · cutout ${times.cutout} ms · total ${times.total} ms`;
+
+const links = document.getElementById('links');
+for (const n of [...Object.keys(DECAL_ATLAS), ...Object.keys(CUTOUT_ATLAS)]) { const a = document.createElement('a'); a.href = '?region=' + n; a.textContent = n; links.appendChild(a); }
+links.insertAdjacentHTML('afterbegin', '<a href="?">[all]</a><a href="?atlas=decal">[decal]</a><a href="?atlas=cutout">[cutout]</a>');
+
+const CONCRETE = '#9b968d';
+function checker(g, x, y, w, h, s = 16) {
+  g.fillStyle = '#7a7a7a'; g.fillRect(x, y, w, h); g.fillStyle = '#8c8c8c';
+  for (let j = 0; j < h; j += s) for (let i = (Math.floor(j / s) % 2) * s; i < w; i += 2 * s) g.fillRect(x + i, y + j, Math.min(s, w - i), Math.min(s, h - j));
+}
+// render one region of a source atlas into a fresh canvas at native size
+function present(src, rect, kind) {
+  const c = document.createElement('canvas'); c.width = rect.w; c.height = rect.h; const g = c.getContext('2d');
+  if (kind === 'engraved' || kind === 'bronze') {
+    g.fillStyle = CONCRETE; g.fillRect(0, 0, rect.w, rect.h);
+    const m = document.createElement('canvas'); m.width = rect.w; m.height = rect.h; const mg = m.getContext('2d');
+    mg.drawImage(src, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
+    mg.globalCompositeOperation = 'source-in'; mg.fillStyle = kind === 'bronze' ? '#3a2a10' : '#000'; mg.fillRect(0, 0, rect.w, rect.h);
+    g.drawImage(m, 0, 0);
+  } else {
+    checker(g, 0, 0, rect.w, rect.h);
+    g.drawImage(src, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
+  }
+  g.strokeStyle = 'rgba(255,0,0,0.35)'; g.strokeRect(0.5, 0.5, rect.w - 1, rect.h - 1);
+  return c;
+}
+// relief preview: alpha = carve depth, lit from upper left; bronze = metal where mask
+function relief(src, rect, kind) {
+  const w = rect.w, h = rect.h, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  const tmp = document.createElement('canvas'); tmp.width = w; tmp.height = h; const tg = tmp.getContext('2d');
+  tg.drawImage(src, rect.x, rect.y, w, h, 0, 0, w, h);
+  const s = tg.getImageData(0, 0, w, h).data, img = g.createImageData(w, h), d = img.data;
+  const A = (x, y) => s[((Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) << 2) + 3] / 255;
+  const L = [-0.5, -0.6, 0.62], depth = 6;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const a = A(x, y), p = (y * w + x) * 4;
+    const gx = (A(x + 1, y) - A(x - 1, y)) * depth, gy = (A(x, y + 1) - A(x, y - 1)) * depth;
+    let nx, ny, nz;
+    if (kind === 'bronze') { nx = 0; ny = 0; nz = 1; } else { nx = gx; ny = gy; nz = 1; } // carved: height = -a → normal = (+dA/dx, +dA/dy, 1)
+    const l = Math.hypot(nx, ny, nz), dot = Math.max(0, (nx * L[0] + ny * L[1] + nz * L[2]) / l);
+    let base = [155, 150, 141];
+    let sh = (0.3 + 0.75 * dot) * (1 - 0.45 * a);
+    if (kind === 'bronze') { const m = Math.min(1, a * 1.2); base = [155 + (120 - 155) * m, 150 + (88 - 150) * m, 141 + (40 - 141) * m]; sh = 0.3 + 0.75 * dot + m * 0.15 * Math.max(0, -gx - gy); }
+    d[p] = base[0] * sh; d[p + 1] = base[1] * sh; d[p + 2] = base[2] * sh; d[p + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); return c;
+}
+
+const region = q.get('region'), prefix = q.get('prefix');
+if (prefix) { // gallery: every region whose name starts with prefix; &relief=1 for the lit preview
+  const row = document.createElement('div'); row.className = 'row'; out.appendChild(row);
+  const z = +(q.get('zoom') || 1);
+  for (const [atlas, src, isDecal] of [[DECAL_ATLAS, dec, true], [CUTOUT_ATLAS, cut, false]]) for (const [name, rect] of Object.entries(atlas)) {
+    if (!name.startsWith(prefix)) continue;
+    const kind = isDecal ? decalKind(name) : 'cutout';
+    const c = q.get('relief') && (kind === 'engraved' || kind === 'bronze') ? relief(src, rect, kind) : present(src, rect, kind);
+    c.style.width = rect.w * z + 'px'; c.style.height = rect.h * z + 'px'; c.title = name; row.appendChild(c);
+  }
+} else if (region) {
+  const inDecal = region in DECAL_ATLAS, rect = inDecal ? DECAL_ATLAS[region] : CUTOUT_ATLAS[region];
+  if (!rect) { logEl.textContent += `\nunknown region ${region}`; }
+  else {
+    const kind = inDecal ? decalKind(region) : 'cutout', src = inDecal ? dec : cut;
+    logEl.textContent += `\n${region}: ${kind} ${rect.w}×${rect.h} at (${rect.x},${rect.y})`;
+    const row = document.createElement('div'); row.className = 'row'; out.appendChild(row);
+    const panels = [present(src, rect, kind)];
+    if (kind === 'engraved' || kind === 'bronze') panels.push(relief(src, rect, kind));
+    if (kind === 'cutout') { // alpha-tested at 0.5 preview
+      const c = document.createElement('canvas'); c.width = rect.w; c.height = rect.h; const g = c.getContext('2d'); checker(g, 0, 0, rect.w, rect.h);
+      const t = document.createElement('canvas'); t.width = rect.w; t.height = rect.h; const tg = t.getContext('2d'); tg.drawImage(src, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
+      const id = tg.getImageData(0, 0, rect.w, rect.h); for (let i = 3; i < id.data.length; i += 4) id.data[i] = id.data[i] >= 128 ? 255 : 0; tg.putImageData(id, 0, 0); g.drawImage(t, 0, 0); panels.push(c);
+    }
+    // &crop=x,y,w,h → show only that sub-rectangle (region pixels)
+    const cr = (q.get('crop') || `0,0,${rect.w},${rect.h}`).split(',').map(Number);
+    const availW = (innerWidth - 40) / panels.length, availH = innerHeight - 90;
+    const z = +(q.get('zoom') || Math.min(4, availW / cr[2], availH / cr[3]));
+    for (const p of panels) {
+      const wrap = document.createElement('div'); wrap.style.cssText = `width:${cr[2] * z}px;height:${cr[3] * z}px;overflow:hidden;margin:6px 10px;`;
+      p.style.cssText = `margin:0;width:${rect.w * z}px;height:${rect.h * z}px;transform:translate(${-cr[0] * z}px,${-cr[1] * z}px)`;
+      wrap.appendChild(p); row.appendChild(wrap);
+    }
+  }
+} else {
+  const which = q.get('atlas');
+  const show = (src, atlas, isDecal) => {
+    const S = src.width, c = document.createElement('canvas'); c.width = S; c.height = S; const g = c.getContext('2d');
+    g.fillStyle = '#222'; g.fillRect(0, 0, S, S);
+    for (const [name, rect] of Object.entries(atlas)) {
+      g.drawImage(present(src, rect, isDecal ? decalKind(name) : 'cutout'), rect.x, rect.y);
+      g.fillStyle = '#ff0'; g.font = `${isDecal ? 28 : 16}px monospace`; g.fillText(name, rect.x + 8, rect.y + (isDecal ? 30 : 18));
+    }
+    const sz = Math.min(innerWidth - 20, 2048); c.style.width = sz + 'px'; c.style.height = sz + 'px'; out.appendChild(c);
+  };
+  if (which !== 'cutout') show(dec, DECAL_ATLAS, true);
+  if (which !== 'decal') show(cut, CUTOUT_ATLAS, false);
+}
+window.__atlasReady = true;
+</script>
+</body></html>

@@ -1,0 +1,211 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>dressview — set dressing test bench</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1a1612; color: #ddd; font: 12px/1.35 ui-monospace, Menlo, monospace; overflow: hidden; }
+  canvas { position: absolute; left: 0; top: 0; }
+  #log { position: absolute; left: 0; top: 0; max-width: 60vw; max-height: 100vh; overflow: auto; margin: 0; padding: 6px 8px; background: rgba(0,0,0,.55); white-space: pre; font-size: 11px; }
+  #log.hidden { display: none; }
+</style>
+</head>
+<body>
+<pre id="log"></pre>
+<script type="module">
+// Params: ?scene=drop|heap|hang|banner|bedroll|stuffed|bunting|rags|tarp|rope|debris|pieces|rubble|slab|clutter|kinds|camp|shrine|work|all
+//         &seed=N &cam=x,y,z &look=x,y,z &fov=deg &sun=azimuthDeg,elevDeg &density=N &quality=N &nolog &wire &flat (no weave)
+// window.view(cam, look, fov) re-renders with another camera (no rebuild).  window.stats holds the DSTAT table.
+import * as THREE from '../vendor/three.module.min.js';
+import { Builder } from '../world/kit.js';
+import { MATS, MAT } from '../world/defs.js';
+const X = await import('../world/dressing.js?v=' + Date.now());
+
+const Q = new URLSearchParams(location.search);
+const logEl = document.getElementById('log'), log = (s) => { logEl.textContent += s + '\n'; };
+if (Q.has('nolog')) logEl.classList.add('hidden');
+window.addEventListener('error', (e) => log('ERROR: ' + e.message));
+window.addEventListener('unhandledrejection', (e) => log('ERROR: ' + (e.reason?.stack || e.reason)));
+const num = (k, d) => (Q.has(k) ? +Q.get(k) : d), vec = (k, d) => (Q.has(k) ? Q.get(k).split(',').map(Number) : d);
+const OPT = {}; for (const k of ['pool', 'stiffness', 'crumple', 'fold', 'tear', 'subdiv', 'fill', 'drag']) if (Q.has(k)) OPT[k] = +Q.get(k);
+const SEED = num('seed', 1), SCENE = Q.get('scene') || 'drop', DENS = num('density', 60), QUAL = num('quality', 44);
+
+// ---------------------------------------------------------------- scenes
+const S = {
+  drop(b) { // blanket over a crate + a bucket shape, and a tarp over a box
+    X.clothDrop(b, { x: 0, z: 0, w: 1.7, l: 2.1, seed: SEED, pattern: 'blanket', quality: QUAL, ...OPT, colliders: [{ type: 'box', c: [0.1, 0.22, 0.1], h: [0.3, 0.22, 0.25], rot: 0.3, round: 0.02 }, { type: 'sphere', c: [-0.45, 0.12, -0.4], r: 0.14 }] });
+    X.clothDrop(b, { x: 2.4, z: 0, w: 2.2, l: 2.2, seed: SEED + 1, tint: [0.2, 0.32, 0.55], stiffness: 0.65, thickness: 0.005, quality: QUAL, ...OPT, colliders: [{ type: 'box', c: [2.4, 0.4, 0], h: [0.35, 0.4, 0.3], rot: -0.2, round: 0.01 }] });
+    return { cam: [1.2, 1.3, 3.6], look: [1.1, 0.25, 0] };
+  },
+  heap(b) {
+    X.clothDrop(b, { x: 0, z: 0, w: 1.6, l: 1.9, seed: SEED, crumple: 0.85, pattern: 'check', quality: QUAL, ...OPT });
+    X.clothDrop(b, { x: 1.8, z: 0.2, w: 1.3, l: 2.2, seed: SEED + 7, crumple: 0.5, pattern: 'blanket', quality: QUAL, ...OPT });
+    return { cam: [0.9, 1.0, 2.8], look: [0.9, 0.1, 0] };
+  },
+  hang(b) {
+    X.clothHang(b, { rail: { a: [-1, 2.5, 0], c: [0.2, 2.5, 0], hooks: 9 }, w: 2.0, h: 2.45, seed: SEED, tint: [0.62, 0.22, 0.16], quality: QUAL, ...OPT });
+    X.clothHang(b, { pins: [[0.6, 2.6, 0], [1.4, 2.45, 0], [2.4, 2.65, 0]], w: 2.0, h: 1.8, seed: SEED + 2, tear: 0.6, tint: [0.75, 0.68, 0.52], quality: QUAL, ...OPT });
+    const ban = X.clothHang(b, { pins: [[3.0, 3.0, 0.2], [3.8, 3.0, 0.2]], w: 0.9, h: 2.4, seed: SEED + 3, tear: 0.3, tint: [0.5, 0.12, 0.1], wind: [0, 0, 1.2], quality: QUAL, ...OPT });
+    return { cam: [1.0, 1.6, 4.6], look: [1.2, 1.4, 0] };
+  },
+  bedroll(b) {
+    X.bedroll(b, { x: 0, z: 0, rot: 0.2, seed: SEED, quality: QUAL, ...OPT });
+    return { cam: [1.4, 0.9, 1.6], look: [0, 0.05, 0] };
+  },
+  stuffed(b) {
+    X.duffel(b, { x: 0, z: 0, rot: 0.3, seed: SEED });
+    X.duffel(b, { x: 0.2, z: 0.8, rot: 1.6, seed: SEED + 1, tint: [0.3, 0.38, 0.22] });
+    for (let i = 0; i < 6; i++) X.sandbag(b, { x: 1.2 + (i % 3) * 0.48, z: -0.2 + Math.floor(i / 3) * 0.02, y: Math.floor(i / 3) * 0.13, rot: 0.02 * i, seed: SEED + i });
+    X.sack(b, { x: -0.9, z: 0.5, seed: SEED });
+    X.sack(b, { x: -1.3, z: 0.2, seed: SEED + 4, H: 0.6 });
+    X.pillow(b, { x: -0.5, z: -0.6, seed: SEED });
+    return { cam: [0.6, 1.1, 2.6], look: [0.2, 0.15, 0.2] };
+  },
+  bunting(b) {
+    X.bunting(b, { a: [-2, 2.6, 0], c: [2, 2.8, 0], seed: SEED, sag: 0.35 });
+    X.bunting(b, { a: [-2, 2.4, -1], c: [2, 2.2, 0.5], seed: SEED + 1, sag: 0.25 });
+    X.rope(b, { a: [-2, 1.2, 1], c: [2, 1.5, 1], sag: 1.6, r: 0.012, strands: 3, floor: 0 });
+    X.cable(b, { a: [-2, 2.2, 1.5], c: [2, 2.0, 1.5], sag: 0.4 });
+    return { cam: [0, 1.6, 4.2], look: [0, 1.8, 0] };
+  },
+  rags(b) { X.ragPile(b, { x: 0, z: 0, seed: SEED }); X.ragPile(b, { x: 1.3, z: 0.2, seed: SEED + 3, count: 6, size: 0.6 }); return { cam: [0.7, 0.9, 1.9], look: [0.6, 0.1, 0.1] }; },
+  tarp(b) { X.tarpLeanTo(b, { x: 0, z: 0, seed: SEED }); return { cam: [2.2, 1.3, 2.8], look: [0, 0.6, -0.6] }; },
+  debris(b) {
+    X.scatterDebris(b, { x0: -3, z0: -3, x1: 3, z1: 3, density: DENS, seed: SEED, drift: { walls: [[-3, -3, 3, -3], [-3, -3, -3, 3]], width: 0.7, amp: 4 }, lanes: [[[-3, 1.2], [3, 1.2]]], laneWidth: 0.7 });
+    return { cam: [1.6, 0.6, 2.4], look: [0, 0, 0] };
+  },
+  pieces(b) { // every debris kind enlarged on a grid
+    const kinds = X.DEBRIS_KINDS; kinds.forEach((k, i) => { for (let j = 0; j < 6; j++) X.debrisPiece(b, k, { x: (j - 2.5) * 0.12, z: (i - kinds.length / 2) * 0.12, y: 0, seed: SEED * 31 + j + i * 7, size: 1 }); });
+    return { cam: [0.0, 0.55, 1.1], look: [0, 0, 0] };
+  },
+  rubble(b) {
+    const r = X.rubblePile(b, { x: 0, z: 0, rx: 2.2, rz: 1.6, h: 1.1, seed: SEED, slabs: 3, rebar: true });
+    X.fallenSlab(b, { x: 2.8, z: 0.8, w: 1.4, l: 2.2, t: 0.22, rot: 0.6, seed: SEED, tilt: 0.25 });
+    X.brokenColumnDrum(b, { x: -2.8, z: 1, r: 0.45, h: 0.7, seed: SEED, lying: true, rot: 0.4 });
+    X.brokenColumnDrum(b, { x: -2.4, z: -1.4, r: 0.45, h: 0.9, seed: SEED + 1 });
+    return { cam: [1.5, 1.3, 4.6], look: [0, 0.4, 0] };
+  },
+  kinds(b) { // clutter kinds in rows (&kinds=a,b,c to pick; &sp= spacing; &per= per row; &reps= seeds per kind)
+    const ks = Q.has('kinds') ? Q.get('kinds').split(',') : X.CLUTTER_KINDS, per = num('per', 8), sp = num('sp', 1.1), reps = num('reps', 1);
+    let n = 0;
+    ks.forEach((k) => { for (let r = 0; r < reps; r++, n++) X.clutter(b, k, { x: (n % per) * sp - (per - 1) * sp / 2, z: -Math.floor(n / per) * sp, seed: SEED + n * 3 + r, variant: r }); });
+    const rows = Math.ceil(n / per);
+    return { cam: [0, 1.2 + rows * 0.5, 1.6 + per * sp * 0.35], look: [0, 0, -rows * sp * 0.4], ext: Math.max(4, per * sp) };
+  },
+  clutter(b) {
+    const k = Q.get('kind') || 'bottle';
+    for (let i = 0; i < 6; i++) X.clutter(b, k, { x: (i - 2.5) * 0.5, z: 0, seed: SEED + i, variant: i });
+    return { cam: [0, 0.6, 1.6], look: [0, 0.15, 0] };
+  },
+  camp(b) { X.campsite(b, { x: 0, z: 0, seed: SEED, rot: 0 }); return { cam: [2.8, 1.5, 3.4], look: [0, 0.2, 0] }; },
+  shrine(b) { X.shrineOfferings(b, { x: 0, z: 0, seed: SEED }); return { cam: [0.4, 1.0, 2.6], look: [0, 0.3, 0] }; },
+  work(b) { X.workSite(b, { x: 0, z: 0, seed: SEED }); return { cam: [3.5, 2.0, 4.5], look: [0, 0.8, 0] }; },
+  all(b) {
+    X.scatterDebris(b, { x0: -6, z0: -6, x1: 6, z1: 6, density: DENS, seed: SEED, drift: { walls: [[-6, -6, 6, -6], [-6, -6, -6, 6]], width: 0.9, amp: 3 } });
+    X.campsite(b, { x: -2.5, z: 1.5, seed: SEED });
+    X.shrineOfferings(b, { x: 2.5, z: -3.5, seed: SEED });
+    X.rubblePile(b, { x: 3, z: 2.5, rx: 1.8, rz: 1.4, h: 0.9, seed: SEED });
+    return { cam: [0, 2.2, 7], look: [0, 0.2, 0] };
+  },
+};
+
+// ---------------------------------------------------------------- build
+X.resetStats?.();
+const b = new Builder();
+const t0 = performance.now();
+const def = (S[SCENE] || S.drop)(b) || {};
+const t1 = performance.now();
+const G = b.finalize(1e3);
+log(`scene=${SCENE} seed=${SEED}  build ${(t1 - t0).toFixed(0)} ms   stack=${b.stack.length}  colliders=${b.colliders.length}`);
+const stats = X.DSTAT || {};
+window.stats = stats;
+for (const k of Object.keys(stats)) log(`  ${k.padEnd(18)} calls ${String(stats[k].calls).padStart(4)}  tris ${String(stats[k].tris).padStart(7)}  ms ${stats[k].ms.toFixed(0).padStart(5)}`);
+
+// ---------------------------------------------------------------- three scene
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0.32, 0.27, 0.22);
+const camera = new THREE.PerspectiveCamera(num('fov', 45), innerWidth / innerHeight, 0.02, 200);
+
+const FAB = MAT.FABRIC, PAPER = MAT.PAPER ?? -1;
+function makeMesh(g, gi) {
+  if (!g.idx.length) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(g.pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(g.nrm, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(g.uv, 2));
+  const n = g.pos.length / 3, col = new Float32Array(n * 3), mid = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const m = MATS[g.mat[i]] || MATS[0], a = m.albedo;
+    for (let k = 0; k < 3; k++) col[i * 3 + k] = Math.min(1, a[k] * (g.tint[i * 3 + k] / 127.5));
+    mid[i] = g.mat[i];
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('matId', new THREE.BufferAttribute(mid, 1));
+  geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
+  const metalIds = MATS.map((m, i) => (m.metal > 0.5 ? i : -1)).filter((i) => i >= 0);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.FrontSide, wireframe: Q.has('wire') });
+  if (gi === 1) { mat.color.set(0.9, 0.2, 0.6); mat.polygonOffset = true; mat.polygonOffsetFactor = -2; }
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float matId; varying float vMat; varying vec2 vUv0;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMat = matId; vUv0 = uv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vMat; varying vec2 vUv0;
+      float weaveH(vec2 uv){ vec2 p = uv / 0.007; vec2 f = fract(p) - 0.5; float ch = mod(floor(p.x) + floor(p.y), 2.0);
+        float warp = (1.0 - abs(f.y) * 2.0) * (0.6 + 0.4 * cos(f.x * 6.283)); float weft = (1.0 - abs(f.x) * 2.0) * (0.6 + 0.4 * cos(f.y * 6.283));
+        return mix(warp, weft, ch); }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        int mi = int(vMat + 0.5);
+        ${metalIds.map((i) => `if (mi == ${i}) { roughnessFactor = 0.62; }`).join('\n')}
+        if (mi == ${MAT.MARBLE_BLACK} || mi == ${MAT.TILE_GLAZED ?? -9} || mi == ${MAT.GLASS ?? -9}) roughnessFactor = 0.15;
+        if (mi == ${MAT.PLASTIC}) roughnessFactor = 0.35;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        ${Q.has('flat') ? '' : `if (int(vMat + 0.5) == ${FAB}) {
+          float h = weaveH(vUv0) * 0.0006; vec3 sp = -vViewPosition; vec3 dpx = dFdx(sp), dpy = dFdy(sp);
+          float fw = fwidth(vUv0.x / 0.007) + fwidth(vUv0.y / 0.007); h *= 1.0 - smoothstep(0.4, 1.2, fw);
+          float dhx = dFdx(h), dhy = dFdy(h); vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
+          vec3 grad = sign(det) * (dhx * r1 + dhy * r2); normal = normalize(abs(det) * normal - grad);
+        }`}`);
+  };
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = gi === 0; mesh.receiveShadow = true;
+  // backface pass so single-sided bits don't vanish (dark)
+  return mesh;
+}
+let tris = 0;
+G.forEach((g, gi) => { const m = makeMesh(g, gi); if (m) { scene.add(m); tris += g.idx.length / 3; } });
+log(`tris after weld: ${tris}   verts: ${G.reduce((s, g) => s + g.pos.length / 3, 0)}`);
+
+// ground
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: new THREE.Color(...MATS[MAT.FLOOR_STONE].albedo.map((v) => v * 1.6)), roughness: 0.9 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.position.y = -0.0005; scene.add(ground);
+// colliders preview (thin outlines)
+if (Q.has('colliders')) for (const c of b.colliders) { const bx = new THREE.Box3Helper(new THREE.Box3(new THREE.Vector3(c[0], c[4], c[1]), new THREE.Vector3(c[2], c[5], c[3])), 0x44ff88); scene.add(bx); }
+
+// light: low warm sun + cool sky fill
+const [az, el] = vec('sun', [215, 16]);
+const sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.72, 0.45), 4.2);
+const sd = new THREE.Vector3(Math.cos(el * Math.PI / 180) * Math.sin(az * Math.PI / 180), Math.sin(el * Math.PI / 180), Math.cos(el * Math.PI / 180) * Math.cos(az * Math.PI / 180));
+const L = def.look || [0, 0, 0];
+sun.position.set(L[0] + sd.x * 20, L[1] + sd.y * 20, L[2] + sd.z * 20); sun.target.position.set(...L);
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.00005; sun.shadow.normalBias = 0.0015;
+const ext = num('shadowext', def.ext || 5); Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: 60 });
+scene.add(sun, sun.target);
+scene.add(new THREE.HemisphereLight(new THREE.Color(0.45, 0.55, 0.75), new THREE.Color(0.3, 0.24, 0.18), num("amb", 1.0)));
+
+window.view = (cam, look, fov) => {
+  cam = cam || vec('cam', def.cam || [2, 1.5, 3]); look = look || vec('look', def.look || [0, 0, 0]);
+  camera.position.set(...cam); camera.lookAt(...look); if (fov) camera.fov = fov; camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); renderer.render(scene, camera);
+  return 'ok';
+};
+window.view();
+addEventListener('resize', () => window.view());
+log('rendered');
+</script>
+</body>
+</html>

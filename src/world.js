@@ -1,0 +1,72 @@
+// src/world.js — fetch + unpack <dir>/world.bin.gz into BufferGeometries, the light map and the walkable-floor description
+import * as THREE from '../vendor/three.module.min.js';
+
+export async function loadWorld(dir = 'data', onProgress = () => {}) {
+  const meta = await (await fetch(dir + '/world.json', { cache: 'no-cache' })).json();
+  const modelImages = loadModelImages(meta.models);   // scanned-model photo textures download alongside the geometry
+  // the compressed world arrives as one or more files; they are streamed through the decompressor straight into one
+  // buffer of the final size, so the download and the unpacked copy never sit in memory side by side
+  const files = meta.parts || ['world.bin.gz'], total = meta.gz || 0; let got = 0;
+  const source = new ReadableStream({
+    i: 0, reader: null,
+    async pull(ctl) {
+      for (;;) {
+        if (!this.reader) {
+          if (this.i >= files.length) return ctl.close();
+          const res = await fetch(dir + '/' + files[this.i++] + '?v=' + meta.build); if (!res.ok) throw new Error('world data missing');
+          this.len = +res.headers.get('content-length') || 0; this.reader = res.body.getReader();
+        }
+        const { done, value } = await this.reader.read();
+        if (done) { this.reader = null; continue; }
+        got += value.length; onProgress(Math.min(1, got / (total || this.len * files.length || 60e6))); return ctl.enqueue(value);
+      }
+    },
+  });
+  let raw = new Uint8Array(meta.bytes), o = 0;
+  const rd = source.pipeThrough(new DecompressionStream('gzip')).getReader();
+  for (;;) { const { done, value } = await rd.read(); if (done) break; if (o + value.length > raw.length) { const n = new Uint8Array(Math.max(raw.length * 2, o + value.length)); n.set(raw.subarray(0, o)); raw = n; } raw.set(value, o); o += value.length; }
+  const buf = raw.buffer, groups = {};
+  for (const g of meta.groups) {
+    if (!g.verts) continue;
+    const n = g.verts, geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, g.pos, n * 3), 3));
+    geo.setAttribute('aNrm', new THREE.BufferAttribute(new Int8Array(buf, g.nrm, n * 4), 4, true));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(buf, g.uv, n * 2), 2));
+    geo.setAttribute('aLM', new THREE.BufferAttribute(new Float32Array(buf, g.lm, n * 2), 2));
+    geo.setAttribute('aMT', new THREE.BufferAttribute(new Uint8Array(buf, g.mt, n * 4), 4, false));
+    geo.setAttribute('aLight', new THREE.Float16BufferAttribute(new Uint16Array(buf, g.light, n * 4), 4));
+    geo.setAttribute('aLdir', new THREE.BufferAttribute(new Int8Array(buf, g.ldir, n * 4), 4, true));
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, g.idx, g.tris * 3), 1));
+    geo.userData.ranges = g.ranges || [{ zone: 0, start: 0, count: g.tris * 3 }];
+    geo.computeBoundingSphere(); geo.computeBoundingBox();
+    groups[g.name] = geo;
+  }
+  const P = meta.probes, probeData = P ? new Uint16Array(buf, P.data, P.dims[0] * P.dims[1] * P.dims[2] * 4).slice() : null;
+  // light map: shared-exponent HDR irradiance + dominant light direction
+  const lm = meta.lightmap, tex = {};
+  {
+    const t = new THREE.DataTexture(new Uint32Array(buf, lm.irr, lm.w * lm.h), lm.w, lm.h, THREE.RGBFormat, THREE.UnsignedInt5999Type);
+    t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; tex.lm = t;
+    const d = new THREE.DataTexture(new Uint8Array(buf, lm.dir, lm.w * lm.h * 4), lm.w, lm.h, THREE.RGBAFormat, THREE.UnsignedByteType);
+    d.minFilter = d.magFilter = THREE.LinearFilter; d.generateMipmaps = false; d.needsUpdate = true; tex.lmDir = d;
+  }
+  for (const g of meta.grids || []) g.data = Float32Array.from(g.data);
+  return { meta, groups, probeData, tex, modelImages: await modelImages };
+}
+
+// scanned-model textures (world/models.js, tools/prep-model.mjs): per slot d.jpg (albedo), n.jpg (normal), arm.jpg (AO,
+// roughness, metal), a.png (alpha, plants only). Decoded at full size here; src/renderer.js packs them into atlas pages at
+// the session's texture quality and lets them go.
+async function loadModelImages(M) {
+  if (!M || !M.slots?.length) return null;
+  const one = async (url) => {
+    try { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); }
+    catch (e) { console.warn('model texture missing', url); return null; }
+  };
+  return Promise.all(M.slots.map(async (s) => {
+    const b = 'tex/models/' + s.tex + '/';
+    const [d, n, arm, a] = await Promise.all([one(b + 'd.jpg'), one(b + 'n.jpg'), one(b + 'arm.jpg'), s.alpha ? one(b + 'a.png') : null]);
+    return { d, n, arm, a };
+  }));
+}
+

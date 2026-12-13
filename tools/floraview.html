@@ -1,0 +1,182 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Hollow Sun — flora bench</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d1d1f; color: #ccc; font: 12px/1.4 monospace; overflow: hidden; }
+  #hud { position: fixed; left: 8px; top: 6px; white-space: pre; text-shadow: 0 1px 2px #000; pointer-events: none; z-index: 2; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #atlas { position: fixed; inset: 0; overflow: auto; display: none; }
+  #atlas canvas { display: inline-block; vertical-align: top; margin: 4px; image-rendering: auto; }
+</style></head>
+<body>
+<canvas id="gl"></canvas><div id="atlas"></div><div id="hud">building…</div>
+<script type="module">
+// tools/floraview.html — vegetation test bench.
+//  ?gen=tree|sapling|shrub|ivyWall|ivyCascade|ivyColumn|grass|weeds|fern|vines|litter|moss|scene
+//   &seed=N &opts={"species":"oak",...} (JSON merged into the generator options)
+//   &cam=x,y,z &tgt=x,y,z &sunaz=deg (sun azimuth, 0 = from +z) &sunel=deg (default 23)
+//   &debug=wind (colour = wind weight) | normals
+//  ?mode=atlas [&region=name &zoom=2] [&mip=k → show that mip level alpha-tested]
+// From the console / tools: __fv.view([x,y,z],[tx,ty,tz]) re-renders synchronously; __fv.stats.
+import * as THREE from '../vendor/three.module.min.js';
+import { Builder, GROUP } from '../world/kit.js';
+import { CUTOUT_ATLAS, CUTOUT_SIZE } from '../world/cutout-layout.js';
+import { paintCutoutAtlas, paintCutoutRegion } from '../src/cutouts.js';
+
+const q = new URLSearchParams(location.search), hud = document.getElementById('hud');
+const num3 = (s, d) => (s ? s.split(',').map(Number) : d);
+window.__fv = { ready: false };
+
+if (q.get('mode') === 'atlas') atlasMode(); else sceneMode().catch((e) => { hud.textContent = 'ERROR ' + e.stack; console.error(e); });
+
+function bgCanvas(w, h, bright) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = bright ? '#e9e6dc' : '#17181a'; g.fillRect(0, 0, w, h); return [c, g]; }
+// alpha-test a source canvas (threshold 0.5) over a background, optionally at a reduced mip level
+function tested(src, sx, sy, sw, sh, dw, dh, bright, mip = 0) {
+  const [c, g] = bgCanvas(dw, dh, bright);
+  const mw = Math.max(1, sw >> mip), mh = Math.max(1, sh >> mip);
+  // emulate mip by box downsample of straight (unpremultiplied) RGBA
+  const t = document.createElement('canvas'); t.width = sw; t.height = sh; const tg = t.getContext('2d'); tg.drawImage(src, sx, sy, sw, sh, 0, 0, sw, sh);
+  let d = tg.getImageData(0, 0, sw, sh), w = sw, h = sh;
+  for (let k = 0; k < mip; k++) {
+    const nw = Math.max(1, w >> 1), nh = Math.max(1, h >> 1), o = new ImageData(nw, nh);
+    for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) for (let ch = 0; ch < 4; ch++) { let s = 0; for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) s += d.data[((Math.min(h - 1, y * 2 + j)) * w + Math.min(w - 1, x * 2 + i)) * 4 + ch]; o.data[(y * nw + x) * 4 + ch] = s / 4; }
+    d = o; w = nw; h = nh;
+  }
+  for (let p = 0; p < d.data.length; p += 4) d.data[p + 3] = d.data[p + 3] >= 128 ? 255 : 0;
+  const u = document.createElement('canvas'); u.width = w; u.height = h; u.getContext('2d').putImageData(d, 0, 0);
+  g.imageSmoothingEnabled = mip > 0 ? false : true; g.drawImage(u, 0, 0, dw, dh);
+  return c;
+}
+function atlasMode() {
+  document.getElementById('gl').style.display = 'none'; const box = document.getElementById('atlas'); box.style.display = 'block';
+  const region = q.get('region'), zoom = +(q.get('zoom') || 1), mip = +(q.get('mip') || 0);
+  const t0 = performance.now();
+  if (region) {
+    const R = CUTOUT_ATLAS[region]; if (!R) { hud.textContent = 'no region ' + region; return; }
+    const img = paintCutoutRegion(region), c = document.createElement('canvas'); c.width = R.w; c.height = R.h; c.getContext('2d').putImageData(img, 0, 0);
+    for (const bright of [false, true]) box.appendChild(tested(c, 0, 0, R.w, R.h, R.w * zoom, R.h * zoom, bright, mip));
+    // raw RGB (shows the bleed colour under transparent texels)
+    const raw = document.createElement('canvas'); raw.width = R.w; raw.height = R.h; const rd = new ImageData(new Uint8ClampedArray(img.data), R.w, R.h); for (let p = 0; p < rd.data.length; p += 4) rd.data[p + 3] = 255; raw.getContext('2d').putImageData(rd, 0, 0); raw.style.width = R.w * zoom / 2 + 'px'; box.appendChild(raw);
+    hud.textContent = `${region} ${R.w}x${R.h}  ${(performance.now() - t0).toFixed(0)} ms`;
+  } else {
+    const c = document.createElement('canvas'); paintCutoutAtlas(c);
+    const ms = performance.now() - t0, S = +(q.get('size') || 1400);
+    for (const bright of [false, true]) box.appendChild(tested(c, 0, 0, CUTOUT_SIZE, CUTOUT_SIZE, S, S, bright, mip));
+    hud.textContent = `cutout atlas ${CUTOUT_SIZE}²  painted in ${ms.toFixed(0)} ms  (${Object.keys(CUTOUT_ATLAS).length} regions)`;
+    window.__fv.paintMs = ms;
+  }
+  window.__fv.ready = true;
+}
+
+async function sceneMode() {
+  const F = await import('../world/flora.js');
+  const gen = q.get('gen') || 'tree', seed = +(q.get('seed') || 1), opts = q.get('opts') ? JSON.parse(q.get('opts')) : {};
+  const b = new Builder(); let props = { ground: true, wall: null };
+  const t0 = performance.now();
+  switch (gen) {
+    case 'tree': F.tree(b, { x: 0, y: 0, z: 0, height: 11, seed, ...opts }); break;
+    case 'sapling': F.sapling(b, { x: 0, y: 0, z: 0, height: 2.4, seed, ...opts }); break;
+    case 'shrub': F.shrub(b, { x: 0, y: 0, z: 0, height: 1.4, radius: 1.0, seed, ...opts }); break;
+    case 'ivyWall': { const o = { origin: [-2.5, 0, 0], right: [1, 0, 0], up: [0, 1, 0], width: 5, height: 6, seed, ...opts }; F.ivyOnWall(b, o); props.wall = { x0: o.origin[0], x1: o.origin[0] + o.width, y1: o.height + 0.6, z: o.origin[2] }; break; }
+    case 'ivyCascade': { const o = { from: [[-2.5, 6, 0], [2.5, 6, 0]], out: [0, 0, 1], length: [1.5, 5], seed, ...opts }; F.ivyCascade(b, o); props.slab = { x0: -3, x1: 3, y: 6, z0: -2, z1: 0 }; break; }
+    case 'ivyColumn': { const o = { x: 0, y: 0, z: 0, radius: 0.5, height: 6, seed, ...opts }; F.ivyOnColumn(b, o); props.column = o; break; }
+    case 'grass': F.grassPatch(b, { centre: [0, 0, 0], radius: 2, seed, ...opts }); break;
+    case 'weeds': F.weeds(b, { centre: [0, 0, 0], radius: 1.5, seed, ...opts }); break;
+    case 'fern': F.fern(b, { x: 0, y: 0, z: 0, seed, ...opts }); break;
+    case 'vines': F.hangingVines(b, { from: [[-1.5, 4, 0], [1.5, 4, 0]], length: [1, 3.5], seed, ...opts }); props.slab = { x0: -2, x1: 2, y: 4, z0: -1, z1: 0 }; break;
+    case 'roots': F.hangingRoots(b, { from: [[-1.5, 4, 0], [1.5, 4, 0]], length: [1, 2.5], seed, ...opts }); props.slab = { x0: -2, x1: 2, y: 4, z0: -1, z1: 0 }; break;
+    case 'litter': F.leafLitter(b, { x0: -2, z0: -2, x1: 2, z1: 2, y: 0, seed, ...opts }); break;
+    case 'moss': F.mossClumps(b, { x0: -1.5, z0: -1.5, x1: 1.5, z1: 1.5, y: 0, seed, ...opts }); break;
+    case 'scene': {
+      F.tree(b, { x: -3, y: 0, z: -6, height: 11, seed, species: 'broadleaf' });
+      F.tree(b, { x: 6, y: 0, z: -9, height: 13, seed: seed + 1, species: 'oak' });
+      F.tree(b, { x: -9, y: 0, z: -10, height: 9, seed: seed + 2, dead: true });
+      F.ivyOnWall(b, { origin: [-2, 0, 0], right: [1, 0, 0], up: [0, 1, 0], width: 4, height: 5, seed });
+      F.grassPatch(b, { centre: [1, 0, 3], radius: 2.5, seed }); F.weeds(b, { centre: [-2, 0, 3], radius: 1.2, seed });
+      F.leafLitter(b, { x0: -4, z0: 1, x1: 4, z1: 6, y: 0, seed }); F.fern(b, { x: 3, y: 0, z: 1.2, seed }); F.mossClumps(b, { x0: -1, z0: 0.3, x1: 1, z1: 1.5, y: 0, seed });
+      props.wall = { x0: -2.5, x1: 2.5, y1: 5.5, z: 0 }; break;
+    }
+    default: throw new Error('unknown gen ' + gen);
+  }
+  const tBuild = performance.now() - t0;
+  const G = b.finalize(1e9);
+  const cut = G[GROUP.CUTOUT], opq = G[GROUP.OPAQUE];
+  const stats = { gen, seed, buildMs: +tBuild.toFixed(1), cards: cut.idx.length / 6, cutoutTris: cut.idx.length / 3, opaqueTris: opq.idx.length / 3, verts: cut.pos.length / 3 + opq.pos.length / 3 };
+  window.__fv.stats = stats;
+
+  // ---- three setup
+  const canvas = document.getElementById('gl');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight, false);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0.62, 0.6, 0.55).convertSRGBToLinear();
+  scene.fog = new THREE.Fog(scene.background.clone(), 30, 120);
+  const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.03, 500);
+
+  // atlas texture
+  const ac = document.createElement('canvas'); const tA = performance.now(); paintCutoutAtlas(ac); stats.atlasMs = +(performance.now() - tA).toFixed(0);
+  const tex = new THREE.CanvasTexture(ac); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+  const debug = q.get('debug');
+  const mkGeo = (gr, isCut) => {
+    const geo = new THREE.BufferGeometry(); const n = gr.pos.length / 3, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      if (debug === 'wind' && isCut) { const w = gr.mat[i] / 255; col[i * 3] = w * 2; col[i * 3 + 1] = (1 - w) * 0.6; col[i * 3 + 2] = 0.1; }
+      else if (debug === 'normals') { col[i * 3] = gr.nrm[i * 3] + 1; col[i * 3 + 1] = gr.nrm[i * 3 + 1] + 1; col[i * 3 + 2] = gr.nrm[i * 3 + 2] + 1; }
+      else for (let k = 0; k < 3; k++) col[i * 3 + k] = gr.tint[i * 3 + k] / 127.5;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(gr.pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(gr.nrm, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(gr.uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(new THREE.BufferAttribute(gr.idx, 1));
+    geo.computeBoundingBox(); geo.computeBoundingSphere(); return geo;
+  };
+  // leaves: Lambert + back-light translucency (same idea as the game's cutout shader)
+  const leafMat = new THREE.MeshLambertMaterial({ map: debug ? null : tex, alphaMap: null, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true });
+  if (debug) { leafMat.map = tex; leafMat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#ifdef USE_MAP\n vec4 sampledDiffuseColor = texture2D( map, vMapUv ); diffuseColor.a *= sampledDiffuseColor.a;\n#endif'); }; }
+  else leafMat.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+      'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\tvec3 irradiance = dotNL * directLight.color;',
+      'float nl = dot( geometryNormal, directLight.direction );\n\tvec3 irradiance = ( max( nl, 0.0 ) + max( -nl, 0.0 ) * 0.55 * vec3( 1.0, 0.9, 0.35 ) ) * directLight.color;'));
+  };
+  const barkMat = new THREE.MeshStandardMaterial({ color: new THREE.Color('#5a4a3c'), roughness: 0.92, vertexColors: true });
+  if (cut.idx.length) { const m = new THREE.Mesh(mkGeo(cut, true), leafMat); m.castShadow = m.receiveShadow = true; scene.add(m); }
+  if (opq.idx.length) {
+    // colour opaque by material byte: MOSS (10) green, else bark
+    const geo = mkGeo(opq, false), col = geo.getAttribute('color');
+    for (let i = 0; i < opq.mat.length; i++) if (opq.mat[i] === 10 && !debug) { col.setXYZ(i, 0.32 * col.getX(i), 0.62 * col.getY(i), 0.12 * col.getZ(i)); }
+    const m = new THREE.Mesh(geo, barkMat); m.castShadow = m.receiveShadow = true; scene.add(m);
+  }
+  const bb = new THREE.Box3(); scene.traverse((o) => { if (o.isMesh) bb.expandByObject(o); }); if (bb.isEmpty()) bb.set(new THREE.Vector3(-1, 0, -1), new THREE.Vector3(1, 1, 1));
+  const grey = new THREE.MeshStandardMaterial({ color: 0x8a8781, roughness: 0.95 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.002; ground.receiveShadow = true; scene.add(ground);
+  if (props.wall) { const w = props.wall, m = new THREE.Mesh(new THREE.BoxGeometry(w.x1 - w.x0, w.y1, 0.6), grey); m.position.set((w.x0 + w.x1) / 2, w.y1 / 2, w.z - 0.3); m.castShadow = m.receiveShadow = true; scene.add(m); }
+  if (props.slab) { const s = props.slab, m = new THREE.Mesh(new THREE.BoxGeometry(s.x1 - s.x0, 0.5, s.z1 - s.z0), grey); m.position.set((s.x0 + s.x1) / 2, s.y - 0.25, (s.z0 + s.z1) / 2); m.castShadow = m.receiveShadow = true; scene.add(m);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(s.x1 - s.x0, s.y, 0.4), grey); back.position.set((s.x0 + s.x1) / 2, s.y / 2, s.z0 - 0.2 - 1.5); back.receiveShadow = back.castShadow = true; scene.add(back); }
+  if (props.column) { const c = props.column, m = new THREE.Mesh(new THREE.CylinderGeometry(c.radius, c.radius, c.height + 0.5, 32), grey); m.position.set(c.x, (c.height + 0.5) / 2, c.z); m.castShadow = m.receiveShadow = true; scene.add(m); }
+
+  // lights: low warm sun + cool sky
+  const el = +(q.get('sunel') ?? 23) * Math.PI / 180, az = +(q.get('sunaz') ?? 200) * Math.PI / 180;
+  const sunDir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+  const sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.78, 0.5), 3.4);
+  const c = bb.getCenter(new THREE.Vector3()), rad = bb.getSize(new THREE.Vector3()).length() * 0.6 + 1;
+  sun.position.copy(c).addScaledVector(sunDir, rad * 2); sun.target.position.copy(c); scene.add(sun, sun.target);
+  sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); const sc = sun.shadow.camera; sc.left = sc.bottom = -rad; sc.right = sc.top = rad; sc.near = 0.1; sc.far = rad * 4; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+  scene.add(new THREE.HemisphereLight(new THREE.Color(0.55, 0.65, 0.85), new THREE.Color(0.35, 0.3, 0.22), 0.9));
+
+  const defCam = [c.x + rad * 0.2, Math.max(1.6, c.y), c.z + rad * 1.5];
+  const view = (pos, tgt) => { camera.position.set(...pos); camera.lookAt(...tgt); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight, false); renderer.render(scene, camera); };
+  let camP = num3(q.get('cam'), defCam), camT = num3(q.get('tgt'), [c.x, c.y, c.z]);
+  view(camP, camT);
+  // simple orbit: drag = rotate around target, wheel = dolly
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY]; });
+  addEventListener('pointerup', () => { drag = null; });
+  addEventListener('pointermove', (e) => { if (!drag) return; const dx = (e.clientX - drag[0]) * 0.005, dy = (e.clientY - drag[1]) * 0.005; drag = [e.clientX, e.clientY];
+    const v = new THREE.Vector3(...camP).sub(new THREE.Vector3(...camT)), s = new THREE.Spherical().setFromVector3(v); s.theta -= dx; s.phi = Math.min(3.1, Math.max(0.05, s.phi - dy)); v.setFromSpherical(s); camP = [camT[0] + v.x, camT[1] + v.y, camT[2] + v.z]; view(camP, camT); });
+  canvas.addEventListener('wheel', (e) => { const k = Math.exp(e.deltaY * 0.001); camP = camP.map((p, i) => camT[i] + (p - camT[i]) * k); view(camP, camT); e.preventDefault(); }, { passive: false });
+  addEventListener('resize', () => view(camP, camT));
+  hud.textContent = `${gen} seed ${seed}  cards ${stats.cards}  opaque tris ${stats.opaqueTris}  build ${stats.buildMs} ms  atlas ${stats.atlasMs} ms\ncam ${camP.map((v) => v.toFixed(1))} → ${camT.map((v) => v.toFixed(1))}`;
+  Object.assign(window.__fv, { ready: true, view: (p, t) => { camP = p; camT = t; view(p, t); }, scene, camera, renderer, bbox: bb });
+}
+</script>
+</body></html>
