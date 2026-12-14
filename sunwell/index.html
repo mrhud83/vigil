@@ -1,117 +1,174 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#0d0c0a">
-<title>Sunwell · The Hangar under the Rock</title>
-<meta name="claude:search" content="Sunwell is a walkable 3D environment in the browser: a vast brutalist hangar cut into desert rock, lit by a single pool of sunlight falling through a round opening in the roof, with a dragonfly-like flyer parked in the light and tiny robed figures for scale. You walk or fly a drone through it and switch to four composed cinematic views. Sepia dust haze, drifting motes, baked path-traced light. WebGL scene, explorable hangar, desert sci-fi interior.">
-<meta name="description" content="Walk a vast hangar cut into desert rock, under a fifty-metre opening to the sky. A flyer waits in the light.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2312100d' rx='13'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%23f0b660' stroke-width='5'/%3E%3Ccircle cx='38' cy='30' r='9' fill='%23f0b660'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Sunwell</title>
+<meta name="claude:search" content="Sunwell is a walkable 3D environment in the browser: a vast hangar cut into desert rock, lit by one pool of sunlight falling through a round opening in the roof, with a plated, dragonfly-like flyer standing in the light and pale sandstone cliffs above. You walk or fly a drone through it and switch to four composed widescreen views. Sepia dust haze, drifting motes, sand-swept floor, baked path-traced light. WebGL scene, explorable desert sci-fi interior.">
+<meta name="description" content="A hangar under the rock, open to the sun. Walk it.">
+<meta name="theme-color" content="#0b0907">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0907'/%3E%3Cellipse cx='32' cy='30' rx='22' ry='11' fill='%23efe2c6'/%3E%3C/svg%3E">
 <style>
-  :root { --ink: #f4ead8; --dim: rgba(244,234,216,.62); --gold: #f0b660; --panel: rgba(16,14,11,.9); --line: rgba(244,234,216,.13); }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #0d0c0a; color: var(--ink); overflow: hidden; font: 14px/1.4 ui-sans-serif, -apple-system, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
-  #viewer { position: fixed; inset: 0; }
-  #world, #edr { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
-  #edr { pointer-events: none; } #edr[hidden] { display: none; }
-  .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
-  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
-  #loader { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; background: #0d0c0a; transition: opacity 1.2s ease; z-index: 5; }
-  #loader.gone { opacity: 0; pointer-events: none; }
-  .roll { display: flex; align-items: center; gap: 12px; letter-spacing: .42em; font-size: 13px; }
-  .roll i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--gold); box-shadow: inset 2px -1px 0 0 var(--gold); }
-  .track { width: 190px; height: 1px; background: var(--line); }
-  #progress { height: 1px; width: 0; background: var(--gold); transition: width .25s ease; }
-  #loading { margin: 0; color: var(--dim); font-size: 11.5px; }
-  #intro { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 30px 30px; display: flex; align-items: flex-end; gap: 34px; flex-wrap: wrap; z-index: 3; background: linear-gradient(transparent, rgba(8,7,5,.72)); padding-top: 120px; transition: opacity .6s ease; }
-  #intro[hidden], #panel[hidden], #hint[hidden] { display: none; }
-  .credit h1 { margin: 0; font-weight: 500; font-size: 34px; letter-spacing: -.01em; }
-  .location { display: inline-flex; align-items: center; gap: 7px; margin-top: 5px; color: var(--dim); font-size: 10.5px; letter-spacing: .26em; text-transform: uppercase; position: relative; cursor: pointer; }
-  .location select { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 16px; }
-  .enter { appearance: none; border: 0; border-radius: 999px; background: var(--ink); color: #15120e; font: 600 14px/1 inherit; padding: 13px 26px 13px 20px; display: inline-flex; gap: 12px; align-items: center; cursor: pointer; transition: transform .15s ease, background .15s ease; }
-  .enter:hover { background: #fff; transform: translateY(-1px); }
-  .keys { display: flex; gap: 20px; flex-wrap: wrap; color: var(--dim); font-size: 12.5px; padding-bottom: 12px; }
-  .keys b { color: var(--ink); font-weight: 600; margin-right: 6px; }
-  #dial { position: absolute; left: 26px; bottom: 34px; width: 132px; height: 132px; border-radius: 50%; border: 1px solid rgba(255,240,210,.38); background: radial-gradient(circle, rgba(16,14,11,.18) 0 55%, rgba(16,14,11,.42) 100%); z-index: 3; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-  #knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(255,238,205,.30); border: 1px solid rgba(255,240,210,.6); box-shadow: 0 2px 14px rgba(0,0,0,.4); pointer-events: none; }
-  #world { touch-action: none; }
-  #gear { position: absolute; right: 26px; bottom: 30px; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: rgba(16,14,11,.55); color: var(--ink); cursor: pointer; display: grid; place-items: center; z-index: 4; backdrop-filter: blur(8px); }
-  #panel { position: absolute; right: 24px; top: 24px; bottom: 24px; width: min(340px, calc(100vw - 48px)); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px 22px 18px; z-index: 6; overflow: auto; backdrop-filter: blur(14px); display: flex; flex-direction: column; }
-  #panel .eyebrow { color: var(--gold); font-size: 10px; letter-spacing: .3em; }
-  #panel h2 { margin: 8px 0 12px; font-weight: 500; font-size: 25px; }
-  #close { position: absolute; right: 16px; top: 14px; background: none; border: 0; color: var(--ink); font-size: 22px; cursor: pointer; }
-  .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
-  .row small { color: var(--gold); margin-left: 8px; }
-  input[type=range] { -webkit-appearance: none; appearance: none; width: 118px; height: 3px; border-radius: 2px; background: rgba(244,234,216,.22); outline: none; }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--gold); cursor: pointer; }
-  input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: var(--gold); }
-  input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--gold); }
-  select.q { background: #1d1a15; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; font: inherit; }
-  .ghost { appearance: none; background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 12.5px; cursor: pointer; }
-  .help { color: var(--dim); font-size: 12px; line-height: 1.7; margin: 12px 0 14px; }
-  .actions { display: flex; gap: 10px; margin-top: auto; }
-  .actions button { flex: 1; justify-content: center; padding: 13px 0; }
-  #stat { color: var(--gold); font-size: 10.5px; }
-  #hint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); color: var(--dim); font-size: 12px; z-index: 2; pointer-events: none; transition: opacity 1s ease; text-shadow: 0 1px 6px #000; }
-  #views { display: flex; gap: 6px; } #views button { padding: 6px 10px; min-width: 0; }
-  .bar { position: absolute; left: 0; right: 0; height: 0; background: #000; z-index: 2; transition: height .9s cubic-bezier(.2,.7,.2,1); pointer-events: none; }
+  :root { --sand: #efe4cc; --dim: rgba(239, 228, 204, .56); --faint: rgba(239, 228, 204, .2); --ink: rgba(14, 11, 8, .62); --hair: rgba(239, 228, 204, .16); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #0b0907; overflow: hidden; }
+  body { color: var(--sand); font: 300 13px/1.5 "Avenir Next", "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  button, select, input { font: inherit; color: inherit; }
+  button { background: none; border: 0; cursor: pointer; padding: 0; }
+  [hidden] { display: none !important; }
+  .caps { text-transform: uppercase; letter-spacing: .34em; font-size: 10px; font-weight: 400; }
+  #stage { position: fixed; inset: 0; }
+  #world, #edr { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: 0; touch-action: none; }
+
+  /* letterbox for the composed views */
+  .bar { position: absolute; left: 0; right: 0; height: 0; background: #000; z-index: 2; transition: height 1s cubic-bezier(.2, .7, .2, 1); pointer-events: none; }
   .bar.t { top: 0; } .bar.b { bottom: 0; }
   body.cine .bar { height: max(0px, calc((100vh - 100vw / 2.39) / 2)); }
-  #shot { position: absolute; left: 30px; bottom: calc((100vh - 100vw / 2.39) / 2 + 18px); z-index: 3; color: var(--dim); font-size: 10.5px; letter-spacing: .3em; text-transform: uppercase; opacity: 0; transition: opacity 1s ease; pointer-events: none; }
-  body.cine #shot { opacity: 1; } body.cine #intro { opacity: 0; pointer-events: none; }
-  @media (max-width: 720px) { .keys { display: none; } .credit h1 { font-size: 27px; } #intro { padding: 100px 18px 22px; gap: 18px; } #gear { right: 16px; bottom: 22px; } }
+  #shot { position: absolute; right: 28px; bottom: calc(max(0px, (100vh - 100vw / 2.39) / 2) + 16px); z-index: 3; color: var(--dim); opacity: 0; transition: opacity 1s; pointer-events: none; }
+  body.cine #shot { opacity: 1; }
+
+  /* loading: the opening fills with light */
+  #loader { position: absolute; inset: 0; z-index: 9; background: #0b0907; display: grid; place-items: center; transition: opacity 1.6s ease .2s, visibility 0s 1.9s; }
+  #loader.gone { opacity: 0; visibility: hidden; }
+  .well { display: grid; justify-items: center; gap: 30px; }
+  .well svg { width: min(46vw, 230px); height: auto; overflow: visible; }
+  .well .rim { fill: none; stroke: var(--hair); stroke-width: 1; }
+  #progress { --p: 0; fill: var(--sand); opacity: calc(.08 + .92 * var(--p)); transform-origin: 50% 50%; transform: scale(calc(.2 + .8 * var(--p))); transition: transform .5s ease, opacity .5s ease; }
+  #loading { color: var(--dim); min-height: 1.5em; text-align: center; padding: 0 20px; }
+
+  /* arrival */
+  #intro { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: linear-gradient(to top, rgba(8, 6, 4, .72), rgba(8, 6, 4, 0) 46%); animation: rise 1.8s ease both; }
+  body.cine #intro { opacity: 0; }
+  @keyframes rise { from { opacity: 0; } to { opacity: 1; } }
+  #intro > * { pointer-events: auto; }
+  .mark { position: absolute; left: 50%; bottom: 198px; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+  .mark h1 { font-size: clamp(22px, 4.4vw, 46px); font-weight: 200; letter-spacing: .62em; margin-right: -.62em; text-transform: uppercase; }
+  .mark p { color: var(--dim); margin-top: 12px; }
+  #explore { position: absolute; left: 50%; bottom: 74px; width: 92px; height: 92px; margin-left: -46px; border-radius: 50%; border: 1px solid var(--dim); transition: background .3s, color .3s, transform .3s, border-color .3s; }
+  #explore::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 1px solid var(--hair); }
+  #explore:hover, #explore:focus-visible { background: var(--sand); color: #14100b; border-color: var(--sand); transform: scale(1.05); outline: 0; }
+  #start { position: absolute; left: 30px; bottom: 30px; display: grid; gap: 2px; justify-items: start; }
+  #start::before { content: "Begin at"; color: var(--faint); text-transform: uppercase; letter-spacing: .34em; font-size: 10px; margin-bottom: 6px; }
+  #start button { padding: 3px 0 3px 16px; color: var(--dim); position: relative; transition: color .2s; }
+  #start button::before { content: ""; position: absolute; left: 0; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; border: 1px solid currentColor; }
+  #start button[aria-pressed="true"] { color: var(--sand); } #start button[aria-pressed="true"]::before { background: currentColor; }
+  #start button:hover { color: var(--sand); }
+  .keys { position: absolute; right: 30px; bottom: 30px; display: grid; grid-template-columns: auto auto; gap: 3px 14px; color: var(--dim); }
+  .keys b { font-weight: 400; color: var(--sand); letter-spacing: .12em; text-align: right; }
+  #place { display: none; }
+
+  /* in the hall: one small control, top right */
+  #gear { position: absolute; z-index: 6; top: 22px; right: 22px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--hair); background: var(--ink); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); display: grid; place-items: center; transition: border-color .2s; }
+  #gear:hover { border-color: var(--dim); }
+  #gear i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--sand); box-shadow: 0 0 0 4px rgba(239, 228, 204, .12); }
+  #hint { display: none; }
+
+  /* the sheet: everything adjustable, along the bottom edge */
+  #panel { position: absolute; z-index: 7; left: 0; right: 0; bottom: 0; padding: 26px 30px calc(24px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, rgba(10, 8, 6, .94), rgba(10, 8, 6, .8)); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top: 1px solid var(--hair); animation: up .45s cubic-bezier(.2, .7, .2, 1) both; -webkit-user-select: none; user-select: none; }
+  @keyframes up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .sheet { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 1.25fr 1fr 1fr auto; gap: 26px 46px; align-items: start; }
+  .sheet h2 { font-size: 10px; font-weight: 400; letter-spacing: .34em; text-transform: uppercase; color: var(--faint); margin-bottom: 12px; }
+  #views, .modes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { height: 34px; min-width: 34px; padding: 0 13px; border-radius: 17px; border: 1px solid var(--hair); color: var(--dim); transition: all .2s; white-space: nowrap; }
+  .chip:hover { border-color: var(--sand); color: var(--sand); }
+  .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 30px; color: var(--dim); }
+  .line output, .line small { color: var(--sand); font-size: 12px; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: none; margin-top: 2px; }
+  input[type=range]::-webkit-slider-runnable-track { height: 1px; background: var(--dim); }
+  input[type=range]::-moz-range-track { height: 1px; background: var(--dim); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; margin-top: -6px; border-radius: 50%; background: var(--sand); }
+  input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: var(--sand); }
+  select { background: none; border: 0; border-bottom: 1px solid var(--hair); padding: 3px 2px; outline: 0; color: var(--sand); }
+  select option { background: #14100b; }
+  .sw { position: relative; width: 30px; height: 16px; flex: none; }
+  .sw input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .sw i { position: absolute; inset: 0; border-radius: 8px; border: 1px solid var(--dim); transition: background .2s; pointer-events: none; }
+  .sw i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); transition: transform .2s, background .2s; }
+  .sw input:checked + i { background: var(--sand); border-color: var(--sand); } .sw input:checked + i::after { transform: translateX(14px); background: #14100b; }
+  .sw input:disabled + i { opacity: .3; }
+  .go { display: grid; gap: 10px; justify-items: stretch; min-width: 150px; }
+  .go .solid { height: 40px; border-radius: 20px; background: var(--sand); color: #14100b; font-weight: 400; letter-spacing: .12em; }
+  .go .solid:hover { background: #fff; }
+  .go .text { color: var(--dim); height: 26px; } .go .text:hover { color: var(--sand); }
+  #close { display: none; }
+  .help { grid-column: 1 / -1; color: var(--faint); border-top: 1px solid var(--hair); padding-top: 14px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+
+  /* touch: a ring to walk with */
+  #dial { position: absolute; z-index: 5; left: 26px; bottom: calc(30px + env(safe-area-inset-bottom, 0px)); width: 124px; height: 124px; border-radius: 50%; border: 1px solid var(--hair); background: radial-gradient(circle, rgba(239, 228, 204, .05), rgba(239, 228, 204, 0) 70%); touch-action: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border-radius: 50%; border: 1px solid var(--dim); background: rgba(239, 228, 204, .1); }
+  body.touch .keys { display: none; }
+
+  @media (max-width: 760px) {
+    .sheet { grid-template-columns: 1fr 1fr; gap: 20px 26px; }
+    .go { grid-column: 1 / -1; grid-template-columns: 1fr 1fr 1fr; align-items: center; }
+    #panel { padding: 20px 20px calc(18px + env(safe-area-inset-bottom, 0px)); max-height: 82vh; overflow: auto; }
+    .mark { bottom: 214px; } #start { left: 20px; bottom: 22px; } .help { display: none; }
+  }
+  @media (max-height: 520px) { .mark { bottom: 150px; } #explore { bottom: 40px; width: 76px; height: 76px; margin-left: -38px; } }
 </style>
 </head>
 <body>
-<main id="viewer">
-  <div id="dial" hidden aria-hidden="true"><i id="knob"></i></div>
-  <canvas id="world" aria-label="Walk through the hangar" tabindex="0"></canvas>
+<div id="stage">
+  <canvas id="world" aria-label="The hangar" tabindex="0"></canvas>
   <canvas id="edr" hidden aria-hidden="true"></canvas>
-  <i class="bar t"></i><i class="bar b"></i><div id="shot" class="mono"></div>
+  <i class="bar t"></i><i class="bar b"></i>
+  <div id="shot" class="caps"></div>
+
   <div id="loader" role="status">
-    <div class="roll mono"><i></i><span>SUNWELL</span></div>
-    <div class="track"><div id="progress"></div></div>
-    <p class="mono" id="loading">Opening the hangar</p>
-  </div>
-  <div id="intro" hidden>
-    <div class="credit">
-      <h1 class="serif">Sunwell</h1>
-      <label class="location" title="Choose a starting point"><span id="place">The hangar under the rock</span>
-        <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4l4 4 4-4"/></svg>
-        <select id="start" aria-label="Starting point"></select></label>
+    <div class="well">
+      <svg viewBox="0 0 230 120" aria-hidden="true"><ellipse class="rim" cx="115" cy="60" rx="112" ry="56"/><ellipse class="rim" cx="115" cy="60" rx="96" ry="48"/><ellipse id="progress" cx="115" cy="60" rx="92" ry="46"/></svg>
+      <p class="caps" id="loading">Finding the light</p>
     </div>
-    <button class="enter" id="explore"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 8h11M9 4l4 4-4 4"/></svg>Explore</button>
-    <div class="keys"><span><b>WASD</b>Walk</span><span><b>Shift</b>Sprint</span><span><b>Mouse</b>Look</span><span><b>1–4</b>Composed views</span><span><b>V</b>Drone</span><span><b>Esc</b>Pause</span></div>
   </div>
-  <button id="gear" aria-label="Camera and light settings" hidden><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 5h8M14 5h2M2 13h2M8 13h8"/><circle cx="12" cy="5" r="2"/><circle cx="6" cy="13" r="2"/></svg></button>
-  <div id="hint" hidden>Click to look around · Esc for camera &amp; light</div>
+
+  <div id="intro" hidden>
+    <div class="mark"><h1>Sunwell</h1><p class="caps">A hangar under the rock, open to the sun</p></div>
+    <button id="explore" class="caps" aria-label="Enter the hangar">Enter</button>
+    <div id="start" role="group" aria-label="Where to begin"></div>
+    <div class="keys"><b>W A S D</b><span>walk</span><b>Shift</b><span>hurry</span><b>1 – 4</b><span>composed views</span><b>V</b><span>drone</span><b>Esc</b><span>settings</span></div>
+    <span id="place"></span>
+  </div>
+
+  <button id="gear" aria-label="Settings" hidden><i></i></button>
+  <div id="hint" hidden></div>
+
   <aside id="panel" hidden>
-    <button id="close" aria-label="Close">×</button>
-    <div class="eyebrow mono">SUNWELL</div>
-    <h2 class="serif">Camera &amp; light</h2>
-    <div class="row"><span>Exposure<small class="mono" id="evv">0 EV</small></span><input type="range" id="ev" min="-2" max="2" step="0.1" value="0"></div>
-    <div class="row"><span>Lens character</span><input type="range" id="lens" min="0" max="1" step="0.05" value="0.7"></div>
-    <div class="row"><span>Body movement</span><input type="range" id="motion" min="0" max="1" step="0.05" value="1"></div>
-    <div class="row"><span>Composed views</span><span id="views"><button class="ghost" data-shot="0">1</button><button class="ghost" data-shot="1">2</button><button class="ghost" data-shot="2">3</button><button class="ghost" data-shot="3">4</button><button class="ghost" data-shot="-1">Walk</button></span></div>
-    <div class="row"><span>Quality</span><select class="q" id="quality"><option value="performance">Performance</option><option value="balanced" selected>Balanced</option><option value="native">Native</option><option value="ultra">Ultra</option></select></div>
-    <div class="row"><button class="ghost" id="still">Save still</button><span class="mono" id="stat"></span></div>
-    <div class="row"><span>Sharpness</span><input type="range" id="sharp" min="0" max="1" step="0.05" value="0.55"></div>
-    <div class="row"><span>Flashlight</span><input type="checkbox" id="flash"></div>
-    <div class="row"><span>Bounced light</span><input type="checkbox" id="bounce" checked></div>
-    <div class="row"><span>Light shafts</span><input type="checkbox" id="shafts" checked></div>
-    <div class="row"><span>Reflections</span><input type="checkbox" id="refl" checked></div>
-    <div class="row"><span>HDR display output</span><input type="checkbox" id="hdr" disabled></div>
-    <div class="row"><span>Sound</span><input type="checkbox" id="sound" checked></div>
-    <p class="help">WASD to walk · Mouse or arrows to look<br>Shift to sprint · Alt to stroll · C to crouch · Esc to pause<br>1–4 composed views · 0 back to walking<br>V drone (Space up, Q down) · F flashlight<br>Shift + F for full screen</p>
-    <div class="actions"><button class="ghost" id="restart">Start over</button><button class="enter" id="resume">Resume</button></div>
+    <div class="sheet">
+      <section>
+        <h2>See it from</h2>
+        <div id="views"><button class="chip" data-shot="0">The gallery</button><button class="chip" data-shot="1">Under the opening</button><button class="chip" data-shot="2">The flyer</button><button class="chip" data-shot="3">Straight up</button></div>
+        <h2 style="margin-top:20px">Move as</h2>
+        <div class="modes"><button class="chip" data-shot="-1" id="afoot">On foot</button><button class="chip" id="drone">Drone</button></div>
+      </section>
+      <section>
+        <h2>Light</h2>
+        <label class="line"><span>Exposure</span><output id="evv">0 EV</output></label>
+        <input type="range" id="ev" min="-2" max="2" step="0.1" value="0" aria-label="Exposure">
+        <label class="line" style="margin-top:8px"><span>Dust in the air</span><span class="sw"><input type="checkbox" id="shafts" checked><i></i></span></label>
+        <label class="line"><span>HDR display</span><span class="sw"><input type="checkbox" id="hdr" disabled><i></i></span></label>
+      </section>
+      <section>
+        <h2>Picture</h2>
+        <label class="line"><span>Detail</span><select id="quality"><option value="performance">Light</option><option value="balanced" selected>Balanced</option><option value="native">Full</option><option value="ultra">Highest</option></select></label>
+        <label class="line"><span>Sound</span><span class="sw"><input type="checkbox" id="sound" checked><i></i></span></label>
+        <div class="line"><span>Rendering</span><small id="stat"></small></div>
+      </section>
+      <div class="go">
+        <button class="solid caps" id="resume">Return</button>
+        <button class="text" id="still">Save a still</button>
+        <button class="text" id="restart">Back to the start</button>
+        <button id="close" aria-label="Close"></button>
+      </div>
+      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>1 – 4 composed views · 0 on foot · V drone (Space up, Q down) · F full screen</span></p>
+    </div>
   </aside>
-</main>
+
+  <div id="dial" hidden aria-hidden="true"><i id="knob"></i></div>
+</div>
 <script>
-  // show load failures on the page (phones have no console)
-  (function () { var dbg = /[?&]dbg/.test(location.search) && /^(localhost|127\.0\.0\.1)$/.test(location.hostname); window.__hsLog = function (m) { if (dbg) fetch("http://localhost:4174/" + encodeURIComponent(String(m).slice(0, 300)), { mode: "no-cors" }).catch(function () {}); }; if (dbg) ["error", "warn"].forEach(function (k) { var o = console[k]; console[k] = function () { window.__hsLog(k + ": " + Array.prototype.slice.call(arguments).map(String).join(" ").slice(0, 280)); o.apply(console, arguments); }; }); window.__hsLog("start " + navigator.userAgent.slice(-60)); var show = function (m) { window.__hsLog("ERR " + m); var el = document.getElementById("loading"); if (el && document.getElementById("loader") && !window.__hsStarted) el.textContent = "Could not start: " + m; };
-    addEventListener("error", function (e) { show((e.message || "script error") + (e.filename ? " (" + e.filename.split("/").pop() + ":" + e.lineno + ")" : "")); });
-    addEventListener("unhandledrejection", function (e) { show(String(e.reason && e.reason.message || e.reason)); }); })();
+  // say so on the page if something fails: phones have no console
+  addEventListener("error", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = e.message || "Something failed to load"; });
+  addEventListener("unhandledrejection", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = String(e.reason && e.reason.message || e.reason); });
 </script>
 <script type="module" src="./src/main.js"></script>
 </body>

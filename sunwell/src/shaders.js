@@ -237,7 +237,8 @@ void main(){
   float rxz = length(vP.xz); vec3 rad = vec3(vP.x, 0.0, vP.z) / max(rxz, 1e-3), tan_ = vec3(-rad.z, 0.0, rad.x);
   if (jt > 0.5) {
     vec4 jb; vec3 Tu, Tv; float hw = 0.008;
-    if (abs(Ng.y) > 0.5) { jb = ringsAt(vP.xz, jt > 2.5 ? vec2(4.4, 4.4) : jt > 1.5 ? vec2(3.1, 3.1) : vec2(3.2, 3.2)); Tu = tan_; Tv = rad; }
+    if (abs(Ng.y) > 0.5) { jb = ringsAt(vP.xz, jt > 2.5 ? vec2(4.4, 4.4) : jt > 1.5 ? vec2(3.1, 3.1) : vec2(3.2, 3.2)); Tu = tan_; Tv = rad;
+      if (jt > 1.5 && jt < 2.5) { jb.x = 9.0; jb.z = jb.w; } }   // the hall floor is laid in unbroken rings: no radial joints
     else {
       float across = abs(dot(Ng, rad)); vec2 sz = jt > 2.5 ? vec2(4.3, 2.12) : vec2(3.3, 1.56);
       if (across > 0.7) { jb = blocksAt(vec2(atan(vP.z, vP.x) * rxz, vP.y + 0.45), sz, 1.0); Tu = tan_; }
@@ -318,7 +319,17 @@ void main(){
     lvl += 0.16 * smoothstep(${fl(H.R_HALL - 9)}, ${fl(H.R_HALL - 1)}, rxz) + 0.14 * (1.0 - smoothstep(0.0, 3.5, abs(rxz - ${fl(H.STEPS[2][0] + 1.5)}))) + 0.05 * (1.0 - smoothstep(20.0, 30.0, rxz));
     lvl += smoothstep(${fl(H.Y_LIP)}, ${fl(H.Y_LIP + 1)}, vP.y) * 0.25;
     bool floorish = layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK};
-    sand = floorish ? smoothstep(0.60, 0.78, lvl + jm * 0.42) : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
+    lvl += 0.22 * (1.0 - smoothstep(0.0, 7.0, abs(rxz - ${fl(H.STEPS[0][0] + 2.0)})));                                   // sand carried off the disc lies thick round its edge
+    sand = floorish ? smoothstep(0.44, 0.86, lvl + jm * 0.30) * 0.94 : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
+    if (layer == ${MAT.PAD}) {   // the disc: packed sand, paler where the wind has scoured it, darker where it has settled deep; no edges anywhere
+      sand = 0.0;
+      float cl = texture(uNoise, vP.xz * 0.0125 + 0.21).r * 0.55 + texture(uNoise, q * vec2(0.021, 0.06)).g * 0.30 + m2.r * 0.15;
+      float pale = smoothstep(0.34, 0.70, cl), sweep = texture(uNoise, q * vec2(0.008, 0.19) + 0.7).b;
+      albedo *= mix(0.86, 1.10, pale) * (0.95 + 0.10 * sweep) * mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pale);
+      rough = mix(0.96, 0.88, pale);
+      float rp = sin(q.x * 31.0 + texture(uNoise, q * 0.07).r * 16.0) * (1.0 - smoothstep(2.0, 12.0, dist)) * (1.0 - pale) * 0.6;
+      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10);
+    }
     vec4 sa = texture(uTexA, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}));
     albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
@@ -773,7 +784,7 @@ vec3 film(vec3 x){   // filmic shoulder with a small toe; on an HDR display the 
   vec3 extra = 2.3 * (1.0 - exp(-0.23 * max(vec3(0.0), x - 0.89)));
   return clamp(m + uHDRout * extra, 0.0, 1.0 + 2.4 * uHDRout);
 }
-// what a small wide lens does with the sun in frame: a ten-point star from the iris, a veil of glow, two faint ghosts
+// what a small wide lens does with the sun in frame: a ten-point star from the iris and a veil of glow
 vec3 sunFlare(vec2 st, float visible, float asp){
   if (visible < 0.003) return vec3(0.0);
   vec2 size = vec2(asp, 1.0), d = (st - uSunUV.xy) * size; float r = length(d), a = atan(d.y, d.x);
@@ -781,10 +792,6 @@ vec3 sunFlare(vec2 st, float visible, float asp){
   float blades = shape * 0.80 / (1.0 + r * r * 380.0);
   float glow = 0.040 / (r * r * 220.0 + 0.019);
   vec3 color = vec3(1.0, 0.80, 0.52) * (blades + glow);
-  vec2 v = (uSunUV.xy - 0.5) * size, p = (st - 0.5) * size;
-  float ring = length(p + 0.77 * v);
-  color += vec3(0.23, 0.45, 0.36) * 0.012 * (1.0 - smoothstep(0.028, 0.046, abs(ring - 0.073)));
-  color += vec3(0.95, 0.49, 0.21) * 0.050 * (1.0 - smoothstep(0.0, 0.137, length(p - 0.42 * v)));
   return color * visible;
 }
 float adaptGain(float L, float k){ L = clamp(L, 0.0012, 4.0); return pow(max(0.05 / L, 1.0), 0.24) / pow(L, k); }

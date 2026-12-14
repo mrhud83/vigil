@@ -1,126 +1,221 @@
-// world/thopter.js — the flyer parked on the landing disc: a faceted, insect-like craft with eight blade wings swept back.
+// world/thopter.js — the flyer on the landing disc: a plated, insect-like craft with eight blade wings laid back along its tail.
 // Local frame: +z towards the nose, +x to its right, y up, origin on the ground under the cabin.
-import { frame, beam, rod } from './lib.js';
+// The hull is a loft of chamfered sections; every skin plate is its own slightly raised piece, so seams and edges catch the light.
+import { frame, rod } from './lib.js';
 
-// hull stations: z, then the right half of a faceted section: top half-width, shoulder half-width, belly half-width, and four heights
-const ST = [
+// key stations: z, then the right half of the section: top half-width, shoulder half-width, belly half-width, and four heights
+const KEY = [
   //  z     wt    wm    wb    yt    ym    yl    yb
-  [4.45, 0.30, 0.62, 0.40, 1.72, 1.56, 1.30, 1.12],
-  [3.70, 0.52, 1.12, 0.70, 2.30, 1.92, 1.36, 1.00],
-  [2.30, 0.68, 1.50, 0.92, 3.02, 2.20, 1.40, 0.94],
-  [0.70, 0.80, 1.62, 1.02, 3.18, 2.32, 1.44, 0.94],
-  [-1.30, 0.86, 1.58, 0.98, 3.12, 2.38, 1.54, 1.04],
-  [-3.10, 0.62, 1.12, 0.72, 2.92, 2.34, 1.74, 1.38],
-  [-4.70, 0.36, 0.62, 0.42, 2.68, 2.32, 1.96, 1.76],
-  [-6.60, 0.30, 0.50, 0.32, 2.70, 2.34, 1.98, 1.80],
-  [-8.90, 0.12, 0.24, 0.14, 2.86, 2.44, 2.10, 1.98],
+  [4.55, 0.22, 0.50, 0.30, 1.60, 1.48, 1.28, 1.14],
+  [3.80, 0.46, 1.06, 0.66, 2.22, 1.88, 1.34, 1.00],
+  [2.50, 0.64, 1.46, 0.90, 2.94, 2.18, 1.38, 0.92],
+  [0.90, 0.78, 1.60, 1.00, 3.14, 2.30, 1.42, 0.92],
+  [-1.10, 0.84, 1.58, 0.98, 3.10, 2.36, 1.52, 1.02],
+  [-2.90, 0.64, 1.16, 0.74, 2.94, 2.34, 1.72, 1.34],
+  [-4.60, 0.40, 0.70, 0.46, 2.76, 2.33, 1.92, 1.70],
+  [-6.60, 0.28, 0.46, 0.30, 2.70, 2.34, 2.00, 1.84],
+  [-8.90, 0.13, 0.24, 0.15, 2.84, 2.44, 2.12, 2.00],
 ];
-const sec = (s) => { const [z, wt, wm, wb, yt, ym, yl, yb] = s; return [[0, yt, z], [wt, yt, z], [wm, ym, z], [wm * 0.97, yl, z], [wb, yb, z], [0, yb, z]]; };
+const cr = (a, b, c, d, t) => 0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
+const SUB = 3;
+const ST = [];
+for (let i = 0; i < KEY.length - 1; i++) for (let k = 0; k < SUB; k++) {
+  const p0 = KEY[Math.max(0, i - 1)], p1 = KEY[i], p2 = KEY[i + 1], p3 = KEY[Math.min(KEY.length - 1, i + 2)], t = k / SUB;
+  ST.push(p1.map((_, c) => (c === 0 ? p1[0] + (p2[0] - p1[0]) * t : cr(p0[c], p1[c], p2[c], p3[c], t))));
+}
+ST.push(KEY[KEY.length - 1]);
 
 export function thopter(b, lib) {
   const { MAT, GROUP, FLAG, rng, V } = lib, R = rng(77);
   b.push().translate(-3.2, 0, 1.4).rotY(-2.05);
   b.lm(0).group(GROUP.OPAQUE).flags(0);
-  const mir = (p, s) => [p[0] * s, p[1], p[2]];
-  // one flat panel, wound for side s
-  const panel = (a, c, d, e, s) => { if (s > 0) b.quad(a, c, d, e); else b.quad(mir(c, -1), mir(a, -1), mir(e, -1), mir(d, -1)); };
+  const mir = (p) => [-p[0], p[1], p[2]];
   const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
-  const inset = (pts, k) => { const c = pts.reduce((m, p) => V.add(m, p), [0, 0, 0]).map((v) => v / pts.length); return pts.map((p) => lerp(p, c, k)); };
+  const towards = (p, q, d) => { const l = V.len(V.sub(q, p)); return lerp(p, q, Math.min(0.3, d / Math.max(l, 1e-4))); };
+  // a quad given on the right side (seen from outside: a, c, d, e counter-clockwise), drawn on side s
+  const panel = (a, c, d, e, s) => { if (s > 0) b.quad(a, c, d, e); else b.quad(mir(c), mir(a), mir(e), mir(d)); };
+  // chamfered half-section: ten points from the roof centre-line round to the keel
+  const sec = (st) => {
+    const [z, wt, wm, wb, yt, ym, yl, yb] = st, P = [[0, yt, z], [wt, yt, z], [wm, ym, z], [wm * 0.97, yl, z], [wb, yb, z], [0, yb, z]], out = [P[0]];
+    for (let i = 1; i <= 4; i++) { out.push(towards(P[i], P[i - 1], 0.075)); out.push(towards(P[i], P[i + 1], 0.075)); }
+    out.push(P[5]); return out;
+  };
+  const nrmOf = (q) => V.norm(V.cross(V.sub(q[1], q[0]), V.sub(q[3], q[0])));
+  const inset = (q, g) => { const c = [0, 1, 2].map((k) => (q[0][k] + q[1][k] + q[2][k] + q[3][k]) / 4); return q.map((p) => towards(p, c, g)); };
+  const off = (p, n, h) => [p[0] + n[0] * h, p[1] + n[1] * h, p[2] + n[2] * h];
+  // one skin plate: a flat face standing 9 mm proud of its edges, with a narrow bevel all round
+  const plate = (q, s, g = 0.022, h = 0.009) => {
+    const n = nrmOf(q), top = inset(q, g).map((p) => off(p, n, h));
+    panel(top[0], top[1], top[2], top[3], s);
+    for (let e = 0; e < 4; e++) panel(q[e], q[(e + 1) % 4], top[(e + 1) % 4], top[e], s);
+  };
+  const SEC = ST.map(sec), NS = ST.length;
 
-  // ---- skin ---------------------------------------------------------------------------------
-  for (let i = 0; i < ST.length - 1; i++) {
-    const A = sec(ST[i]), B = sec(ST[i + 1]);       // A is forward of B
-    for (const s of [1, -1]) for (let j = 0; j < 5; j++) {
-      const glassTop = (i === 1 && j <= 1) || (i === 0 && j === 1), glassSide = (i === 2 && j === 1) || (i === 1 && j === 2 && false);
-      const tone = 0.86 + 0.26 * R();
-      const q = [A[j], A[j + 1], B[j + 1], B[j]];       // seen from outside on the right side: forward-inner, forward-outer, aft-outer, aft-inner
-      if (glassTop || glassSide) {
-        // glazing: a dark frame, the pane set into it, and the unlit cabin behind
-        const pane = inset(q, 0.10), nrm = V.norm(V.cross(V.sub(q[1], q[0]), V.sub(q[3], q[0]))), back = pane.map((p) => V.sub(p, V.mul(nrm, 0.42)));
-        b.mat(MAT.MACH).tint(0.9);
-        for (let e = 0; e < 4; e++) panel(q[e], q[(e + 1) % 4], pane[(e + 1) % 4], pane[e], s);
-        for (let e = 0; e < 4; e++) { b.mat(MAT.BLACK).tint(1); panel(pane[e], pane[(e + 1) % 4], back[(e + 1) % 4], back[e], s); }
-        b.mat(MAT.BLACK).tint(1.6, 1.25, 0.7); panel(back[0], back[1], back[2], back[3], s);
-        b.group(GROUP.GLASS).mat(0).tint(1.25, 1.0, 0.62).flags(FLAG.NOCAST);
-        const lift = pane.map((p) => V.sub(p, V.mul(nrm, 0.02))); panel(lift[0], lift[1], lift[2], lift[3], s);
+  // ---- skin ---------------------------------------------------------------------------------------------------
+  for (let i = 0; i < NS - 1; i++) {
+    const A = SEC[i], B = SEC[i + 1], zm = (ST[i][0] + ST[i + 1][0]) / 2;       // A is forward of B
+    for (const s of [1, -1]) for (let j = 0; j < 9; j++) {
+      const q = [A[j], A[j + 1], B[j + 1], B[j]], chamfer = j % 2 === 1;
+      const glass = (zm > 1.55 && zm < 4.3 && (j === 0 || j === 2)) || (zm > 2.7 && zm < 4.3 && j === 4);
+      if (glass) {
+        // glazing: a dark mullion frame, the pane set into it, and the unlit cabin behind
+        const n = nrmOf(q), pane = inset(q, 0.05), deep = inset(q, 0.09).map((p) => off(p, n, -0.5));
+        const fr = pane.map((p) => off(p, n, 0.012)), seat = pane.map((p) => off(p, n, -0.02));
+        b.mat(MAT.MACH).tint(0.85);
+        for (let e = 0; e < 4; e++) { const f = (e + 1) % 4; panel(q[e], q[f], fr[f], fr[e], s); panel(fr[e], fr[f], seat[f], seat[e], s); }
+        b.mat(MAT.BLACK).tint(1); for (let e = 0; e < 4; e++) panel(seat[e], seat[(e + 1) % 4], deep[(e + 1) % 4], deep[e], s);
+        b.tint(1.7, 1.3, 0.75); panel(deep[0], deep[1], deep[2], deep[3], s);
+        b.group(GROUP.GLASS).mat(0).tint(1.3, 0.98, 0.55).flags(FLAG.NOCAST);
+        const gl = pane.map((p) => off(p, n, -0.012)); panel(gl[0], gl[1], gl[2], gl[3], s);
         b.group(GROUP.OPAQUE).flags(0);
+      } else if (chamfer) {
+        const t = 1.02 + 0.14 * R(); b.mat(MAT.HULL).tint(t, t * 0.985, t * 0.95); panel(q[0], q[1], q[2], q[3], s);       // worn edges run brighter
+      } else if (j === 8) {
+        b.mat(MAT.MACH).tint(1.35 + 0.2 * R()); plate(q, s, 0.03, 0.006);
       } else {
-        b.mat(j === 4 ? MAT.MACH : MAT.HULL).tint(j === 4 ? 1.5 : tone, j === 4 ? 1.5 : tone * 0.985, j === 4 ? 1.5 : tone * 0.95);
-        panel(q[0], q[1], q[2], q[3], s);
-        // raised access plates on the big side panels
-        if ((j === 2 || j === 1) && i >= 2 && i <= 5 && R() < 0.75) {
-          const nrm = V.norm(V.cross(V.sub(q[1], q[0]), V.sub(q[3], q[0]))), pl = inset(q, 0.22 + 0.2 * R()).map((p) => V.add(p, V.mul(nrm, 0.018)));
-          b.tint(tone * 0.9); panel(pl[0], pl[1], pl[2], pl[3], s);
+        const t = 0.84 + 0.22 * R(); b.mat(MAT.HULL).tint(t, t * 0.985, t * 0.945); plate(q, s);
+        // access hatches, louvres and inspection plates on the larger panels
+        const w = V.len(V.sub(q[1], q[0])), l = V.len(V.sub(q[3], q[0]));
+        if (w > 0.45 && l > 0.45 && zm < 1.4 && zm > -6) {
+          const n = nrmOf(q), k = R();
+          if (k < 0.3) { const pl = inset(q, 0.13 + 0.05 * R()).map((p) => off(p, n, 0.016)); b.tint(t * 0.92); plate(pl, s, 0.014, 0.006); }
+          else if (k < 0.5 && (j === 4 || j === 2)) {        // a bank of louvres
+            const base = inset(q, 0.12).map((p) => off(p, n, 0.012));
+            for (let m = 0; m < 6; m++) {
+              const a0 = lerp(base[0], base[1], (m + 0.15) / 6), a1 = lerp(base[0], base[1], (m + 0.7) / 6), d0 = lerp(base[3], base[2], (m + 0.15) / 6), d1 = lerp(base[3], base[2], (m + 0.7) / 6);
+              b.mat(MAT.BLACK).tint(1.2); panel(a0, a1, d1, d0, s);
+              b.mat(MAT.HULL).tint(t * 1.08); panel(off(a1, n, 0.02), lerp(base[0], base[1], (m + 1.1) / 6), lerp(base[3], base[2], (m + 1.1) / 6), off(d1, n, 0.02), s);
+            }
+          }
         }
       }
     }
   }
-  // nose cap and tail cap
-  { const A = sec(ST[0]); for (const s of [1, -1]) { b.mat(MAT.HULL).tint(0.8); for (let j = 1; j < 4; j++) { const t = [A[0], A[j + 1], A[j]]; if (s > 0) b.tri(t[0], t[2], t[1]); else b.tri(mir(t[0], -1), mir(t[1], -1), mir(t[2], -1)); } }
-    // chin sensor and pitot
-    b.mat(MAT.MACH).tint(1.2).boxC(0, 1.18, 4.25, 0.5, 0.2, 0.5); rod(b, [0.24, 1.5, 4.4], [0.3, 1.46, 5.5], 0.018, 6, 0.008); }
-  // spine ridge along the roof and the tail fin
-  b.mat(MAT.HULL).tint(0.78); beam(b, [0, 3.2, 0.9], [0, 3.14, -1.4], 0.5, 0.22); beam(b, [0, 3.1, -1.4], [0, 2.5, -10.4], 0.16, 0.12);
-  for (const s of [1, -1]) { b.mat(MAT.HULL).tint(0.9); const f = [[0.1 * s, 2.34, -9.2], [1.5 * s, 2.5, -10.9], [1.5 * s, 2.5, -11.3], [0.1 * s, 2.34, -10.6]]; b.quad(f[0], f[1], f[2], f[3]); b.quad(f[1], f[0], f[3], f[2]); }
-  { const f = [[0, 2.4, -9.4], [0, 3.5, -11.0], [0, 3.5, -11.35], [0, 2.4, -10.6]]; b.quad(f[0], f[1], f[2], f[3]); b.quad(f[1], f[0], f[3], f[2]); }
-
-  // ---- engine deck: intakes, exhaust boxes, hubs ------------------------------------------------
-  for (const s of [1, -1]) {
-    b.mat(MAT.MACH).tint(1.1); b.boxC(1.18 * s, 2.72, -0.4, 0.7, 0.62, 2.9);                  // nacelle
-    b.mat(MAT.BLACK).tint(1); b.boxC(1.2 * s, 2.74, 1.07, 0.52, 0.44, 0.06);                    // intake mouth
-    b.mat(MAT.HULL).tint(0.7); for (let k = 0; k < 5; k++) b.boxC(1.56 * s, 2.72, -1.5 + k * 0.42, 0.06, 0.5, 0.2);   // cooling fins
-    b.mat(MAT.MACH).tint(0.8); b.boxC(1.0 * s, 2.5, -2.4, 0.5, 0.5, 1.2); b.mat(MAT.BLACK).boxC(1.0 * s, 2.5, -3.02, 0.36, 0.36, 0.06);   // exhaust
-    // side sponson with a recessed step and grab rail
-    b.mat(MAT.HULL).tint(0.82); b.boxC(1.52 * s, 1.5, 0.4, 0.34, 0.5, 2.6); rod(b, [1.72 * s, 2.0, 1.4], [1.72 * s, 2.0, 0.2], 0.02, 6);
-    b.mat(MAT.MACH).tint(1); b.boxC(1.5 * s, 1.18, 1.9, 0.5, 0.06, 0.6);
+  // hoops: a raised band round the hull at each frame
+  for (let ki = 2; ki < KEY.length - 1; ki++) {
+    const st = KEY[ki], yc = (st[4] + st[7]) / 2, A = sec(st);
+    const grow = (p, dz) => { const d = V.norm([p[0], p[1] - yc, 0]); return [p[0] + d[0] * 0.018, p[1] + d[1] * 0.018, p[2] + dz]; }, sh = (p, dz) => [p[0], p[1], p[2] + dz];
+    b.mat(MAT.HULL).tint(0.74, 0.72, 0.68);
+    for (const s of [1, -1]) for (let j = 0; j < 9; j++) {
+      panel(grow(A[j], 0.04), grow(A[j + 1], 0.04), grow(A[j + 1], -0.04), grow(A[j], -0.04), s);
+      panel(sh(A[j], 0.055), sh(A[j + 1], 0.055), grow(A[j + 1], 0.04), grow(A[j], 0.04), s);
+      panel(grow(A[j], -0.04), grow(A[j + 1], -0.04), sh(A[j + 1], -0.055), sh(A[j], -0.055), s);
+    }
   }
-  b.mat(MAT.MACH).tint(0.9); b.boxC(0, 3.3, -0.6, 1.3, 0.3, 1.9); b.mat(MAT.HULL).tint(0.7); b.boxC(0, 3.48, -0.5, 0.6, 0.12, 1.0);
-  rod(b, [0.3, 3.5, -1.2], [0.36, 4.6, -1.5], 0.012, 5, 0.005); rod(b, [-0.4, 3.4, 0.4], [-0.4, 3.9, 0.3], 0.01, 5, 0.004);
+  // nose and tail cones
+  { const A = SEC[0], N = [0, 1.36, ST[0][0] + 0.42];
+    b.mat(MAT.HULL).tint(0.8, 0.78, 0.74); for (let j = 0; j < 9; j++) { b.tri(N, A[j], A[j + 1]); b.tri(mir(N), mir(A[j + 1]), mir(A[j])); }
+    const T = SEC[NS - 1], E = [0, 2.5, ST[NS - 1][0] - 0.6]; for (let j = 0; j < 9; j++) { b.tri(E, T[j + 1], T[j]); b.tri(mir(E), mir(T[j]), mir(T[j + 1])); } }
 
-  // ---- wings: four each side, hinged at the shoulder and folded back along the tail -------------------
+  // a turned part about an arbitrary axis: profile is [radius, distance along the axis]
+  const turn = (c, dir, profile, segs = 20) => {
+    const d = V.norm(dir); let ax = V.norm(V.cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])); const az = V.cross(ax, d);
+    b.push(); frame(b, c, ax, d, az); b.lathe(profile, { segs }); b.pop();
+  };
+  const disc = (r, h, k = 0.02) => [[0, -h / 2], [r - k, -h / 2], [r, -h / 2 + k], [r, h / 2 - k], [r - k, h / 2], [0, h / 2]];
+
+  // ---- nose: sensor ball and probes ----------------------------------------------------------------------------
+  b.mat(MAT.MACH).tint(1.2); turn([0, 1.05, 3.9], [0, -1, 0.25], [[0.2, -0.05], [0.24, 0.02], [0.24, 0.1], [0.2, 0.16], [0, 0.16]], 18);
+  b.mat(MAT.BLACK).tint(1.4).blob(0, 0.9, 3.95, 0.17, 0.15, 0.17, { segs: 14, jitter: 0, flat: false });
+  b.mat(MAT.MACH).tint(1.6); rod(b, [0.3, 1.42, 4.6], [0.34, 1.4, 5.7], 0.016, 8, 0.007); rod(b, [-0.3, 1.42, 4.6], [-0.33, 1.4, 5.3], 0.012, 8, 0.006);
+
+  // ---- engines: two turned nacelles on the shoulders, with intake lips, cooling rings and nozzles ---------------
+  for (const s of [1, -1]) {
+    const c = [1.22 * s, 2.86, -2.75];
+    b.mat(MAT.HULL).tint(0.78, 0.76, 0.72);
+    turn(c, [0, 0, 1], [[0.15, 0], [0.21, 0.02], [0.26, 0.3], [0.32, 1.05], [0.355, 1.4], [0.36, 3.1], [0.345, 3.46], [0.31, 3.58], [0.25, 3.6]], 28);
+    b.mat(MAT.BLACK).tint(1); turn(c, [0, 0, 1], [[0.25, 3.6], [0.2, 3.4], [0.06, 3.3], [0, 3.42]], 20); turn(c, [0, 0, 1], [[0, 0.16], [0.13, 0.12], [0.15, 0]], 16);
+    b.mat(MAT.MACH).tint(1.5); turn([c[0], c[1], c[2] + 3.36], [0, 0, 1], [[0, 0], [0.05, 0.02], [0.065, 0.12], [0, 0.26]], 12);                      // intake spinner
+    b.mat(MAT.MACH).tint(1.15); for (let k = 0; k < 6; k++) turn([c[0], c[1], c[2] + 1.5 + k * 0.22], [0, 0, 1], [[0.358, 0], [0.382, 0.015], [0.382, 0.05], [0.358, 0.065]], 28);
+    b.tint(0.8); turn(c, [0, 0, 1], [[0.2, -0.22], [0.235, -0.2], [0.235, 0.04], [0.2, 0.06]], 20);                                            // nozzle ring
+    // saddles that carry the nacelle, and the fuel line into it
+    b.mat(MAT.MACH).tint(1.0); for (const z of [-1.9, -0.6, 0.4]) b.boxC(1.1 * s, 2.5, z, 0.5, 0.22, 0.16);
+    b.tint(1.7).tube([[1.5 * s, 2.3, -0.2], [1.62 * s, 2.5, -0.5], [1.58 * s, 2.72, -0.9], [1.5 * s, 2.8, -1.3]], 0.022, { segs: 8 });
+    // long pod under the shoulder
+    b.mat(MAT.HULL).tint(0.88, 0.86, 0.8); { const pr = []; for (let k = 0; k <= 14; k++) { const t = k / 14; pr.push([0.27 * Math.pow(Math.sin(Math.PI * (0.04 + 0.92 * t)), 0.55), t * 2.9]); } turn([1.74 * s, 1.52, -1.2], [0, 0, 1], pr, 20); }
+    b.mat(MAT.MACH).tint(1.1); for (const z of [-0.5, 0.9]) b.boxC(1.6 * s, 1.62, z, 0.22, 0.09, 0.14);
+    // boarding step and grab rail
+    b.mat(MAT.MACH).tint(1.3); b.boxC(1.52 * s, 1.12, 2.5, 0.34, 0.035, 0.5); rod(b, [1.42 * s, 1.14, 2.3], [1.2 * s, 1.3, 2.3], 0.014, 6); rod(b, [1.42 * s, 1.14, 2.7], [1.2 * s, 1.3, 2.7], 0.014, 6);
+    b.tint(1.8).tube([[1.5 * s, 1.9, 2.05], [1.58 * s, 1.95, 1.95], [1.62 * s, 2.0, 1.4], [1.6 * s, 2.05, 0.85], [1.56 * s, 2.05, 0.75]], 0.014, { segs: 7 });
+  }
+  // dorsal fairing between the wing roots, with its aerials
+  { const f = (z, w, h) => [[0, 3.1 + h, z], [w * 0.55, 3.1 + h, z], [w, 3.1 + h * 0.45, z], [w, 3.06, z]]; const F = [f(1.3, 0.2, 0.06), f(0.8, 0.5, 0.26), f(-0.9, 0.56, 0.3), f(-1.9, 0.4, 0.2), f(-2.6, 0.16, 0.05)];
+    b.mat(MAT.HULL);
+    for (let i = 0; i < F.length - 1; i++) for (const s of [1, -1]) for (let j = 0; j < 3; j++) { const t = 0.76 + 0.14 * R(); b.tint(t, t * 0.98, t * 0.94); plate([F[i][j], F[i][j + 1], F[i + 1][j + 1], F[i + 1][j]], s, 0.018, 0.007); } }
+  b.mat(MAT.MACH).tint(1.5); rod(b, [0.22, 3.36, -1.0], [0.3, 4.5, -1.35], 0.011, 6, 0.004); rod(b, [-0.3, 3.36, 0.2], [-0.3, 3.85, 0.1], 0.009, 6, 0.004);
+  turn([0, 3.4, -0.2], [0, 1, 0], [[0.16, 0], [0.16, 0.04], [0.1, 0.09], [0, 0.1]], 16);
+
+  // ---- wings: four each side, hinged at the shoulder and laid back along the tail ---------------------------------
   for (const s of [1, -1]) for (let k = 0; k < 4; k++) {
-    const hub = [1.22 * s, 3.04 + (k % 2) * 0.16, 0.55 - k * 0.62];
-    const yaw = (5 + k * 4.8 + R() * 1.2) * Math.PI / 180, droop = (1.6 - k * 1.7) * Math.PI / 180;   // fanned: the rear blades stand higher and wider
-    const dir = V.norm([Math.sin(yaw) * s, -Math.sin(droop), -Math.cos(yaw)]);
+    const hub = [1.02 * s, 3.1 + (k % 2) * 0.1, 0.62 - k * 0.6];
+    const yaw = (5 + k * 4.6 + R() * 1.2) * Math.PI / 180, lift = (-1.4 + k * 1.6) * Math.PI / 180;
+    const dir = V.norm([Math.sin(yaw) * s, Math.sin(lift), -Math.cos(yaw)]);
     const side = V.norm(V.cross([0, 1, 0], dir)), upv = V.cross(dir, side);
     const at = (t, u = 0, v = 0) => V.add(V.add(V.add(hub, V.mul(dir, t)), V.mul(side, u)), V.mul(upv, v));
-    b.mat(MAT.MACH).tint(1.25); b.cyl(hub[0], hub[1] - 0.14, hub[2], 0.2, 0.28, { segs: 10 });          // hub
-    beam(b, at(0), at(2.1), 0.26, 0.2, upv);                                                          // root arm
-    b.tint(0.8); for (let j = 0; j < 9; j++) { const t = 0.5 + j * 0.16; beam(b, at(t), at(t + 0.09), 0.34, 0.27, upv); }   // ribbed actuator sleeve
-    b.tint(1.4); rod(b, at(0.3, 0.2, 0.05), at(2.0, 0.14, 0.02), 0.028, 6);                             // push rod
-    // the blade: 12 m, narrow, tapered, with a spar along its leading edge
-    const L = 12.4 - k * 0.5, c0 = 0.70, c1 = 0.30, th = 0.04;
-    b.mat(MAT.HULL).tint(0.92 + 0.12 * R(), 0.9, 0.84);
-    const N = 6;
-    for (let j = 0; j < N; j++) {
-      const t0 = 1.9 + (L - 1.9) * j / N, t1 = 1.9 + (L - 1.9) * (j + 1) / N, w0 = (c0 + (c1 - c0) * j / N) / 2, w1 = (c0 + (c1 - c0) * (j + 1) / N) / 2;
-      const sag = (t) => -0.02 * (t / L) * (t / L) * L * 0.5;
-      const ph = (0.20 + 0.06 * k) * s, cph = Math.cos(ph), sph = Math.sin(ph);   // each blade feathered, the way a resting wing hangs
-      const P0 = (u, v) => at(t0, u * cph - v * sph, u * sph + v * cph + sag(t0)), P1 = (u, v) => at(t1, u * cph - v * sph, u * sph + v * cph + sag(t1));
-      b.quad(P0(-w0, th), P0(w0, th), P1(w1, th), P1(-w1, th)); b.quad(P0(w0, -th), P0(-w0, -th), P1(-w1, -th), P1(w1, -th));
-      b.quad(P0(w0, th), P0(w0, -th), P1(w1, -th), P1(w1, th)); b.quad(P0(-w0, -th), P0(-w0, th), P1(-w1, th), P1(-w1, -th));
-      if (j === N - 1) b.quad(P1(-w1, th), P1(w1, th), P1(w1, -th), P1(-w1, -th));
-    }
-    b.mat(MAT.MACH).tint(1.1); beam(b, at(1.9, 0, 0.05), at(L * 0.72, 0, 0.05 - 0.02 * 0.72 * 0.72 * L * 0.5), 0.09, 0.05, upv);
+    // turret, knuckle, and the ribbed sleeve over the actuator
+    b.mat(MAT.MACH).tint(1.2); turn([hub[0], hub[1] - 0.2, hub[2]], [0, 1, 0], [[0.23, 0], [0.23, 0.07], [0.18, 0.12], [0.18, 0.2], [0.15, 0.24], [0, 0.24]], 20);
+    b.tint(1.45).blob(hub[0], hub[1] + 0.06, hub[2], 0.15, 0.15, 0.15, { segs: 14, jitter: 0, flat: false });
+    { const pr = [[0.085, 0.12]]; for (let j = 0; j < 16; j++) { const t = 0.3 + j * 0.085; pr.push([0.098, t], [0.128, t + 0.018], [0.128, t + 0.05], [0.098, t + 0.068]); } pr.push([0.085, 1.72]); b.tint(0.72); turn(hub, dir, pr, 18); }
+    b.tint(1.25); turn(at(1.68), dir, [[0.1, 0], [0.135, 0.03], [0.135, 0.2], [0.1, 0.26], [0.07, 0.42]], 18);                                           // blade clamp
+    b.tint(1.9); rod(b, at(0.22, 0.17, 0.03), at(1.72, 0.15, 0.0), 0.02, 8); b.tint(1.0); rod(b, at(0.22, 0.17, 0.03), at(0.95, 0.16, 0.015), 0.034, 10);   // push rod in its cylinder
+    // the blade: 12 m, a thin lens in section, tapered, feathered a little, sagging towards its tip under its own weight
+    const L = 12.4 - k * 0.5, c0 = 0.36, c1 = 0.15, th0 = 0.034, NSPAN = 18, NSEC = 12, ph = (0.22 + 0.06 * k) * s, cph = Math.cos(ph), sph = Math.sin(ph), t0 = 1.9;
+    const ring = (m) => {
+      const f = m / NSPAN, t = t0 + (L - t0) * f, w = (c0 + (c1 - c0) * Math.pow(f, 1.3)) * (f < 0.06 ? 0.45 + 0.55 * f / 0.06 : 1) * (f > 0.97 ? 0.6 : 1), th = th0 * (1 - 0.55 * f), sag = -0.016 * f * f * L, out = [];
+      for (let e = 0; e <= NSEC; e++) {
+        const a = e / NSEC * Math.PI * 2, u = w * Math.cos(a), v = th * Math.sin(a), nu = Math.cos(a) / w, nv = Math.sin(a) / th;
+        out.push({ p: at(t, u * cph - v * sph, u * sph + v * cph + sag), n: V.norm(V.add(V.mul(side, nu * cph - nv * sph), V.mul(upv, nu * sph + nv * cph))), uv: [a * w, t] });
+      }
+      return out;
+    };
+    const tone = 0.9 + 0.12 * R(); b.mat(MAT.HULL).tint(tone, tone * 0.985, tone * 0.94);
+    let prev = ring(0);
+    for (let m = 1; m <= NSPAN; m++) { const cur = ring(m); for (let e = 0; e < NSEC; e++) { const a = prev[e], c = prev[e + 1], d = cur[e + 1], g = cur[e]; b.quad(a.p, c.p, d.p, g.p, [a.uv, c.uv, d.uv, g.uv], [a.n, c.n, d.n, g.n]); } prev = cur; }
+    { const tip = at(L + 0.05, 0, -0.016 * L); for (let e = 0; e < NSEC; e++) b.tri(prev[e].p, prev[e + 1].p, tip, [prev[e].n, prev[e + 1].n, dir]); }
+    // the spar that carries it, let into the upper face for two thirds of its length
+    b.mat(MAT.MACH).tint(1.15); { const pts = []; for (let m = 0; m <= 10; m++) { const f = m / 10 * 0.68, t = t0 + (L - t0) * f; pts.push(at(t, -sph * (th0 + 0.012), cph * (th0 + 0.012) - 0.016 * f * f * L)); } b.tube(pts, (q) => 0.03 - 0.016 * q, { segs: 8 }); }
   }
 
-  // ---- legs: four jointed struts with pads ------------------------------------------------------------
+  // ---- legs: four jointed struts on turned joints, each with its ram and a round pad -----------------------------
   const leg = (s, zAtt, zFoot, xFoot) => {
-    const hip = [0.95 * s, 1.32, zAtt], knee = [(xFoot + 0.25) * s, 1.62, zAtt + (zFoot - zAtt) * 0.55], ankle = [xFoot * s, 0.3, zFoot];
-    b.mat(MAT.MACH).tint(1.0); beam(b, hip, knee, 0.2, 0.24); beam(b, knee, ankle, 0.15, 0.2);
-    b.tint(1.5); b.push(); frame(b, knee, [0, 0, 1], [1, 0, 0], [0, 1, 0]); b.cyl(0, -0.16, 0, 0.17, 0.32, { segs: 10 }); b.pop();    // knee joint
-    b.tint(1.9); rod(b, V.add(hip, [0.1 * s, 0.34, 0.1]), lerp(knee, ankle, 0.42), 0.035, 7); b.tint(0.9); rod(b, V.add(hip, [0.1 * s, 0.34, 0.1]), lerp(V.add(hip, [0.1 * s, 0.34, 0.1]), lerp(knee, ankle, 0.42), 0.55), 0.055, 7);   // ram and its cylinder
-    rod(b, [0.7 * s, 1.1, zAtt - 0.5], lerp(hip, knee, 0.7), 0.03, 6);                                                             // brace
-    b.mat(MAT.MACH).tint(0.8); b.boxC(ankle[0], 0.2, ankle[2], 0.24, 0.3, 0.24);
-    b.tint(1.1); b.boxC(ankle[0], 0.05, ankle[2] + 0.08, 0.52, 0.1, 1.0); b.boxC(ankle[0], 0.12, ankle[2] + 0.5, 0.4, 0.07, 0.3);   // pad and toe
-    b.mat(MAT.BLACK).tint(1); for (const h of [0.55, 0.8, 1.05]) rod(b, lerp(ankle, knee, h * 0.5), lerp(ankle, knee, h * 0.5 + 0.02), 0.11, 8);   // dust boots
+    const hip = [0.98 * s, 1.36, zAtt], knee = [(xFoot + 0.22) * s, 1.66, zAtt + (zFoot - zAtt) * 0.55], ankle = [xFoot * s, 0.34, zFoot];
+    b.mat(MAT.MACH).tint(1.05);
+    b.tube([hip, lerp(hip, knee, 0.5), knee], (t) => 0.105 - 0.02 * t, { segs: 12 });
+    b.tube([knee, lerp(knee, ankle, 0.5), ankle], (t) => 0.085 - 0.022 * t, { segs: 12 });
+    const ax = V.norm(V.cross(V.sub(knee, hip), V.sub(ankle, knee)));
+    b.tint(1.4); turn(knee, ax, disc(0.15, 0.26, 0.03), 20); b.tint(0.8); turn(knee, ax, disc(0.07, 0.32, 0.01), 12);
+    b.tint(1.3); turn(hip, [s, 0, 0], disc(0.17, 0.2, 0.03), 20);
+    const top = V.add(hip, [0.06 * s, 0.36, 0.06]), low = lerp(knee, ankle, 0.4);
+    b.tint(1.0); rod(b, top, lerp(top, low, 0.56), 0.05, 12); b.tint(2.0); rod(b, lerp(top, low, 0.54), low, 0.026, 10);                              // ram: cylinder and bright rod
+    b.tint(1.2); turn(top, [s, 0, 0], disc(0.07, 0.1, 0.01), 12); turn(low, ax, disc(0.06, 0.14, 0.01), 12);
+    b.tint(1.5); rod(b, [0.72 * s, 1.12, zAtt - 0.55], lerp(hip, knee, 0.72), 0.024, 8);                                                               // drag brace
+    // bellows over the lower strut, ankle ball, pad
+    b.mat(MAT.BLACK).tint(1.5); { const d = V.norm(V.sub(knee, ankle)), pr = []; for (let j = 0; j < 9; j++) pr.push([0.085, j * 0.05], [0.115, j * 0.05 + 0.025]); pr.push([0.085, 0.45]); turn(V.add(ankle, V.mul(d, 0.22)), d, pr, 14); }
+    b.mat(MAT.MACH).tint(1.3).blob(ankle[0], ankle[1] - 0.14, ankle[2], 0.1, 0.1, 0.1, { segs: 12, jitter: 0, flat: false });
+    b.tint(0.95); turn([ankle[0], 0, ankle[2]], [0, 1, 0], [[0.36, 0], [0.37, 0.02], [0.35, 0.06], [0.24, 0.1], [0.12, 0.13], [0.1, 0.2], [0, 0.2]], 24);
+    b.tint(1.6); for (let m = 0; m < 3; m++) { const a = m * 2.094 + 0.4; rod(b, [ankle[0] + Math.cos(a) * 0.3, 0.07, ankle[2] + Math.sin(a) * 0.3], [ankle[0] + Math.cos(a) * 0.11, 0.2, ankle[2] + Math.sin(a) * 0.11], 0.012, 6); }
   };
-  for (const s of [1, -1]) { leg(s, 2.0, 2.7, 2.35); leg(s, -1.7, -2.5, 2.15); }
-  // belly: hoist bay, skid plate, hoses
-  b.mat(MAT.MACH).tint(0.9); b.boxC(0, 0.9, 0.3, 1.4, 0.16, 3.2); b.mat(MAT.BLACK).boxC(0, 0.86, -0.9, 0.8, 0.12, 0.9);
+  for (const s of [1, -1]) { leg(s, 2.0, 2.7, 2.3); leg(s, -1.7, -2.5, 2.1); }
+  // belly: keel plate, hoist housing, drain line
+  b.mat(MAT.MACH).tint(0.95); b.boxC(0, 0.9, 0.3, 1.3, 0.1, 3.0); turn([0, 0.84, -0.9], [0, -1, 0], [[0.34, 0], [0.34, 0.05], [0.26, 0.12], [0, 0.12]], 18);
+  b.tint(1.6).tube([[0.5, 0.92, 1.6], [0.58, 0.84, 0.8], [0.52, 0.86, -0.4], [0.4, 0.95, -1.6]], 0.018, { segs: 7 });
+
+  // ---- tail: a tall fin, two tailplanes and a skid ------------------------------------------------------------
+  const fin = (P, th, tone) => {   // a thin plate from four corner points, with a chamfered edge all round
+    const n = nrmOf(P), c = [0, 1, 2].map((k) => (P[0][k] + P[1][k] + P[2][k] + P[3][k]) / 4), I = P.map((p) => towards(p, c, 0.07));
+    for (const sg of [1, -1]) {
+      const o = I.map((p) => off(p, n, sg * th)); b.mat(MAT.HULL).tint(tone, tone * 0.985, tone * 0.94);
+      if (sg > 0) b.quad(o[0], o[1], o[2], o[3]); else b.quad(o[1], o[0], o[3], o[2]);
+      b.tint(tone * 1.15); for (let e = 0; e < 4; e++) { const f = (e + 1) % 4; if (sg > 0) b.quad(P[e], P[f], o[f], o[e]); else b.quad(P[f], P[e], o[e], o[f]); }
+    }
+  };
+  fin([[0, 2.74, -7.5], [0, 4.05, -9.5], [0, 4.0, -10.0], [0, 2.62, -9.3]], 0.03, 0.86);
+  for (const s of [1, -1]) fin([[0.12 * s, 2.4, -7.9], [1.75 * s, 2.62, -9.55], [1.72 * s, 2.62, -9.95], [0.12 * s, 2.38, -9.2]], 0.025, 0.9);
+  b.mat(MAT.MACH).tint(1.3); rod(b, [0, 2.06, -8.4], [0, 1.72, -9.3], 0.03, 8, 0.016);
+
   // what the walker cannot pass through: the cabin, the tail and the feet
   for (let z = -4.6; z < 4.2; z += 1.1) b.collide(-1.45, 0.7, z, 1.45, 3.2, z + 1.1);
-  for (let z = -10.6; z < -4.6; z += 1.0) b.collide(-0.3, 1.6, z, 0.3, 2.7, z + 1.0);
-  for (const s of [1, -1]) { b.collide(2.35 * s - 0.3, 0, 2.3, 2.35 * s + 0.3, 1.5, 3.3); b.collide(2.15 * s - 0.3, 0, -2.9, 2.15 * s + 0.3, 1.5, -1.9); }
+  for (let z = -9.6; z < -4.6; z += 1.0) b.collide(-0.3, 1.6, z, 0.3, 2.7, z + 1.0);
+  for (const s of [1, -1]) { b.collide(2.3 * s - 0.4, 0, 2.3, 2.3 * s + 0.4, 1.5, 3.1); b.collide(2.1 * s - 0.4, 0, -2.9, 2.1 * s + 0.4, 1.5, -2.1); }
   b.pop();
 }

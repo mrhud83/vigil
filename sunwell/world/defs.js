@@ -9,17 +9,15 @@ export const MATS = [
   { name: 'WALL',    albedo: [0.300, 0.252, 0.190], con: 0.5, photo: 'concrete_layers_02', rep: 4.2, relief: 0.020, metal: 0, joint: 1 }, // the drum wall of the hall: coursed, strata-cast
   { name: 'CAST',    albedo: [0.345, 0.292, 0.222], con: 0.55, photo: 'concrete_wall_007',  rep: 3.6, relief: 0.014, metal: 0, joint: 3 }, // cast panels: ceiling, collar, ribs, oculus tiers
   { name: 'BLOCK',   albedo: [0.262, 0.218, 0.164], con: 0.45, photo: 'concrete_layers',    rep: 3.4, relief: 0.022, metal: 0, joint: 1 }, // darker stone of the bays, piers and plinths
-  { name: 'FLOOR',   albedo: [0.385, 0.335, 0.262], con: 0.30, photo: 'dirty_concrete',     rep: 3.8, relief: 0.012, metal: 0, joint: 2 }, // hall floor slabs
-  { name: 'PAD',     albedo: [0.520, 0.455, 0.352], con: 0.6, photo: 'sand_01',            rep: 6.5, relief: 0.010, metal: 0, joint: 2 }, // the pale landing disc
+  { name: 'FLOOR',   albedo: [0.385, 0.335, 0.262], con: 0.30, photo: 'dirty_concrete',     rep: 3.8, relief: 0.012, metal: 0, joint: 2 }, // hall floor: laid in rings round the disc
+  { name: 'PAD',     albedo: [0.560, 0.492, 0.388], con: 0.5, photo: 'dense_sand',         rep: 2.6, relief: 0.006, metal: 0, joint: 0 }, // the landing disc: stone under a skin of packed, wind-swept sand
   { name: 'SAND',    albedo: [0.560, 0.468, 0.330], photo: 'dense_sand',         rep: 2.2, relief: 0.016, metal: 0, joint: 0 }, // blown sand
-  { name: 'ROCK',    albedo: [0.560, 0.490, 0.385], con: 0.55, photo: 'cliff_side',         rep: 26.0, relief: 0.0,  metal: 0, joint: 0 }, // the cliff above the opening
-  { name: 'ROCK2',   albedo: [0.520, 0.455, 0.360], con: 0.6, photo: 'rock_face_03',       rep: 9.0, relief: 0.0,   metal: 0, joint: 0 }, // boulders, broken rock
+  { name: 'ROCK',    albedo: [0.610, 0.545, 0.440], con: 0.32, photo: 'rock_face_03',       rep: 11.0, relief: 0.0,  metal: 0, joint: 0 }, // weathered sandstone above the opening
   { name: 'HULL',    albedo: [0.400, 0.372, 0.318], con: 0.7, photo: 'metal_plate_02',     rep: 2.6, relief: 0.003, metal: 0.55, joint: 0 }, // the flyer's skin: sand-scoured plate
   { name: 'MACH',    albedo: [0.085, 0.082, 0.078], photo: 'blue_metal_plate',   rep: 1.4, relief: 0.002, metal: 0.9, joint: 0 },  // dark machined parts: struts, hubs, hinges
   { name: 'FABRIC',  albedo: [0.580, 0.580, 0.580], photo: 'rough_linen',  rep: 0.6, relief: 0.001, metal: 0, joint: 0 },    // cloth, tinted per vertex
   { name: 'BLACK',   albedo: [0.012, 0.011, 0.010], photo: 'blue_metal_plate',   rep: 1.4, relief: 0.0,   metal: 0, joint: 0 },    // voids, rubber, cabin interior
   { name: 'GLOW',    albedo: [0.580, 0.560, 0.520], photo: 'concrete_wall_007',  rep: 2.0, relief: 0.0,   metal: 0, joint: 0 },    // lamps: tint(2, g, b) emits (1, g/2, b/2) * GLOW_E
-  { name: 'BRASS',   albedo: [0.420, 0.300, 0.130], photo: 'metal_plate_02',     rep: 1.2, relief: 0.002, metal: 1, joint: 0 },    // inlaid strips, fittings
 ];
 export const MAT = Object.fromEntries(MATS.map((m, i) => [m.name, i]));
 export const GLOW_MAT = MAT.GLOW;

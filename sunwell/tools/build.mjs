@@ -1,5 +1,5 @@
 // tools/build.mjs — generate the temple complex, bake its global illumination, write <out>/world.bin.gz + world.json
-// usage: node tools/build.mjs [--zones=nave,narthex] [--out=data] [--quick] [--nobake] [--spp=256] [--vspp=384] [--bounces=4] [--lm=1] [--threads=10]
+// usage: node tools/build.mjs [--zones=hall] [--out=data] [--quick] [--nobake] [--spp=256] [--vspp=384] [--bounces=4] [--lm=1] [--threads=10]
 //   --zones   build only these zones (fast iteration); --out writes to another folder (open the page with ?data=<folder>)
 //   --quick   low sample counts and coarser light maps: a preview bake in well under a minute
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import { fileURLToPath } from 'node:url';

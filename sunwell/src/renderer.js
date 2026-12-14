@@ -303,38 +303,8 @@ export class Pipeline {
   }
 
   // camera: THREE.PerspectiveCamera (matrices up to date)
-  // Room-level visibility. Rooms connect through a few door openings; a room beyond a door is drawn only when
-  // that door lies inside the camera's horizontal view wedge (horizontal only, so the mirrored reflection
-  // cameras see the same set). Windows always pass. Unknown layouts draw everything.
-  _cull(camera) {
-    const zones = this.world?.meta?.zones; if (!zones || !this.meshes) return;
-    const id = {}; zones.forEach((z, i) => { id[z.name] = i; });
-    const need = ['nave', 'gallery', 'narthex', 'ablution', 'archive', 'garden'];
-    const p = camera.position, vis = new Array(zones.length).fill(true);
-    let cur = -1, best = Infinity;
-    zones.forEach((z, i) => { const b = z.bounds; if (!z.built || !b) return; if (p.x < b[0] || p.y < b[1] - 0.5 || p.z < b[2] || p.x > b[3] || p.y > b[4] + 0.5 || p.z > b[5]) return; const vol = (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]); if (vol < best) { best = vol; cur = i; } });
-    if (cur >= 0 && need.every((n) => n in id)) {
-      const e = camera.matrixWorld.elements, fx = -e[8], fy = -e[9], fz = -e[10], fl = Math.hypot(fx, fz);
-      const steep = fl < 0.82 || Math.abs(fy) > 0.57;      // looking well up or down: the wedge covers every direction that matters
-      const half = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.max(camera.aspect, 1)) + 0.26, cosH = Math.cos(Math.min(half, 3.1));
-      const seen = (x0, z0, x1, z1) => {
-        for (let i = 0; i <= 4; i++) { const dx = x0 + (x1 - x0) * i / 4 - p.x, dz = z0 + (z1 - z0) * i / 4 - p.z, d = Math.hypot(dx, dz); if (d < 3.5 || steep || (dx * fx + dz * fz) / (d * fl) > cosH) return true; }
-        return false;
-      };
-      const doors = [['nave', 'narthex', -30.8, -2.5, -30.8, 2.5], ['nave', 'narthex', -30.8, 10.6, -30.8, 13.0], ['gallery', 'narthex', -30.8, 10.6, -30.8, 13.0],
-        ['narthex', 'ablution', -46.5, -5.4, -46.5, -3.0], ['narthex', 'archive', -46.5, 5.0, -46.5, 7.2], ['ablution', 'archive', -59.4, 3.5, -57.4, 3.5], ['court', 'vault', -3, -61.5, 3, -61.5]].filter((d) => d[0] in id && d[1] in id);
-      const windows = [['nave', 'gallery'], ['nave', 'garden'], ['gallery', 'garden'], ['narthex', 'garden'], ['ablution', 'garden'],
-        ['garden', 'court'], ['court', 'rotunda'], ['garden', 'rotunda'], ['court', 'nave'], ['court', 'narthex'], ['court', 'ablution']].filter((d) => d[0] in id && d[1] in id);
-      vis.fill(false); vis[cur] = true; const viaWin = vis.map(() => false);   // a room seen through a window does not pass its own windows on
-      for (let pass = 0; pass < 4; pass++) {
-        for (const [a, b] of windows) for (const [u, v] of [[id[a], id[b]], [id[b], id[a]]]) { if (vis[u] && !viaWin[u] && !vis[v]) { vis[v] = true; viaWin[v] = true; } }
-        for (const [a, b, x0, z0, x1, z1] of doors) { if (vis[id[a]] !== vis[id[b]] && seen(x0, z0, x1, z1)) vis[id[a]] = vis[id[b]] = true; }
-      }
-    }
-    for (const m of this.meshes) m.visible = vis[m.userData.zone] !== false;
-    this.visibleZones = vis;
-  }
-
+  // one hall, always in view: nothing to cull
+  _cull() {}
   render(camera, dt) {
     const r = this.r, U = this.U, T = this.T, fx = this.fx, q = this.q, o = this.opts;
     this.time += dt; this.frame++; U.uTime.value = this.time;

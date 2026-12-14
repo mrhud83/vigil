@@ -1,7 +1,6 @@
 // world/zones/hall.js — the hangar: a round hall cut into rock under a 52 m opening.
 // Everything is in metres. Angles: a point at angle a and radius r is (r cos a, y, r sin a).
 import { thopter } from '../thopter.js';
-import { figures } from '../figures.js';
 import { dressing } from '../dressing.js';
 import { exterior } from '../exterior.js';
 
@@ -149,7 +148,6 @@ export function build(b, lib) {
   exterior(b, lib);
   dressing(b, lib);
   thopter(b, lib);
-  figures(b, lib);
 
   // ---- places -------------------------------------------------------------------------------------
   b.place('The floor', -38, 30, 0, 3.0, 0, YF + 0.3);

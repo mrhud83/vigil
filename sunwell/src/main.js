@@ -6,7 +6,7 @@ import { Player } from './player.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('world'), params = new URLSearchParams(location.search);
-const setLoad = (f, msg) => { if (msg) window.__hsLog?.(f.toFixed(2) + ' ' + msg); $('progress').style.width = (f * 100).toFixed(0) + '%'; if (msg) $('loading').textContent = msg; };
+const setLoad = (f, msg) => { if (msg) window.__swLog?.(f.toFixed(2) + ' ' + msg); $('progress').style.setProperty('--p', f.toFixed(3)); if (msg) $('loading').textContent = msg; };
 const tick = () => new Promise((r) => setTimeout(r, 20));
 const MOBILE = params.has('mobile') || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 1000) || /iPhone|iPad|Android/i.test(navigator.userAgent);
 const QUALITY = {
@@ -22,17 +22,17 @@ let pipe, player, audio = null, camera, world, places = [], hdr = null, freeCam 
 async function boot() {
   try { pipe = new Pipeline(canvas); } catch (e) { return fail('This browser could not start WebGL 2.'); }
   camera = new THREE.PerspectiveCamera(64, 1, 0.08, 900); camera.rotation.order = 'YXZ';
-  setLoad(0.02, 'Opening the hangar');
-  world = await loadWorld(params.get('data') || 'data', (f) => setLoad(0.02 + f * 0.4, 'Loading stone and baked light'));
+  setLoad(0.02, 'Finding the light');
+  world = await loadWorld(params.get('data') || 'data', (f) => setLoad(0.02 + f * 0.4, 'Raising the walls'));
   places = world.meta.places || [];
-  setLoad(0.44, 'Laying the surfaces'); await tick();
+  setLoad(0.44, 'Sweeping the sand'); await tick();
   const Q = QUALITY[state.quality] || QUALITY.balanced;
   const { createMaterialTextures } = await import('./materials.js');
-  const mt = await createMaterialTextures(pipe.r, THREE, +(params.get('tex') || Q.tex), (f) => setLoad(0.44 + f * 0.46, 'Laying the surfaces'));
+  const mt = await createMaterialTextures(pipe.r, THREE, +(params.get('tex') || Q.tex), (f) => setLoad(0.44 + f * 0.46, 'Sweeping the sand'));
   // this world has no painted signs or leaves: the engine's decal and cut-out slots get one blank texel each
   const decal = new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1); decal.format = THREE.RGBAFormat; decal.needsUpdate = true;
   const cutout = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); cutout.needsUpdate = true;
-  setLoad(0.93, 'Letting the light in'); await tick();
+  setLoad(0.93, 'Opening the roof'); await tick();
   pipe.setQuality(Q);
   pipe.setWorld(world, { albedoRough: mt.albedoRough, normalHeight: mt.normalHeight, decal, cutout });
   player = new Player(camera, world.meta);
@@ -44,12 +44,12 @@ async function boot() {
   goto(state.place);
   if (params.has('view')) { const v = params.get('view').split(',').map(Number); view(...v); }
   resize(); addEventListener('resize', resize);
-  setLoad(1, 'Ready'); window.__hsStarted = true;
+  setLoad(1, 'Ready'); window.__swStarted = true;
   ui(); setupHdr(); requestAnimationFrame(frame);
   setTimeout(() => { $('loader').classList.add('gone'); $('intro').hidden = false; $('gear').hidden = false; state.mode = params.has('play') ? 'play' : 'intro'; if (state.mode === 'play') { $('intro').hidden = true; $('dial').hidden = !(MOBILE || 'ontouchstart' in window); } }, 350);
-  window.__hs = { pipe, player, camera, state, goto, view, world, THREE, free: () => { freeCam = null; }, walk, setShot, toggleFly };
+  window.__sunwell = { pipe, player, camera, state, goto, view, world, THREE, free: () => { freeCam = null; }, walk, setShot, toggleFly };
 }
-function fail(msg) { window.__hsLog?.('FAIL ' + msg); $('loading').textContent = msg; }
+function fail(msg) { window.__swLog?.('FAIL ' + msg); $('loading').textContent = msg; }
 function goto(i) { const p = places[i] || places[0]; if (!p) return; state.place = i; freeCam = null; shot = null; fly = null; document.body.classList.remove('cine'); player.place(p.at[0], p.at[1], ...p.look, p.y ?? 0.3); $('place').textContent = p.name; }
 // walk test: follow straight legs between [x, z] waypoints from feet height y; reports where the walker gets stuck (or the end point)
 function walk(points, y = null) {
@@ -118,27 +118,19 @@ async function startAudio() {
 function lock() { if ('ontouchstart' in window) return; try { const p = canvas.requestPointerLock?.(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag-to-look still works */ } }
 function explore() { startAudio(); setMode('play'); lock(); canvas.focus(); }
 function ui() {
-  const sel = $('start'); places.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p.name; sel.appendChild(o); }); sel.value = state.place;
-  sel.onchange = () => goto(+sel.value);
-  if ('ontouchstart' in window) {   // phones and tablets: describe the touch controls instead of the keys
-    document.querySelector('.keys').innerHTML = '<span><b>Dial</b>Walk</span><span><b>Drag</b>Look</span>';
-    document.querySelector('.help').innerHTML = 'Push the dial to walk — further is faster<br>Drag anywhere else to look around<br>Flashlight and the rest are in this panel';
-  }
+  const sel = $('start');
+  places.forEach((p, i) => { const o = document.createElement('button'); o.type = 'button'; o.textContent = p.name; o.setAttribute('aria-pressed', i === state.place); o.onclick = () => { goto(i); for (const c of sel.children) c.setAttribute('aria-pressed', c === o); }; sel.appendChild(o); });
+  if ('ontouchstart' in window) document.body.classList.add('touch');
   $('quality').value = state.quality;
   $('explore').onclick = explore; $('resume').onclick = explore;
   $('restart').onclick = () => { goto(state.place); setMode('intro'); };
   $('gear').onclick = () => { document.exitPointerLock?.(); setMode(state.mode === 'pause' ? 'intro' : 'pause'); };
   $('close').onclick = () => setMode('intro');
   $('ev').oninput = (e) => { pipe.opts.ev = +e.target.value; $('evv').textContent = (+e.target.value > 0 ? '+' : '') + (+e.target.value).toFixed(1).replace('.0', '') + ' EV'; };
-  $('lens').oninput = (e) => { pipe.opts.lens = +e.target.value; };
-  $('motion').oninput = (e) => { player.motion = +e.target.value; };
-  $('sharp').oninput = (e) => { pipe.opts.sharp = +e.target.value; };
-  for (const bt of document.querySelectorAll('#views button')) bt.onclick = () => { const i = +bt.dataset.shot; explore(); setShot(i); };
+  for (const bt of document.querySelectorAll('button[data-shot]')) bt.onclick = () => { const i = +bt.dataset.shot; explore(); setShot(i); };
+  $('drone').onclick = () => { explore(); if (!fly) toggleFly(); };
   $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; pipe.setQuality(QUALITY[state.quality]); resize(); };
-  $('flash').onchange = (e) => setFlash(e.target.checked);
-  $('bounce').onchange = (e) => { pipe.opts.bounce = e.target.checked ? 1 : 0; };
   $('shafts').onchange = (e) => { pipe.q.vol = e.target.checked; };
-  $('refl').onchange = (e) => { pipe.q.refl = e.target.checked; };
   $('sound').onchange = (e) => { state.sound = e.target.checked; if (audio) audio.setEnabled(state.sound); else if (state.sound && state.mode === 'play') startAudio(); };
   $('still').onclick = () => { pipe.render(camera, 0); canvas.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'sunwell.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }, 'image/png'); };
   document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas && state.mode === 'play' && !('ontouchstart' in window)) setMode('pause'); });
@@ -148,15 +140,13 @@ function ui() {
   addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     const k = e.code;
-    if (k === 'KeyF' && e.shiftKey) { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); return; }
+    if (k === 'KeyF') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); return; }
     if (state.mode === 'intro' && (k === 'Enter' || k === 'Space')) { explore(); e.preventDefault(); return; }
     if (k === 'Escape') { if (state.mode === 'pause') explore(); else if (state.mode === 'play') setMode('pause'); return; }
     if (state.mode !== 'play') return;
     if (/^Digit[1-4]$/.test(k)) { setShot(+k.slice(5) - 1); return; }
     if (k === 'Digit0' || (shot && /^(Key[WASD]|Space)$/.test(k))) setShot(-1);
     if (k === 'KeyV') { toggleFly(); return; }
-    if (k === 'KeyF') setFlash(!pipe.opts.flash);
-    else if (k === 'KeyG') { pipe.opts.bounce = pipe.opts.bounce ? 0 : 1; $('bounce').checked = !!pipe.opts.bounce; }
     keys.add(k); if (k.startsWith('Arrow') || k === 'Space') e.preventDefault();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
@@ -174,7 +164,6 @@ function ui() {
   const end = (e) => { for (const side of ['look']) if (touch[side] && touch[side].id === e.pointerId) { touch[side] = null; if (side === 'move') touch.f = touch.s = 0; } };
   canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
 }
-function setFlash(on) { pipe.opts.flash = on ? 1 : 0; $('flash').checked = on; if (audio) audio.flashlight(on); }
 
 // ---- loop -------------------------------------------------------------------------------
 let last = 0, acc = 0, frames = 0, slow = 0, t0 = 0, drip = 0, wade = 0;
@@ -187,15 +176,15 @@ function freeCpu() {
   for (const m of pipe.meshes || []) drop(m.geometry);
   for (const g of Object.values(world.groups)) drop(g);
   for (const t of Object.values(world.tex)) if (t && t.image) t.image.data = null;
-  window.__hsLog && window.__hsLog('freed cpu copies');
+  window.__swLog && window.__swLog('freed cpu copies');
 }
 function dbgProbe() {   // ?dbg: report what actually reached the screen
   const c = document.createElement("canvas"); c.width = 16; c.height = 12; const g = c.getContext("2d"); g.drawImage(canvas, 0, 0, 16, 12); const d = g.getImageData(0, 0, 16, 12).data; let r = 0, gg = 0, bl = 0, mn = 255, mx = 0;
   for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; bl += d[i + 2]; mn = Math.min(mn, d[i]); mx = Math.max(mx, d[i]); }
-  const n = d.length / 4; window.__hsLog("frame " + dbgN + " mean " + [r / n, gg / n, bl / n].map((v) => v.toFixed(0)).join(",") + " range " + mn + "-" + mx + " size " + canvas.width + "x" + canvas.height + " q " + state.quality + " ms " + ($("stat")?.textContent || ""));
+  const n = d.length / 4; window.__swLog("frame " + dbgN + " mean " + [r / n, gg / n, bl / n].map((v) => v.toFixed(0)).join(",") + " range " + mn + "-" + mx + " size " + canvas.width + "x" + canvas.height + " q " + state.quality + " ms " + ($("stat")?.textContent || ""));
 }
 function frame(t) {
-  if (window.__hsLog && (++dbgN === 90 || dbgN === 400)) frame.probe = true;
+  if (window.__swLog && (++dbgN === 90 || dbgN === 400)) frame.probe = true;
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t;
   const play = state.mode === 'play';
@@ -225,7 +214,7 @@ function frame(t) {
   if (!t0) t0 = t; pipe.fade = Math.min(1, (t - t0) / 1600) ** 2;
   pipe.render(camera, dt);
   if (MOBILE && !freed && ++drawn > 40) freeCpu();
-  if (frame.probe) { frame.probe = false; try { dbgProbe(); } catch (e) { window.__hsLog("probe failed " + e.message); } }
+  if (frame.probe) { frame.probe = false; try { dbgProbe(); } catch (e) { window.__swLog("probe failed " + e.message); } }
   if (pipe.opts.hdr && hdr) hdr.draw();
   if (audio) {
     let near = 0, wet = 0; for (const w of world.meta.waters || []) { const dx = Math.max(w.x0 - player.x, 0, player.x - w.x1), dz = Math.max(w.z0 - player.z, 0, player.z - w.z1); near = Math.max(near, 1 - Math.hypot(dx, dz) / 9); if (dx === 0 && dz === 0) wet = Math.max(wet, Math.min(1, (w.y - player.y) / 0.6)); }

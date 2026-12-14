@@ -1,5 +1,4 @@
-// Hollow Sun - fully synthesized Web Audio soundscape (no audio files, no dependencies).
-// A huge, flooded, abandoned concrete nave at golden hour: restrained, realistic, not musical.
+// src/audio.js — the hall's sound, synthesised (no audio files): dry wind over the opening, the room's own hum, footsteps.
 //
 //   const s = new Soundscape();           // cheap, no AudioContext yet
 //   await s.start();                      // from a user gesture
