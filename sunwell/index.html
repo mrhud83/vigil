@@ -68,7 +68,7 @@
   @keyframes up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
   .sheet { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 1.25fr 1fr 1fr auto; gap: 26px 46px; align-items: start; }
   .sheet h2 { font-size: 10px; font-weight: 400; letter-spacing: .34em; text-transform: uppercase; color: var(--faint); margin-bottom: 12px; }
-  #views, .modes { display: flex; flex-wrap: wrap; gap: 8px; }
+  #views, .modes, #lenses { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { height: 34px; min-width: 34px; padding: 0 13px; border-radius: 17px; border: 1px solid var(--hair); color: var(--dim); transition: all .2s; white-space: nowrap; }
   .chip:hover { border-color: var(--sand); color: var(--sand); }
   .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 30px; color: var(--dim); }
@@ -93,9 +93,20 @@
   #close { display: none; }
   .help { grid-column: 1 / -1; color: var(--faint); border-top: 1px solid var(--hair); padding-top: 14px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 
-  /* touch: a ring to walk with */
-  #dial { position: absolute; z-index: 5; left: 26px; bottom: calc(30px + env(safe-area-inset-bottom, 0px)); width: 124px; height: 124px; border-radius: 50%; border: 1px solid var(--hair); background: radial-gradient(circle, rgba(239, 228, 204, .05), rgba(239, 228, 204, 0) 70%); touch-action: none; }
-  #knob { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border-radius: 50%; border: 1px solid var(--dim); background: rgba(239, 228, 204, .1); }
+  /* touch: nothing but rings. Right: a ring to walk with. Left: two small rings, the upper lifts the eye, the lower sets it down. */
+  #dial { position: absolute; z-index: 5; right: 28px; bottom: calc(34px + env(safe-area-inset-bottom, 0px)); width: 104px; height: 104px; border-radius: 50%; border: 1px solid rgba(239, 228, 204, .26); touch-action: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; border: 1px solid rgba(239, 228, 204, .5); }
+  #lift { position: absolute; z-index: 5; left: 30px; bottom: calc(38px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 18px; }
+  #lift[hidden] { display: none; }
+  #lift button, #lensring { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(239, 228, 204, .3); background: none; padding: 0; touch-action: none; transition: border-color .15s, transform .15s; }
+  #lift button.on { border-color: var(--sand); transform: scale(.88); }
+  #lensring { position: absolute; z-index: 5; right: 60px; bottom: calc(160px + env(safe-area-inset-bottom, 0px)); width: 30px; height: 30px; display: none; }
+  body.touch #lensring { display: block; }
+  #lensring[hidden] { display: none !important; }
+  #lensread { position: absolute; z-index: 5; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); font-size: 11px; letter-spacing: .28em; text-transform: uppercase; color: var(--sand); opacity: 0; pointer-events: none; }
+  #lensread.show { animation: lensread 1.8s ease-out; }
+  @keyframes lensread { 0% { opacity: 0; } 12% { opacity: .9; } 70% { opacity: .9; } 100% { opacity: 0; } }
+  .chip.on { border-color: var(--sand); color: var(--sand); }
   body.touch .keys { display: none; }
 
   @media (max-width: 760px) {
@@ -137,6 +148,8 @@
       <section>
         <h2>See it from</h2>
         <div id="views"><button class="chip" data-shot="0">The gallery</button><button class="chip" data-shot="1">Under the opening</button><button class="chip" data-shot="2">The flyer</button><button class="chip" data-shot="3">Straight up</button></div>
+        <h2 style="margin-top:20px">Lens</h2>
+        <div id="lenses"><button class="chip" data-lens="0">14</button><button class="chip" data-lens="1">18</button><button class="chip" data-lens="2">24</button><button class="chip" data-lens="3">35</button><button class="chip" data-lens="4">50</button><button class="chip" data-lens="5">85</button><button class="chip" data-lens="6">135</button></div>
         <h2 style="margin-top:20px">Move as</h2>
         <div class="modes"><button class="chip" data-shot="-1" id="afoot">On foot</button><button class="chip" id="drone">Drone</button></div>
       </section>
@@ -159,11 +172,14 @@
         <button class="text" id="restart">Back to the start</button>
         <button id="close" aria-label="Close"></button>
       </div>
-      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>1 – 4 composed views · 0 on foot · V drone (Space up, Q down) · F full screen</span></p>
+      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>1 – 4 composed views · 0 on foot · V drone (Space up, Q down) · [ ] lens · F full screen</span></p>
     </div>
   </aside>
 
   <div id="dial" hidden aria-hidden="true"><i id="knob"></i></div>
+  <div id="lift" hidden><button id="rise" aria-label="Rise"></button><button id="sink" aria-label="Descend"></button></div>
+  <button id="lensring" aria-label="Next lens"></button>
+  <div id="lensread" aria-hidden="true"></div>
 </div>
 <script>
   // say so on the page if something fails: phones have no console

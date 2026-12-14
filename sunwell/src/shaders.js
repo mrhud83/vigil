@@ -764,7 +764,7 @@ void main(){
     float s = 0.0, w = 0.0, pk = 0.0;
     for (int j = 0; j < 6; j++) for (int i = 0; i < 8; i++) { vec2 u = (vec2(float(i), float(j)) + 0.5) / vec2(8.0, 6.0); float wt = 1.0 - 0.7 * length(u - 0.5), l = max(texture(uTex, u).a, 1e-4); s += log(l) * wt; w += wt; pk += l * l * l * l; }
     // the sunlit floor must keep its colour: the brightest part of the frame holds the exposure down
-    v = max(exp(s / w), pow(pk / 48.0, 0.25) * 0.105);
+    v = max(exp(s / w), pow(pk / 48.0, 0.25) * 0.20);
   } else if (uSunUV.z > 0.5) {
     for (int i = 0; i < 32; i++) { float r = sqrt((float(i) + 0.5) / 32.0) * 0.011, a = float(i) * 2.39996323; vec2 u = uSunUV.xy + r * vec2(cos(a) / uAspect, sin(a)); if (u.x > 0.0 && u.y > 0.0 && u.x < 1.0 && u.y < 1.0 && texture(uDepth, u).r >= 0.9999999) v += 1.0 / 32.0; }
   }
@@ -822,11 +822,12 @@ void main(){
   float l = lum(c);
   // cool white balance at the low end only: shade goes blue-green, the amber light source keeps its colour
   float toe = 1.0 - smoothstep(0.038, 0.43, l);
-  vec3 balance = mix(vec3(1.015, 1.0, 0.975), vec3(1.04, 1.0, 0.925), toe);   // the whole picture sits in one warm, dusty key
-  c = max(vec3(0.0), mix(vec3(l), c, 0.72) * balance);
+  // one warm, dusty key: amber through the middle, cream at the top, and shade that stays a soft olive-brown
+  vec3 balance = mix(vec3(1.05, 1.0, 0.90), vec3(1.0, 1.0, 0.99), toe) * mix(vec3(1.0), vec3(1.0, 0.965, 0.875), smoothstep(0.5, 2.2, l));
+  c = max(vec3(0.0), mix(vec3(l), c, mix(0.92, 0.6, toe)) * balance);
   c = film(c);
   c = pow(c, vec3(1.0 / 2.2));
-  c += vec3(0.012, 0.007, -0.002) * toe;
+  c += vec3(0.085, 0.073, 0.058) * (1.0 - c) * (1.0 - c);   // lifted blacks, as in a dusty print
   float noise = rnd(gl_FragCoord.xy + fract(uTime) * 61.0) - rnd(gl_FragCoord.yx - fract(uTime) * 37.0 + 14.0);
   c += noise * 0.030 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
   // soft fall-off at the edge of the image circle and the rounded housing of a small body camera
@@ -861,7 +862,7 @@ void main(){
   gl_PointSize = clamp(px, 1.0, 6.0);
   float tw = 0.65 + 0.35 * sin(uTime * (1.5 + 3.0 * k) + position.y * 400.0);
   vCol = (uSunE * sh * ph * 0.020 + vec3(0.0016, 0.0014, 0.0011)) * fade * tw * min(1.0, px * px) * vec3(1.0, 0.92, 0.78);
-  if (w.y > 24.5 || w.y < -0.4 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (w.y > 45.5 || w.y < -0.4 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;
 export const moteFrag = /* glsl */`

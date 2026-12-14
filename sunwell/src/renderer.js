@@ -208,7 +208,7 @@ export class Pipeline {
     this.fx = {
       ssao: fs(S.ssaoFrag, { ...recon, uNormal: u(null), uProj: u(new THREE.Matrix4()), uRes: u(new THREE.Vector2()), uRadius: u(0.75) }, { AO_TAPS: q.aoTaps }),
       aoBlur: fs(S.aoBlurFrag, { uTex: u(null), uDir: u(new THREE.Vector2()) }),
-      vol: fs(S.volFrag, { ...recon, uCam: U.uCam, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNoise: U.uNoise, uFlash: U.uFlash, uFlashPos: U.uFlashPos, uFlashDir: U.uFlashDir, uDensity: u(0.0062) }, { VOL_STEPS: q.volSteps }),
+      vol: fs(S.volFrag, { ...recon, uCam: U.uCam, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNoise: U.uNoise, uFlash: U.uFlash, uFlashPos: U.uFlashPos, uFlashDir: U.uFlashDir, uDensity: u(0.0038) }, { VOL_STEPS: q.volSteps }),
       volBlur: fs(S.volBlurFrag, { uTex: u(null), uDepth: U.uDepth, uDir: u(new THREE.Vector2()), uNearFar: U.uNearFar }),
       comp: fs(S.compositeFrag, { ...recon, ...light, uScene: u(null), uVol: u(null), uReflWater: u(null), uCam: U.uCam, uRes: U.uRes, uReflOn: U.uReflOn, uVolOn: u(1), uBounce: U.uBounce, uReflIdx: u(-1), uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNearFar: U.uNearFar }),
       taa: fs(S.taaFrag, { uCur: u(null), uHist: u(null), uDepth: U.uDepth, uReproj: u(new THREE.Matrix4()), uTexel: u(new THREE.Vector2()), uBlend: u(0.9) }),

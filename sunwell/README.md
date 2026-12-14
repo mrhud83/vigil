@@ -1,6 +1,6 @@
 # Sunwell
 
-A hangar cut into desert rock, 120 m across, under a 52 m opening to the sky. A flyer with eight blade wings stands in
+A hangar cut into desert rock, 180 m across, under a 76 m opening to the sky. A flyer with eight blade wings stands in
 the pool of sunlight. Walk it in a browser.
 
 ## Run
@@ -14,9 +14,9 @@ Controls: WASD walk, mouse look, Shift sprint, C crouch, 1-4 composed views (2.3
 
 ## Scale (metres)
 
-Opening 52 m across; hall 120 m across; ceiling 17 m at the lip rising to 20.4 m; rim of the
-opening 6.8 m deep; landing disc 58 m across, raised three 0.15 m steps; flyer about 13.5 m long with 12 m blades;
-cliff 75 m high beyond the rim. These were estimated from reference stills by taking a standing figure in them as 1.75 m. The walker's eye is at 1.66 m.
+Opening 76 m across; hall 180 m across; ceiling 17 m, sloping up 20 m wide to the rim at 28.2 m; shaft above
+the rim 16 m deep in three courses; landing disc 100 m across, raised three 0.15 m steps; flyer about 13.5 m long with 12 m blades;
+scanned rock walls 70-150 m high beyond the rim. These were estimated from reference stills by taking a standing figure in them as 1.75 m. The walker's eye is at 1.66 m.
 
 ## How it is made
 

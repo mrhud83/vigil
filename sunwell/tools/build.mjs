@@ -16,7 +16,7 @@ const only = arg('zones', null) ? new Set(String(arg('zones')).split(',')) : nul
 
 // ---- geometry ----------------------------------------------------------------------------
 const b = new Builder(), lib = await makeLib();
-const MODEL_MAT = 128, modelAlbedo = () => [0.3, 0.3, 0.3];
+const MODEL_MAT = lib.models?.MODEL_MAT ?? 128, modelAlbedo = (slot) => lib.models?.slotAlbedo(slot) || [0.3, 0.3, 0.3];
 const zonesMeta = [];
 // a zone someone is still working on may not load: that only matters if it was asked for
 const ZONES = [];
@@ -184,6 +184,8 @@ const meta = {
   floors: b.floors.map((f) => [r3(f.x0), r3(f.z0), r3(f.x1), r3(f.z1), r3(f.ya), r3(f.yb), f.ax, f.surf]),   // ax 3: a disc at (x0, z0) of radius x1
   grids: b.grids, waters: b.waters, places: b.places, probes: null, lightmap: null,
 };
+// scanned-model textures used by this build: one atlas slot each (world/models.js packSlots; loaded by src/world.js)
+if (lib.models) { const slots = lib.models.textureSlots(); if (slots.length) { const pk = lib.models.packSlots(slots); meta.models = { pages: pk.pages, slots: slots.map((s, i) => ({ tex: s.tex, px: s.px, alpha: s.alpha, repeat: s.repeat, rect: pk.rects[i] })) }; log('model textures:', slots.length, 'slots on', pk.pages, 'atlas page(s)'); } }
 let so = 0;
 groups.forEach((g, gi) => {
   const n = g.pos.length / 3; if (!n) { meta.groups.push({ name: names[gi], verts: 0, tris: 0 }); return; }

@@ -5,7 +5,7 @@ export function exterior(b, lib) {
   const P = (r, a, y) => [r * Math.cos(a), y, r * Math.sin(a)];
   // the rim and the ground above: sand over rock, out to where it cannot be seen from below
   { const N = 96; b.mat(MAT.SAND).tint(0.95);
-    for (let i = 0; i < N; i++) { const p = i / N * TAU, q = (i + 1) / N * TAU; for (const [r0, r1] of [[R0, 40], [40, 70], [70, 240]]) b.quad(P(r0, p, YT), P(r0, q, YT), P(r1, q, YT), P(r1, p, YT), null, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]); } }
+    for (let i = 0; i < N; i++) { const p = i / N * TAU, q = (i + 1) / N * TAU; for (const [r0, r1] of [[R0, 60], [60, 110], [110, 320]]) b.quad(P(r0, p, YT), P(r0, q, YT), P(r1, q, YT), P(r1, p, YT), null, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]); } }
   // a kerb of cast blocks round the rim
   b.mat(MAT.CAST).tint(1).tess(8);
   { const N = 144; for (let i = 0; i < N; i++) { const p = i / N * TAU, q = (i + 1) / N * TAU, r0 = R0 + 0.02, r1 = R0 + 1.1, y1 = YT + 0.7;
@@ -26,14 +26,15 @@ export function exterior(b, lib) {
       const sx = a * R0c, wy = h + 9 * (fbm(sx * 0.012, seed, 2, 2) - 0.5);               // bedding planes wander gently
       // domain warp so the lobes do not line up
       const wx = sx + 7 * (fbm(sx * 0.03, h * 0.03, seed + 3, 2) - 0.5), wh = wy + 5 * (fbm(sx * 0.04, h * 0.04, seed + 8, 2) - 0.5);
-      const big = billow(wx * 0.030, wh * 0.040, seed, 3, 0.45);                              // domes 25-30 m across
-      const med = billow(wx * 0.095, wh * 0.16, seed + 5, 3, 0.5);                            // lobes, flatter than wide: the beds
+      const big = billow(wx * 0.024, wh * 0.026, seed, 3, 0.42);                              // domes 25-30 m across
+      const med = billow(wx * 0.105, wh * 0.062, seed + 5, 2, 0.45);                            // lobes, flatter than wide: the beds
       const fine = billow(wx * 0.33, wh * 0.52, seed + 9, 2, 0.5);
+      const bed = wy / 6.5 + 0.6 * fbm(sx * 0.02, seed + 4, 1, 2), bf = bed - Math.floor(bed), shelf = Math.min(1, bf * 7) * (1 - bf);   // beds: each overhangs a little, then weathers back
       const flute = billow(sx * 0.55, h * 0.03, seed + 2, 2) * Math.min(1, Math.max(0, (t - 0.35) * 2.2));   // rain grooves on the upper face
       const foot = Math.pow(Math.max(0, 1 - h / 9), 1.6);                                     // scree and blown sand banked at the foot
       const crown = Math.pow(t, 3);                                                           // the top rounds away
-      const r = R0c + 6 * u * u + h * lean + crown * 9 - 11 * (big - 0.55) - 3.4 * (med - 0.55) - 0.9 * (fine - 0.55) - 0.7 * flute - foot * 7;
-      const crease = Math.min(1, Math.max(0, (0.38 - med) * 2.6) + Math.max(0, (0.34 - big) * 2.4));
+      const r = R0c + 6 * u * u + h * lean + crown * 9 - 15 * (big - 0.55) - 2.6 * (med - 0.55) - 0.35 * (fine - 0.55) - 1.1 * shelf - 0.9 * flute - foot * 7;
+      const crease = Math.min(1, Math.max(0, (0.34 - med) * 2.2) + Math.max(0, (0.34 - big) * 2.6) + Math.max(0, 0.12 - bf) * 3.5);
       return { p: P(r, a, y), c: crease, sx, h, foot };
     };
     const G = []; for (let j = 0; j <= NV; j++) { G.push([]); for (let i = 0; i <= NA; i++) G[j].push(S(i, j)); }
@@ -50,10 +51,22 @@ export function exterior(b, lib) {
     b.mat(MAT.ROCK).tint(tone * 0.92);
     for (let i = 0; i < NA; i++) { const p = G[NV][i].p, q = G[NV][i + 1].p, k = 1.8, po = [p[0] * k, p[1] + 3, p[2] * k], qo = [q[0] * k, q[1] + 3, q[2] * k]; b.quad(p, q, qo, po, null, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]); }
   };
-  wall({ NA: 420, NV: 120, span: 2.6, R0c: 47, Hmax: 74, seed: 3.7, lean: 0.26, tone: 1.0 });
-  wall({ NA: 220, NV: 50, span: 2.9, R0c: 118, Hmax: 150, seed: 21.4, lean: 0.35, tone: 1.04 });
-  // boulders shed onto the ground above, half buried, rounded like the wall they came from
-  const Rr = lib.rng(31);
-  for (let i = 0; i < 46; i++) { const a = mid + (Rr() - 0.5) * 3.6, r = 33.5 + Rr() * 7, s = 0.5 + Rr() * Rr() * 2.6, t = 0.92 + Rr() * 0.16; b.mat(MAT.ROCK).tint(t, t * 0.98, t * 0.94).blob(Math.cos(a) * r, YT + s * 0.18, Math.sin(a) * r, s, s * 0.62, s * 0.85, { segs: 16, jitter: 0.16, flat: false, seed: i + 5 }); }
+  // The near rock is real: photogrammetry of weathered desert cliffs and boulders (world/models.js), set at many times
+  // their scanned size. Each keeps its own photographed surface, so nothing repeats as a pattern; no two stand at the same
+  // size, turn or height.
+  {
+    const M = lib.models, Rr = lib.rng(31), TINT = [1.25, 1.2, 1.1];
+    const face = (a) => Math.atan2(-Math.cos(a), -Math.sin(a));                                  // turn a model's front (+z) to the centre
+    const set = (id, a, r, y, sc, turn = 0, tone = 1) => M.place(b, id, { at: P(r, a, y), yaw: face(a) + turn, scale: sc, tint: TINT.map((v) => Math.min(2, v * tone)), collide: false });
+    // the near wall: stacked rounded boulders 70-90 m high, their feet close behind the rim
+    [[-1.9, 13, 84], [-1.12, 16, 88], [-0.3, 18, 92], [0.52, 15.5, 87], [1.3, 17, 90], [2.05, 12.5, 84]].forEach(([da, sc, r], i) => set('namaqualand_cliff_01', mid + da, r + Rr() * 3, YT - 5 - Rr() * 4, [sc * (i % 2 ? -1 : 1), sc * (0.95 + Rr() * 0.25), sc], (Rr() - 0.5) * 0.35));
+    // crags and ledges standing over it
+    [[-1.5, 9.5, 118, 52], [-0.7, 11, 124, 62], [0.1, 10.5, 126, 70], [0.9, 11.5, 122, 60], [1.7, 9.5, 118, 50]].forEach(([da, sc, r, up], i) => set('namaqualand_cliff_02', mid + da, r, YT + up, [sc * (i % 2 ? 1 : -1), sc * 1.3, sc], (Rr() - 0.5) * 0.25, 1.04));
+    // the heights behind, paler with distance
+    [[-1.25, 24, 170, 96], [-0.35, 28, 182, 118], [0.6, 26, 176, 108], [1.5, 23, 168, 92]].forEach(([da, sc, r, up], i) => set('namaqualand_cliff_01', mid + da, r, YT + up, [sc * (i % 2 ? 1 : -1), sc * 0.85, sc], (Rr() - 0.5) * 0.4, 1.08));
+    // boulders shed onto the ground above the rim
+    for (let i = 0; i < 16; i++) { const a = mid + (Rr() - 0.5) * 3.8, r = R0 + 5 + Rr() * 16, big = Rr() < 0.3, id = i % 3 === 0 ? 'namaqualand_boulder_06' : i % 3 === 1 ? 'namaqualand_boulder_03' : 'namaqualand_boulder_02';
+      M.place(b, id, { at: P(r, a, YT - 0.3), yaw: Rr() * TAU, scale: (big ? 4.5 : 1.6) + Rr() * 2.2, tint: TINT, sink: 0.2, collide: false }); }
+  }
   b.tess(1);
 }
