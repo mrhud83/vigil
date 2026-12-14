@@ -1,0 +1,239 @@
+// src/main.js — boot, UI, input, frame loop
+import * as THREE from '../vendor/three.module.min.js';
+import { Pipeline } from './renderer.js';
+import { loadWorld } from './world.js';
+import { Player } from './player.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('world'), params = new URLSearchParams(location.search);
+const setLoad = (f, msg) => { if (msg) window.__hsLog?.(f.toFixed(2) + ' ' + msg); $('progress').style.width = (f * 100).toFixed(0) + '%'; if (msg) $('loading').textContent = msg; };
+const tick = () => new Promise((r) => setTimeout(r, 20));
+const MOBILE = params.has('mobile') || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 1000) || /iPhone|iPad|Android/i.test(navigator.userAgent);
+const QUALITY = {
+  mobile: { scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, msaa: 0, tex: 512, decal: 2048 },
+  performance: { scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, msaa: 0, tex: 512 },
+  balanced: { scale: 0.72, dpr: 2, shadowTaps: 12, shadowSize: 4096, aoTaps: 8, volSteps: 28, reflScale: 0.5, msaa: 2, tex: 1024 },
+  native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 40, reflScale: 0.5, msaa: 4, tex: 1024 },
+  ultra: { scale: 1, dpr: 2, shadowTaps: 24, shadowSize: 8192, aoTaps: 14, volSteps: 64, reflScale: 0.75, msaa: 4, tex: 1024 },
+};
+const state = { mode: 'load', quality: params.get('q') || (MOBILE ? 'mobile' : 'balanced'), adapt: 1, sound: true, place: +(params.get('loc') || 0), hdrWanted: null };
+let pipe, player, audio = null, camera, world, places = [], hdr = null, freeCam = null;
+
+async function boot() {
+  try { pipe = new Pipeline(canvas); } catch (e) { return fail('This browser could not start WebGL 2.'); }
+  camera = new THREE.PerspectiveCamera(64, 1, 0.08, 900); camera.rotation.order = 'YXZ';
+  setLoad(0.02, 'Opening the hangar');
+  world = await loadWorld(params.get('data') || 'data', (f) => setLoad(0.02 + f * 0.4, 'Loading stone and baked light'));
+  places = world.meta.places || [];
+  setLoad(0.44, 'Laying the surfaces'); await tick();
+  const Q = QUALITY[state.quality] || QUALITY.balanced;
+  const { createMaterialTextures } = await import('./materials.js');
+  const mt = await createMaterialTextures(pipe.r, THREE, +(params.get('tex') || Q.tex), (f) => setLoad(0.44 + f * 0.46, 'Laying the surfaces'));
+  // this world has no painted signs or leaves: the engine's decal and cut-out slots get one blank texel each
+  const decal = new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1); decal.format = THREE.RGBAFormat; decal.needsUpdate = true;
+  const cutout = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); cutout.needsUpdate = true;
+  setLoad(0.93, 'Letting the light in'); await tick();
+  pipe.setQuality(Q);
+  pipe.setWorld(world, { albedoRough: mt.albedoRough, normalHeight: mt.normalHeight, decal, cutout });
+  player = new Player(camera, world.meta);
+  player.onStep = (x, z, speed, side, crouch, surface, gy, strength) => {
+    if (audio) audio.footstep(surface === 'water' ? 'water' : surface === 'rubble' || surface === 'gravel' || surface === 'soil' ? 'rubble' : surface === 'metal' ? 'metal' : 'stone', strength);
+    const sn = Math.sin(player.yaw), cs = Math.cos(player.yaw), o = side ? 0.09 : -0.09;
+    pipe.addWake(x + cs * o, z - sn * o, (surface === 'water' ? 0.75 : 0.45) + strength * 0.6);
+  };
+  goto(state.place);
+  if (params.has('view')) { const v = params.get('view').split(',').map(Number); view(...v); }
+  resize(); addEventListener('resize', resize);
+  setLoad(1, 'Ready'); window.__hsStarted = true;
+  ui(); setupHdr(); requestAnimationFrame(frame);
+  setTimeout(() => { $('loader').classList.add('gone'); $('intro').hidden = false; $('gear').hidden = false; state.mode = params.has('play') ? 'play' : 'intro'; if (state.mode === 'play') { $('intro').hidden = true; $('dial').hidden = !(MOBILE || 'ontouchstart' in window); } }, 350);
+  window.__hs = { pipe, player, camera, state, goto, view, world, THREE, free: () => { freeCam = null; }, walk, setShot, toggleFly };
+}
+function fail(msg) { window.__hsLog?.('FAIL ' + msg); $('loading').textContent = msg; }
+function goto(i) { const p = places[i] || places[0]; if (!p) return; state.place = i; freeCam = null; shot = null; fly = null; document.body.classList.remove('cine'); player.place(p.at[0], p.at[1], ...p.look, p.y ?? 0.3); $('place').textContent = p.name; }
+// walk test: follow straight legs between [x, z] waypoints from feet height y; reports where the walker gets stuck (or the end point)
+function walk(points, y = null) {
+  let [x, z] = points[0]; const g0 = player.support(x, z, y ?? 0.3); if (!g0) return { ok: false, stuck: [x, z], why: 'no floor at start' }; let fy = g0.y;
+  for (let i = 1; i < points.length; i++) {
+    const [tx, tz] = points[i]; for (let n = 0; n < 4000; n++) {
+      const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz); if (d < 0.03) break; const s = Math.min(0.02, d), nx = x + dx / d * s, nz = z + dz / d * s;
+      if (player.blocked(nx, nz, fy)) return { ok: false, stuck: [+x.toFixed(2), +fy.toFixed(2), +z.toFixed(2)], leg: i };
+      x = nx; z = nz; const g = player.support(x, z, fy); fy = g.y;
+    }
+  }
+  return { ok: true, end: [+x.toFixed(2), +fy.toFixed(2), +z.toFixed(2)] };
+}
+// fixed camera for stills and checks: eye position and target
+function view(x, y, z, tx, ty, tz, fov = 0) { freeCam = { p: new THREE.Vector3(x, y, z), t: new THREE.Vector3(tx, ty, tz), fov }; fly = null; resize(); }
+// composed views (keys 1-4): a long lens and a slow drift, shown in a 2.39:1 frame
+const SHOTS = [
+  { name: 'From the gallery', p: [-55.5, 12.4, -13], t: [4, -3.5, 5], fov: 33, drift: [0.5, 0, 1.1] },
+  { name: 'Under the opening', p: [-45, 1.7, 33], t: [2, 14.5, -2], fov: 64, drift: [0.6, 0, -0.4] },
+  { name: 'The crossing', p: [31.5, 0.62, -24.5], t: [-3.2, 5.6, 1.4], fov: 17, drift: [0.25, 0, 0.3] },
+  { name: 'Looking up', p: [5, 1.5, -9], t: [9, 30, 4], fov: 74, drift: [0.2, 0, 0.2] },
+];
+let shot = null, fly = null;
+function setShot(i) {
+  const s = SHOTS[i]; if (!s) { shot = null; freeCam = null; document.body.classList.remove('cine'); resize(); return; }
+  shot = { ...s, t0: performance.now() }; fly = null; freeCam = { p: new THREE.Vector3(...s.p), t: new THREE.Vector3(...s.t), fov: s.fov };
+  document.body.classList.add('cine'); $('shot').textContent = s.name; resize();
+}
+function toggleFly() {
+  if (fly) { fly = null; return; }
+  setShot(-1); fly = { p: camera.position.clone(), v: new THREE.Vector3() };
+}
+
+function resize() {
+  const q = QUALITY[state.quality], dpr = Math.min(devicePixelRatio || 1, q.dpr);
+  const cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
+  camera.aspect = cw / ch; camera.fov = freeCam?.fov || (cw / ch < 1 ? 80 : 66); camera.updateProjectionMatrix();
+  pipe.resize(cw, ch, q.scale * state.adapt);
+  $('stat').textContent = `${pipe.w} × ${pipe.h} · ${state.quality[0].toUpperCase() + state.quality.slice(1)}${pipe.opts.hdr ? ' · HDR' : ''}`;
+}
+
+// ---- HDR displays ------------------------------------------------------------------------------
+const hdrQuery = matchMedia('(dynamic-range: high)');
+function applyHdr() { const on = !!hdr && hdr.alive && (state.hdrWanted ?? hdrQuery.matches); pipe.opts.hdr = on ? 1 : 0; if (!on) hdr?.hide(); $('hdr').disabled = !hdr; $('hdr').checked = on; $('stat').textContent = $('stat').textContent.replace(' · HDR', '') + (on ? ' · HDR' : ''); }
+async function setupHdr() {
+  if (params.has('hdr')) state.hdrWanted = params.get('hdr') !== '0';
+  const start = async () => { if (!hdr && state.quality !== 'mobile' && (hdrQuery.matches || params.has('hdr'))) { try { const { createHdrPresenter } = await import('./hdr.js'); hdr = await createHdrPresenter(canvas, $('edr'), () => { hdr = null; applyHdr(); }); } catch (e) { console.warn('HDR output unavailable', e.message); } } applyHdr(); };
+  hdrQuery.addEventListener('change', start); $('hdr').onchange = (e) => { state.hdrWanted = e.target.checked; applyHdr(); };
+  await start();
+}
+
+// ---- input ------------------------------------------------------------------------------
+const keys = new Set(); let lookX = 0, lookY = 0;
+const touch = { move: null, look: null, f: 0, s: 0 };
+function setMode(m) {
+  state.mode = m;
+  $('intro').hidden = m !== 'intro'; $('panel').hidden = m !== 'pause'; $('hint').hidden = true;
+  if (audio) audio.setPaused(m === 'pause');
+  $('dial').hidden = !(m === 'play' && (MOBILE || 'ontouchstart' in window));
+  if (m !== 'play') keys.clear();
+}
+async function startAudio() {
+  if (audio || !state.sound) return;
+  try { const { Soundscape } = await import('./audio.js'); audio = new Soundscape(); await audio.start(); audio.setEnabled(state.sound); } catch (e) { console.warn('audio unavailable', e); }
+}
+function lock() { if ('ontouchstart' in window) return; try { const p = canvas.requestPointerLock?.(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag-to-look still works */ } }
+function explore() { startAudio(); setMode('play'); lock(); canvas.focus(); }
+function ui() {
+  const sel = $('start'); places.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p.name; sel.appendChild(o); }); sel.value = state.place;
+  sel.onchange = () => goto(+sel.value);
+  if ('ontouchstart' in window) {   // phones and tablets: describe the touch controls instead of the keys
+    document.querySelector('.keys').innerHTML = '<span><b>Dial</b>Walk</span><span><b>Drag</b>Look</span>';
+    document.querySelector('.help').innerHTML = 'Push the dial to walk — further is faster<br>Drag anywhere else to look around<br>Flashlight and the rest are in this panel';
+  }
+  $('quality').value = state.quality;
+  $('explore').onclick = explore; $('resume').onclick = explore;
+  $('restart').onclick = () => { goto(state.place); setMode('intro'); };
+  $('gear').onclick = () => { document.exitPointerLock?.(); setMode(state.mode === 'pause' ? 'intro' : 'pause'); };
+  $('close').onclick = () => setMode('intro');
+  $('ev').oninput = (e) => { pipe.opts.ev = +e.target.value; $('evv').textContent = (+e.target.value > 0 ? '+' : '') + (+e.target.value).toFixed(1).replace('.0', '') + ' EV'; };
+  $('lens').oninput = (e) => { pipe.opts.lens = +e.target.value; };
+  $('motion').oninput = (e) => { player.motion = +e.target.value; };
+  $('sharp').oninput = (e) => { pipe.opts.sharp = +e.target.value; };
+  for (const bt of document.querySelectorAll('#views button')) bt.onclick = () => { const i = +bt.dataset.shot; explore(); setShot(i); };
+  $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; pipe.setQuality(QUALITY[state.quality]); resize(); };
+  $('flash').onchange = (e) => setFlash(e.target.checked);
+  $('bounce').onchange = (e) => { pipe.opts.bounce = e.target.checked ? 1 : 0; };
+  $('shafts').onchange = (e) => { pipe.q.vol = e.target.checked; };
+  $('refl').onchange = (e) => { pipe.q.refl = e.target.checked; };
+  $('sound').onchange = (e) => { state.sound = e.target.checked; if (audio) audio.setEnabled(state.sound); else if (state.sound && state.mode === 'play') startAudio(); };
+  $('still').onclick = () => { pipe.render(camera, 0); canvas.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'sunwell.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }, 'image/png'); };
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas && state.mode === 'play' && !('ontouchstart' in window)) setMode('pause'); });
+  canvas.addEventListener('click', () => { if (state.mode === 'play' && document.pointerLockElement !== canvas) lock(); });
+  // mouse look: locked pointer, or drag when the browser refuses the lock
+  document.addEventListener('mousemove', (e) => { if (state.mode !== 'play') return; if (document.pointerLockElement === canvas || (e.buttons & 1)) { lookX += e.movementX; lookY += e.movementY; } });
+  addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    const k = e.code;
+    if (k === 'KeyF' && e.shiftKey) { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); return; }
+    if (state.mode === 'intro' && (k === 'Enter' || k === 'Space')) { explore(); e.preventDefault(); return; }
+    if (k === 'Escape') { if (state.mode === 'pause') explore(); else if (state.mode === 'play') setMode('pause'); return; }
+    if (state.mode !== 'play') return;
+    if (/^Digit[1-4]$/.test(k)) { setShot(+k.slice(5) - 1); return; }
+    if (k === 'Digit0' || (shot && /^(Key[WASD]|Space)$/.test(k))) setShot(-1);
+    if (k === 'KeyV') { toggleFly(); return; }
+    if (k === 'KeyF') setFlash(!pipe.opts.flash);
+    else if (k === 'KeyG') { pipe.opts.bounce = pipe.opts.bounce ? 0 : 1; $('bounce').checked = !!pipe.opts.bounce; }
+    keys.add(k); if (k.startsWith('Arrow') || k === 'Space') e.preventDefault();
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('blur', () => keys.clear());
+  // touch: the dial walks, a drag anywhere else looks
+  const dial = $('dial'), knob = $('knob'), R = 46;
+  const setKnob = (dx, dy) => { const l = Math.hypot(dx, dy), k = l > R ? R / l : 1; dx *= k; dy *= k; knob.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)'; touch.s = dx / R; touch.f = -dy / R; };
+  const dialAt = (e) => { const b = dial.getBoundingClientRect(); setKnob(e.clientX - (b.left + b.width / 2), e.clientY - (b.top + b.height / 2)); };
+  dial.addEventListener('pointerdown', (e) => { if (state.mode !== 'play') return; e.preventDefault(); try { dial.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ } touch.move = { id: e.pointerId }; dialAt(e); });
+  dial.addEventListener('pointermove', (e) => { if (touch.move && touch.move.id === e.pointerId) dialAt(e); });
+  const dialEnd = (e) => { if (touch.move && touch.move.id === e.pointerId) { touch.move = null; setKnob(0, 0); } };
+  dial.addEventListener('pointerup', dialEnd); dial.addEventListener('pointercancel', dialEnd); dial.addEventListener('lostpointercapture', dialEnd);
+  canvas.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch' || state.mode !== 'play') return; if (!touch.look) touch.look = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY }; });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') return; for (const side of ['look']) { const t = touch[side]; if (!t || t.id !== e.pointerId) continue; if (side === 'look') { lookX += (e.clientX - t.x) * 2.2; lookY += (e.clientY - t.y) * 2.2; } else { touch.s = Math.max(-1, Math.min(1, (e.clientX - t.sx) / 60)); touch.f = Math.max(-1, Math.min(1, -(e.clientY - t.sy) / 60)); } t.x = e.clientX; t.y = e.clientY; } });
+  const end = (e) => { for (const side of ['look']) if (touch[side] && touch[side].id === e.pointerId) { touch[side] = null; if (side === 'move') touch.f = touch.s = 0; } };
+  canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+}
+function setFlash(on) { pipe.opts.flash = on ? 1 : 0; $('flash').checked = on; if (audio) audio.flashlight(on); }
+
+// ---- loop -------------------------------------------------------------------------------
+let last = 0, acc = 0, frames = 0, slow = 0, t0 = 0, drip = 0, wade = 0;
+let dbgN = 0;
+// phones: once everything is on the graphics card, let go of the page's own copy of the world (a few hundred MB)
+let freed = false, drawn = 0;
+function freeCpu() {
+  freed = true;
+  const drop = (g) => { if (!g) return; for (const a of [...Object.values(g.attributes), g.index]) if (a && a.array) a.array = null; };
+  for (const m of pipe.meshes || []) drop(m.geometry);
+  for (const g of Object.values(world.groups)) drop(g);
+  for (const t of Object.values(world.tex)) if (t && t.image) t.image.data = null;
+  window.__hsLog && window.__hsLog('freed cpu copies');
+}
+function dbgProbe() {   // ?dbg: report what actually reached the screen
+  const c = document.createElement("canvas"); c.width = 16; c.height = 12; const g = c.getContext("2d"); g.drawImage(canvas, 0, 0, 16, 12); const d = g.getImageData(0, 0, 16, 12).data; let r = 0, gg = 0, bl = 0, mn = 255, mx = 0;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; bl += d[i + 2]; mn = Math.min(mn, d[i]); mx = Math.max(mx, d[i]); }
+  const n = d.length / 4; window.__hsLog("frame " + dbgN + " mean " + [r / n, gg / n, bl / n].map((v) => v.toFixed(0)).join(",") + " range " + mn + "-" + mx + " size " + canvas.width + "x" + canvas.height + " q " + state.quality + " ms " + ($("stat")?.textContent || ""));
+}
+function frame(t) {
+  if (window.__hsLog && (++dbgN === 90 || dbgN === 400)) frame.probe = true;
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t;
+  const play = state.mode === 'play';
+  const k = (c) => keys.has(c) ? 1 : 0;
+  const inp = { f: 0, s: 0, run: false, crouch: false, dyaw: 0, dpitch: 0 };
+  if (play) {
+    inp.f = k('KeyW') - k('KeyS') + touch.f; inp.s = k('KeyD') - k('KeyA') + touch.s;
+    inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight'); inp.slow = keys.has('AltLeft') || keys.has('AltRight'); inp.crouch = keys.has('KeyC') || keys.has('ControlLeft');
+    inp.dyaw = -lookX * 0.00215 + (k('ArrowLeft') - k('ArrowRight')) * 1.7 * dt; inp.dpitch = -lookY * 0.00215 + (k('ArrowUp') - k('ArrowDown')) * 1.2 * dt;
+  } else if (state.mode === 'intro') { inp.dyaw = Math.sin(t * 0.00017) * 0.00022; }
+  lookX = lookY = 0;
+  if (fly) { const f = inp.f, st = inp.s; inp.f = 0; inp.s = 0; player.update(dt, inp); inp.f = f; inp.s = st; } else player.update(dt, inp);
+  if (fly) {   // drone: the same look, free of the floor
+    const sp = (inp.run ? 22 : 9) * (inp.crouch ? 0.3 : 1), cy = Math.cos(player.sYaw), sy = Math.sin(player.sYaw), cp = Math.cos(player.sPitch), spt = Math.sin(player.sPitch);
+    const up = (keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
+    const want = new THREE.Vector3((-sy * cp * inp.f + cy * inp.s) * sp, (spt * inp.f + up) * sp, (-cy * cp * inp.f - sy * inp.s) * sp);
+    fly.v.lerp(want, 1 - Math.exp(-dt * 3.5)); fly.p.addScaledVector(fly.v, dt);
+    const r = Math.hypot(fly.p.x, fly.p.z), y = fly.p.y, lim = y > 17.5 ? (y > 25 ? 150 : 24.5) : 58.2; if (r > lim) { fly.p.x *= lim / r; fly.p.z *= lim / r; }
+    fly.p.y = Math.max(0.4, Math.min(r > 25 ? Math.max(16.4, Math.min(y, 16.4)) : 140, fly.p.y));
+    camera.position.copy(fly.p); camera.rotation.set(player.sPitch, player.sYaw, 0);
+  }
+  if (freeCam) {
+    camera.position.copy(freeCam.p); if (shot) { const u = (t - shot.t0) / 1000, e = Math.sin(Math.min(1, u / 40) * Math.PI / 2) * 6; camera.position.x += shot.drift[0] * e; camera.position.z += shot.drift[2] * e; }
+    camera.rotation.set(0, 0, 0); camera.lookAt(freeCam.t);
+  }
+  pipe.opts.reflY = player.levelY;
+  if (!t0) t0 = t; pipe.fade = Math.min(1, (t - t0) / 1600) ** 2;
+  pipe.render(camera, dt);
+  if (MOBILE && !freed && ++drawn > 40) freeCpu();
+  if (frame.probe) { frame.probe = false; try { dbgProbe(); } catch (e) { window.__hsLog("probe failed " + e.message); } }
+  if (pipe.opts.hdr && hdr) hdr.draw();
+  if (audio) {
+    let near = 0, wet = 0; for (const w of world.meta.waters || []) { const dx = Math.max(w.x0 - player.x, 0, player.x - w.x1), dz = Math.max(w.z0 - player.z, 0, player.z - w.z1); near = Math.max(near, 1 - Math.hypot(dx, dz) / 9); if (dx === 0 && dz === 0) wet = Math.max(wet, Math.min(1, (w.y - player.y) / 0.6)); }
+    audio.update(dt, { x: player.x, y: player.y, z: player.z, yaw: player.yaw, speed: player.speed, inWater: Math.max(0, wet), nearWater: Math.max(0, near),
+      underBreach: Math.max(0, 1 - Math.hypot(player.x, player.z) / 34), nearSlots: 0 });
+  }
+  // adaptive resolution: only ever steps down, to keep motion smooth
+  acc += dt; frames++;
+  if (acc > 1.5) { const ms = acc / frames * 1000; acc = 0; frames = 0; if (ms > 24 && document.hasFocus()) { if (++slow >= 2 && state.adapt > 0.5) { state.adapt = Math.max(0.5, state.adapt * 0.85); slow = 0; resize(); } } else slow = 0; }
+}
+boot().catch((e) => { console.error(e); fail('Something went wrong while loading: ' + e.message); });
