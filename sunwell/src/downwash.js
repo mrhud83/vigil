@@ -31,7 +31,7 @@ export function attachLandingDisplay(scene, U, meta) {
       gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
     }`,`precision highp float;in vec2 vUV;out vec4 color;
     void main(){float t=vUV.y;
-      float alpha=(.18+.18*pow(abs(2.*t-1.),3.))*(1.-.60*vUV.x)*smoothstep(0.,.055,t)*(1.-smoothstep(.945,1.,t));
+      float alpha=(.08+.39*exp(-16.*(t-.51)*(t-.51)))*(1.-.42*vUV.x)*(1.-smoothstep(.82,1.,vUV.x))*smoothstep(0.,.16,t)*(1.-smoothstep(.84,1.,t));
       color=vec4(.19,.156,.112,alpha);}`);
   const dustGeo=new THREE.InstancedBufferGeometry(), quad=new THREE.PlaneGeometry(1,1);
   dustGeo.setAttribute('position',quad.attributes.position);dustGeo.setAttribute('uv',quad.attributes.uv);dustGeo.setIndex(quad.index);
@@ -63,7 +63,7 @@ export function attachLandingDisplay(scene, U, meta) {
       const lift=(2.95+.16*Math.sin(time*1.45))*smooth(4.8,12,age)*(1-smooth(32,40,age));
       const amplitude=Math.min(spin*.34,(1.95+lift)/15);
       const v=U.uHover.value;v.x=(v.x+Math.min(.07,Math.max(0,time-(this.last??time)))*(2+spin*104))%(Math.PI*2);
-      v.y=amplitude;v.z=lift;v.w=spin*2.45;this.last=time;
+      v.y=amplitude;v.z=lift;v.w=spin*1.12;this.last=time;
       for(const {box,low,high} of movingBoxes){box[4]=low+lift;box[5]=high+lift;}
     }};
 }

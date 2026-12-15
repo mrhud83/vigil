@@ -43,6 +43,9 @@ float movingWingSun(vec3 p){
     vec2 sunSlope=uSunDir.xz/uSunDir.y;
     vec2 base=h.xz-(h.y-p.y)*sunSlope;
     float len=i%2==0?14.8:14.25;
+    vec2 delta=p.xz-base;
+    float span=dot(delta,axis);
+    if(span<.45 || span>len+1.8 || abs(dot(delta,vec2(-axis.y,axis.x)))>2.6) continue;
     for(int j=0;j<6;j++){
       float a=stroke(i,uHover.x+((float(j)+.5)/6.0-.5)*uHover.w);
       vec2 line=axis*cos(a)-sunSlope*(sin(a)-.022);
