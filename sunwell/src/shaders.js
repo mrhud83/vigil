@@ -425,8 +425,11 @@ void main(){
     }
     if (landingStone) {
       float hollow = (0.5 - height) * 0.16;
-      float deposit = 0.58 * tongues + 0.25 * m1.g + 0.17 * m2.r + hollow;
-      float cover = smoothstep(0.39, 0.64, deposit);
+      // Broad scoured islands expose the stone. Fine wind streaks break up
+      // their margins where the sand is too thin to hide the substrate.
+      float sweep = texture(uNoise, q * vec2(0.023, 0.094) + m1.rg * 0.13).b;
+      float deposit = 0.44 * tongues + 0.25 * m1.g + 0.16 * m2.r + 0.15 * sweep + hollow;
+      float cover = smoothstep(0.42, 0.61, deposit);
       sand = mix(0.10, 0.89, cover);
       albedo *= mix(vec3(0.76, 0.70, 0.62), vec3(1.05, 1.01, 0.96), smoothstep(0.28, 0.70, m1.b * 0.72 + m2.g * 0.28));
       N = normalize(mix(Ng, N, 0.35 + 0.20 * near));
@@ -665,19 +668,19 @@ void main(){
   // The local environment probe blurs the roof edge. Resolve the oculus in the
   // reflected direction to keep a distinct moving highlight on the curved glass.
   vec3 ray = reflect(-V, N);
-  float roofDistance = (${fl(H.Y_LIP)} - vP.y) / max(ray.y, 0.001);
+  float roofDistance = (${fl(H.Y_RIM)} - vP.y) / max(ray.y, 0.001);
   vec2 roofPoint = vP.xz + ray.xz * roofDistance;
   float radius = length(roofPoint);
   float edgeWidth = max(1.4 + 2.8 * dirt, fwidth(radius));
   float aperture = smoothstep(0.05, 0.15, ray.y) *
       (1.0 - smoothstep(${fl(H.R_OC)} - edgeWidth, ${fl(H.R_OC)} + edgeWidth, radius));
-  vec3 skyReturn = mix(vec3(1.5, 1.11, 0.72), vec3(2.85, 2.48, 1.99), max(0.0, ray.y));
+  vec3 skyReturn = mix(vec3(1.78, 1.18, 0.64), vec3(2.85, 2.45, 1.90), max(0.0, ray.y));
   refl += skyReturn * aperture * (1.0 - dirt) * 0.77;
   // The lower half of the canopy sees the bright landing disc. Trace its
   // plane, then project that hit back through the roof along the sun direction.
   float groundT = -vP.y / min(ray.y, -0.001);
   vec2 hit = vP.xz + ray.xz * groundT;
-  vec2 lip = hit + uSunDir.xz * (${fl(H.Y_LIP)} / uSunDir.y);
+  vec2 lip = hit + uSunDir.xz * (${fl(H.Y_RIM)} / uSunDir.y);
   float penumbra = max(0.35, fwidth(length(lip)));
   float inSun = 1.0 - smoothstep(${fl(H.R_OC)} - penumbra, ${fl(H.R_OC)} + penumbra, length(lip));
   float ground = smoothstep(0.025, 0.13, -ray.y) * (1.0 - smoothstep(75.0, 90.0, length(hit)));
@@ -804,6 +807,8 @@ void main(){
     float dens = uDensity * amb4.a * (0.45 + 1.0 * dn) * (1.0 + 0.5 * exp(-max(p.y, 0.0) * 0.30)) * exp(-max(p.y - 40.0, 0.0) * 0.03);
     vec3 s = (uShadowM * vec4(p, 1.0)).xyz;
     float sh = (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
+    float groundDust = (1.0 - smoothstep(0.1, 2.8, p.y)) * smoothstep(0.38, 0.70, dn);
+    dens *= 1.0 + sh * groundDust * 0.72;
     vec3 S = (uSunE * sh * ph * 2.3 + amb4.rgb * 0.22) * vec3(1.0, 0.90, 0.74);   // the shaft of sunlit dust is the picture: strong in the sun, thin in the shade
     if (uFlash.x > 0.0) { vec3 Lf = uFlashPos - p; float d2 = dot(Lf, Lf); Lf *= inversesqrt(d2); float c = dot(-Lf, uFlashDir); S += uFlash.x * vec3(1.0, 0.93, 0.8) * smoothstep(uFlash.y, uFlash.z, c) / (d2 + 2.5) * hg(dot(rd, -Lf), 0.6) * 0.2; }
     float a = dens * ds; Lacc += T * S * a; T *= exp(-a);
