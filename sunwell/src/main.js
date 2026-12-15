@@ -122,6 +122,8 @@ function alight() { if (!flight) return; flight.dispose(); flight = null; $('air
 // lenses, as focal lengths on a full 35 mm frame
 const LENSES = [14, 18, 24, 35, 50, 85, 135]; let lens = 1;
 const lensFov = (aspect) => 2 * Math.atan(12 / LENSES[lens] * (aspect < 1 ? 1.45 : 1)) * 180 / Math.PI;
+let look = +(params.get('look') || 0);
+function setLook(i) { look = i ? 1 : 0; pipe.uLook.value = look; for (const bt of document.querySelectorAll('button[data-look]')) bt.classList.toggle('on', +bt.dataset.look === look); }
 function setLens(i) { lens = (i + LENSES.length) % LENSES.length; for (const bt of document.querySelectorAll('button[data-lens]')) bt.classList.toggle('on', +bt.dataset.lens === lens); const r = $('lensread'); r.textContent = LENSES[lens] + ' mm'; r.classList.remove('show'); void r.offsetWidth; r.classList.add('show'); resize(); }
 function setMode(m) {
   state.mode = m;
@@ -151,6 +153,8 @@ function ui() {
   $('board').onclick = () => { explore(); board(); }; $('boardchip').onclick = () => { explore(); board(); };
   $('alight').onclick = () => { alight(); explore(); }; $('outside').onclick = () => { flight?.toggleView(); explore(); };
   for (const bt of document.querySelectorAll('button[data-lens]')) bt.onclick = () => { if (shot) setShot(-1); setLens(+bt.dataset.lens); };
+  for (const bt of document.querySelectorAll('button[data-look]')) bt.onclick = () => setLook(+bt.dataset.look);
+  setLook(look);
   $('lensring').onclick = () => { if (shot) setShot(-1); setLens(lens + 1); };
   // the two rings on the left lift and lower the eye; lifting leaves the ground, lowering to the floor sets you back on your feet
   for (const [id, dir] of [['rise', 1], ['sink', -1]]) { const el = $(id), off = () => { if (touch.up === dir) touch.up = 0; el.classList.remove('on'); };
@@ -176,6 +180,7 @@ function ui() {
     if (/^Digit[1-4]$/.test(k)) { setShot(+k.slice(5) - 1); return; }
     if (k === 'Digit0' || (shot && /^(Key[WASD]|Space)$/.test(k))) setShot(-1);
     if (k === 'KeyV') { toggleFly(); return; }
+    if (k === 'KeyL') { setLook(1 - look); return; }
     if (k === 'BracketRight' || k === 'BracketLeft') { if (shot) setShot(-1); setLens(lens + (k === 'BracketRight' ? 1 : -1)); return; }
     keys.add(k); if (k.startsWith('Arrow') || k === 'Space') e.preventDefault();
   });
