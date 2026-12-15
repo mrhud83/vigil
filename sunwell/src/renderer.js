@@ -48,6 +48,7 @@ export class Pipeline {
     // uniforms shared by every world material
     this.U = {
       uDustLoad: u(0), uLandingActive: u(0), uHover: u(new THREE.Vector4()), uSunDir: u(new THREE.Vector3(...SUN_DIR)), uSunE: u(new THREE.Vector3(...SUN_E)), uTime: u(0), uJit: u(new THREE.Vector2()),
+      uCliffShadow: u(null), uCliffShadowM: u(new THREE.Matrix4()),
       uShadow: u(null), uShadowD: u(null), uShadowM: u(new THREE.Matrix4()), uShadowP: u(new THREE.Vector4()), uShadowT: u(new THREE.Vector2()),
       uProbe: u(null), uProbePos: u(new THREE.Vector3(0, 6.5, 1)), uProbeMin: u(new THREE.Vector3(-30, -1.2, -9)), uProbeMax: u(new THREE.Vector3(30, 16, 9)), uProbeLum: u(0.1),
       uFlash: u(new THREE.Vector4(0, Math.cos(0.42), Math.cos(0.20), 0)), uFlashPos: u(new THREE.Vector3()), uFlashDir: u(new THREE.Vector3(0, 0, -1)),
@@ -268,6 +269,25 @@ export class Pipeline {
     this.shadowRT = mkRT(SZ, true); this.shadowDRT = mkRT(Math.min(2048, SZ / 2), false);
     this._pass('shadow');
     for (const t of [this.shadowRT, this.shadowDRT]) { r.setRenderTarget(t); r.clear(true, true, false); r.render(this.scene, cam); }
+    // The landing needs centimetre-scale shadow detail. A second static
+    // orthographic view covers the kilometre of terrain beyond that map.
+    if (this.world.groups.talus) {
+      const cliffCam = new THREE.OrthographicCamera(-650,650,650,-650,1,1600);
+      const centre = new THREE.Vector3(0,90,-65);
+      cliffCam.position.copy(centre).addScaledVector(sun,800);
+      cliffCam.lookAt(centre);
+      cliffCam.updateMatrixWorld();
+      this.cliffShadowRT?.dispose();
+      this.cliffShadowRT = mkRT(Math.min(SZ,2048),true);
+      r.setRenderTarget(this.cliffShadowRT);
+      r.clear(true,true,false);
+      r.render(this.scene,cliffCam);
+      U.uCliffShadow.value = this.cliffShadowRT.depthTexture;
+      U.uCliffShadowM.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1)
+        .multiply(cliffCam.projectionMatrix).multiply(cliffCam.matrixWorldInverse);
+    } else {
+      U.uCliffShadow.value = this.shadowRT.depthTexture;
+    }
     r.setRenderTarget(null);
     U.uShadow.value = this.shadowRT.depthTexture; U.uShadowD.value = this.shadowDRT.depthTexture;
     U.uShadowM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);

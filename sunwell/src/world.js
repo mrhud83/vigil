@@ -1,6 +1,7 @@
 // src/world.js — fetch + unpack <dir>/world.bin.gz into BufferGeometries, the light map and the walkable-floor description
 import * as THREE from '../vendor/three.module.min.js';
 
+import { loadTalus, talusAtlas } from './talus.js';
 import { shapeSandstone } from './sandstone.js';
 import { shapeRoof, roofRise, unifySoffit } from './roof-profile.js';
 
@@ -8,6 +9,9 @@ const padScale = 0.14 / 1.285;
 
 export async function loadWorld(dir = 'data', onProgress = () => {}) {
   const meta = await (await fetch(dir + '/world.json', { cache: 'no-cache' })).json();
+  const exterior = meta.landingDisplay && !meta.models;
+  if (exterior) meta.models = talusAtlas;
+  const rocks = exterior ? loadTalus().catch(error => { console.warn(error); return null; }) : null;
   const modelImages = loadModelImages(meta.models);   // scanned-model photo textures download alongside the geometry
   // the compressed world arrives as one or more files; they are streamed through the decompressor straight into one
   // buffer of the final size, so the download and the unpacked copy never sit in memory side by side
@@ -134,6 +138,11 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
   if (meta.landingDisplay) for (const box of meta.colliders) {
     const x=(box[0]+box[2])/2,z=(box[1]+box[3])/2;
     box[4]+=roofRise(x,box[4],z);box[5]+=roofRise(x,box[5],z);
+  }
+  const talus = await rocks;
+  if (talus) {
+    shapeRoof(talus);
+    groups.talus = talus;
   }
   return { meta, groups, probeData, tex, modelImages: await modelImages };
 }

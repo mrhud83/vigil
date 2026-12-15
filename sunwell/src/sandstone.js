@@ -52,10 +52,36 @@ export function shapeSandstone(geo) {
   const indices = geo.index.array, blocks = fracturedBlocks(), normals = new Map(), joins = new Map();
   for (let i=0; i<p.length/3; i++) {
     const j=i*3, x=p[j], y=p[j+1], z=p[j+2];
+    // Windblown sand rises into the rockfall and buries the scanned cut faces.
+    const radius = Math.hypot(x,z);
+    if (mt[i*4] === MAT.SAND && Math.abs(y-H.Y_TOP)<.02 && radius>59) {
+      p[j+1] += Math.min(30,Math.max(0,radius-64)*.12);
+      if (radius>310) { p[j] *= 2.9; p[j+2] *= 2.9; }
+    }
     if (mt[i*4] !== MAT.ROCK || y < H.Y_TOP-4) continue;
     const id=key(x,y,z), block=blocks.get(id);
     const target=block || cliffPosition(x,y,z);
-    p.set(target,j);
+    // Leave a broad apron of sand between the aperture and the first rockfall.
+    // Push the skyline farther out than the talus so the two move at different rates.
+    const scale = block ? 2.15 : 4.05;
+    p[j] = target[0] * scale;
+    p[j+1] = H.Y_TOP + (target[1] - H.Y_TOP) * (block ? 3.1 : 3.15);
+    p[j+2] = target[2] * scale;
+    if (!block) {
+      // Weathering opens vertical joints and leaves irregular buttresses and
+      // ledges. The wall tapers into the sand at the ends of its arc.
+      const angle = Math.atan2(z,x);
+      const origin = Math.atan2(-SUN_DIR[2],-SUN_DIR[0]);
+      const arc = Math.abs(Math.atan2(Math.sin(angle-origin),Math.cos(angle-origin)));
+      const radial = Math.hypot(target[0],target[2]);
+      const toe = Math.max(0, 1-Math.max(0,target[1]-H.Y_TOP)/22);
+      const joint = noise3(Math.cos(angle)*7, 5.8, Math.sin(angle)*7);
+      const taper = Math.max(0,Math.min(1,(2.88-arc)/.43));
+      p[j+1] = H.Y_TOP - 2.5 + (p[j+1]-H.Y_TOP) * taper * (.93+.14*joint);
+      const buttress = (joint-.5)*25 - toe*toe*(8+18*joint);
+      p[j] += target[0]/radial*buttress;
+      p[j+2] += target[2]/radial*buttress;
+    }
     if (!block) {
       // The packed vertex colours described creases in the former wall.
       const mineral=noise3(x*.024,y*.055,z*.027);
