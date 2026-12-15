@@ -25,7 +25,7 @@ async function boot() {
   camera = new THREE.PerspectiveCamera(64, 1, 0.08, 900); camera.rotation.order = 'YXZ';
   setLoad(0.02, 'Finding the light');
   world = await loadWorld(params.get('data') || 'data', (f) => setLoad(0.02 + f * 0.4, 'Raising the walls'));
-  places = [...(world.meta.places || []), { name: 'Above the landing', at: [-1.8, 63.1], look: [-3.2, 1.6, 1.4], eyeHeight: 11.85 }];
+  places = [...(world.meta.places || []), { name: 'Above the landing', at: [-9, 47], look: [-3.2, 1.6, 1.4], eyeHeight: 6.7 }];
   const gallery = places.length - 1;
   places.push({ name: 'Beside the flyer', at: [-1.8, -15.5], look: [-1.2, 1.95, 2.0] });
   const besideFlyer = places.length - 1;
@@ -79,8 +79,8 @@ function goto(i) {
     if (p.centered) {
       player.sPitch = player.pitch = Math.atan2(p.look[1] - p.eyeHeight, Math.hypot(p.look[0] - p.at[0], p.look[2] - p.at[1]));
     } else {
-      player.sYaw = player.yaw -= Math.atan(0.76 * Math.min(aspect, 1.85) * halfHeight);
-      player.sPitch = player.pitch = -0.027;
+      player.sYaw = player.yaw -= Math.atan(0.85 * aspect * halfHeight);
+      player.sPitch = player.pitch = 0.060;
     }
     fly = { p: new THREE.Vector3(p.at[0], p.eyeHeight, p.at[1]), v: new THREE.Vector3() };
   }

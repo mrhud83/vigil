@@ -1,4 +1,4 @@
-import { SUN_DIR, MAT, H } from '../world/defs.js';
+import { SUN_DIR, MAT } from '../world/defs.js';
 
 const sx = SUN_DIR[0] / SUN_DIR[1], sz = SUN_DIR[2] / SUN_DIR[1];
 const clamp = v => Math.max(0, Math.min(1, v));
@@ -33,30 +33,35 @@ export function shapeRoof(geometry) {
   }
 }
 
-// Remove the superseded roof and rock faces from the shipped bake. Compact
-// only the draw indices so the other groups keep their light maps and UVs.
-export function removeOldStone(geo, gallery) {
-  const { position, aMT } = geo.attributes;
-  const remove = new Uint8Array(position.count);
-  for (let i=0; i<position.count; i++) {
-    const mat=aMT.getX(i), y=position.getY(i);
-    const r=Math.hypot(position.getX(i),position.getZ(i));
-    const oldLintel = gallery && (mat===MAT.BLOCK || mat===MAT.CAST) &&
-      position.getZ(i)<-80 && position.getX(i)>-16 && position.getX(i)<31;
-    if (oldLintel || mat===MAT.SMOOTH || (!gallery && mat===MAT.ROCK && y>H.Y_TOP-4) ||
-        (!gallery && mat===MAT.SAND && y>=H.Y_TOP-.01) ||
-        (!gallery && mat===MAT.CAST && y>=H.Y_TOP-.01 && r<48)) remove[i]=1;
+// Two packed meshes used to supply competing undersides. Keep the gallery
+// span and discard the older stepped cove, including its projecting trim.
+export function unifySoffit(geo, gallery) {
+  const {position, aNrm, aMT, uv} = geo.attributes;
+  const p=position.array, n=aNrm.array, mt=aMT.array, tex=uv.array;
+  const index=geo.index.array, keep=new Uint8Array(position.count);
+  for(let i=0;i<position.count;i++){
+    if(mt[4*i]!==MAT.SMOOTH) continue;
+    const j=3*i, x=p[j], z=p[j+2], r=Math.hypot(x,z);
+    if(!gallery){ if(p[j+1]<28.19 && r>37.6) keep[i]=1; continue; }
+    // Only the continuous span uses this pour's tint; the other smooth
+    // geometry in the gallery pack is the separate row of coping blocks.
+    if(mt[4*i+1]!==126 || mt[4*i+2]!==123 || mt[4*i+3]!==117){keep[i]=1;continue;}
+    const t=clamp((r-38.5)/(89.7-38.5)), radius=38+52*t;
+    const height=28.2-13.8*t-1.25*t*(1-t);
+    const slope=(-15.05+2.5*t)/52, scale=127/Math.hypot(1,slope);
+    p[j]=x*radius/r; p[j+1]=height; p[j+2]=z*radius/r;
+    n[4*i]=Math.round(scale*slope*x/r); n[4*i+1]=Math.round(-scale); n[4*i+2]=Math.round(scale*slope*z/r);
+    tex[i*2]=x;tex[i*2+1]=z;
   }
-  const index=geo.index.array;
-  let write=0;
-  for (const range of geo.userData.ranges) {
-    const start=write, end=range.start+range.count;
-    for (let i=range.start; i<end; i+=3) {
-      const a=index[i], b=index[i+1], c=index[i+2];
-      if (remove[a] && remove[b] && remove[c]) continue;
-      index[write++]=a; index[write++]=b; index[write++]=c;
+  // Preserve per-zone draw ranges while compacting the index in place.
+  let count=0;
+  for(const range of geo.userData.ranges){
+    const start=count, end=range.start+range.count;
+    for(let j=range.start;j<end;j+=3){
+      const a=index[j],b=index[j+1],c=index[j+2];
+      if(gallery ? keep[a] : (keep[a] || keep[b] || keep[c])) continue;
+      index[count++]=a;index[count++]=b;index[count++]=c;
     }
-    range.start=start;
-    range.count=write-start;
+    range.start=start;range.count=count-start;
   }
 }

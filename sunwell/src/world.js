@@ -1,17 +1,13 @@
 // src/world.js — fetch + unpack <dir>/world.bin.gz into BufferGeometries, the light map and the walkable-floor description
 import * as THREE from '../vendor/three.module.min.js';
 
-import { buildDrum } from './drum.js';
-import { buildAperture } from './aperture.js';
-import { buildEscarpment, escarpmentAtlas } from './sandstone.js';
-import { shapeRoof, roofRise, removeOldStone } from './roof-profile.js';
+import { shapeSandstone } from './sandstone.js';
+import { shapeRoof, roofRise, unifySoffit } from './roof-profile.js';
 
 const padScale = 0.14 / 1.285;
 
 export async function loadWorld(dir = 'data', onProgress = () => {}) {
   const meta = await (await fetch(dir + '/world.json', { cache: 'no-cache' })).json();
-  if (meta.landingDisplay) meta.models = escarpmentAtlas;
-  const escarpment = meta.landingDisplay ? buildEscarpment() : null;
   const modelImages = loadModelImages(meta.models);   // scanned-model photo textures download alongside the geometry
   // the compressed world arrives as one or more files; they are streamed through the decompressor straight into one
   // buffer of the final size, so the download and the unpacked copy never sit in memory side by side
@@ -97,17 +93,13 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
         normals[k] = Math.round(x*scale); normals[k+1] = Math.round(y*scale); normals[k+2] = Math.round(z*scale);
       }
     }
+    if (meta.landingDisplay && g.name === 'opaque') shapeSandstone(geo);
     if (meta.landingDisplay && (g.name === 'opaque' || g.name === 'galleryStone')) {
-      removeOldStone(geo,g.name === 'galleryStone');
+      unifySoffit(geo,g.name === 'galleryStone');
       shapeRoof(geo);
     }
     geo.computeBoundingSphere(); geo.computeBoundingBox();
     groups[g.name] = geo;
-  }
-  if (escarpment) {
-    groups.aperture = buildAperture();
-    groups.galleryLining = buildDrum(meta.colliders);
-    groups.escarpment = await escarpment;
   }
   const P = meta.probes, probeData = P ? new Uint16Array(buf, P.data, P.dims[0] * P.dims[1] * P.dims[2] * 4).slice() : null;
   // light map: shared-exponent HDR irradiance + dominant light direction
@@ -138,13 +130,6 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
       meta.colliders[i][4] += 0.14 - 1.285;
       meta.colliders[i][5] += 0.14 - 1.285;
     }
-  }
-  if (meta.landingDisplay) {
-    const rigBoxes = meta.landingDisplay.colliderIndices.map(i => meta.colliders[i]);
-    const superseded = b => (b[0]===-15 && b[1]===-89.8 && b[3]<-81) ||
-      (b[0]===27.6 && b[1]===-85 && b[3]===-81.65);
-    meta.colliders = meta.colliders.filter(b => !superseded(b));
-    meta.landingDisplay.colliderIndices = rigBoxes.map(b => meta.colliders.indexOf(b));
   }
   if (meta.landingDisplay) for (const box of meta.colliders) {
     const x=(box[0]+box[2])/2,z=(box[1]+box[3])/2;
