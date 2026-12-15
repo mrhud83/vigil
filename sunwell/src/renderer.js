@@ -225,11 +225,12 @@ export class Pipeline {
   }
 
   setQuality(q) {
-    const before = this.q.shadowSize; Object.assign(this.q, q);
+    const before = this.q.shadowSize, previousProbeSize = this.q.probeSize; Object.assign(this.q, { probeSize: 192 }, q);
     if (this.world) {
       const key = [this.q.shadowTaps, this.q.aoTaps, this.q.volSteps].join();
       if (key !== this._qk) { this._qk = key; this._buildMaterials(); }
       if (before !== this.q.shadowSize) this._shadow();
+      if (previousProbeSize !== this.q.probeSize) this._probes();
     }
     this._alloc();
   }
@@ -274,9 +275,10 @@ export class Pipeline {
       if (!z.built) return;
       const pos = new THREE.Vector3(...z.probe), b = z.bounds; let lum = 0.1;
       if (P) { const ix = (c, i) => Math.max(0, Math.min(P.dims[i] - 1, Math.floor((c - P.min[i]) / (P.max[i] - P.min[i]) * P.dims[i]))); const o = (ix(pos.x, 0) + P.dims[0] * (ix(pos.y, 1) + P.dims[1] * ix(pos.z, 2))) * 4; lum = Math.max(0.01, 0.2126 * hf(d[o]) + 0.7152 * hf(d[o + 1]) + 0.0722 * hf(d[o + 2])); }
-      const crt = new THREE.WebGLCubeRenderTarget(192, { type: HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+      const crt = new THREE.WebGLCubeRenderTarget(this.q.probeSize || 192, { type: HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
       const cc = new THREE.CubeCamera(0.1, 400, crt); cc.position.copy(pos); cc.update(r, this.scene);
-      this.zoneProbe[zi] = { tex: crt.texture, pos, min: new THREE.Vector3(b[0], b[1], b[2]), max: new THREE.Vector3(b[3], b[4], b[5]), lum };
+      this.zoneProbe[zi]?.target.dispose();
+      this.zoneProbe[zi] = { target: crt, tex: crt.texture, pos, min: new THREE.Vector3(b[0], b[1], b[2]), max: new THREE.Vector3(b[3], b[4], b[5]), lum };
     });
     r.setRenderTarget(null); this._probing = false;
     const first = this.zoneProbe.find(Boolean); if (first) U.uProbe.value = first.tex;

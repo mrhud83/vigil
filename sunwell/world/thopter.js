@@ -135,19 +135,57 @@ export function thopter(b, lib, opt = {}) {
     }
     b.group(GROUP.OPAQUE).flags(0);
   }
-  // Empty cockpit. The glazing looks into one continuous volume.
-  b.mat(MAT.BLACK).tint(1.35).boxC(0, 1.58, 2.4, 1.65, 0.12, 2.0);
+  // A continuous tub follows the inside of the nose. The inward-facing lining
+  // is visible through the glass when the exterior skin is back-face culled.
+  const liner = (p) => [p[0] * 0.973, 2 + (p[1] - 2) * 0.968, p[2]];
+  b.mat(MAT.MACH).tint(0.42, 0.40, 0.37);
+  for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
+    if (j >= 2 && j < 6) continue;
+    for (const side of [-1, 1]) panel(liner(SEC[i][j]), liner(SEC[i+1][j]), liner(SEC[i+1][j+1]), liner(SEC[i][j+1]), side);
+  }
+  // Close the aft pressure bulkhead across the full cabin cross section.
+  const back = SEC[9].map(liner);
+  for (let j = 0; j < back.length - 1; j++) {
+    const c = [0, 2, back[0][2]];
+    b.tri(c, back[j+1], back[j]); b.tri(c, mir(back[j]), mir(back[j+1]));
+  }
+  // Lower shell liner carries the deck all the way out to both window sills.
+  b.mat(MAT.MACH).tint(0.63, 0.60, 0.55);
+  for (let i = 0; i < 9; i++) {
+    const a = SEC[i][6], c = SEC[i+1][6];
+    const A = [a[0]*0.98, a[1]-0.025, a[2]], C = [c[0]*0.98,c[1]-0.025,c[2]];
+    b.quad(mir(A), A, C, mir(C));
+  }
   for (const side of [-1, 1]) {
-    b.push().translate(side * 0.40, 2.14, 1.92).rotX(-0.14);
-    b.mat(MAT.MACH).tint(0.72).boxC(0, 0, -0.055, 0.53, 0.79, 0.09);
-    b.mat(MAT.FABRIC).tint(0.105, 0.093, 0.076).blob(0, 0, 0, 0.25, 0.39, 0.095, { segs: 14, jitter: 0, flat: false });
-    b.blob(0, 0.43, -0.04, 0.16, 0.13, 0.09, { segs: 12, jitter: 0, flat: false });
+    const x = side * 0.43;
+    // Rails disappear into the plinth and the plinth overlaps the tub.
+    b.mat(MAT.MACH).tint(0.80).boxC(x, 1.44, 2.16, 0.61, 0.34, 0.88);
+    for (const rail of [-0.225, 0.225]) b.boxC(x+rail, 1.63, 2.19, 0.085, 0.12, 0.78);
+    b.mat(MAT.BLACK).tint(1.65).boxC(x, 1.715, 2.19, 0.61, 0.11, 0.75);
+    b.mat(MAT.FABRIC).tint(0.16, 0.137, 0.106);
+    b.blob(x, 1.78, 2.22, 0.31, 0.104, 0.38, { segs: 24, jitter: 0, flat: false });
+    b.push().translate(x, 2.11, 1.94).rotX(-0.17);
+    b.mat(MAT.MACH).tint(0.68).boxC(0, -0.015, -0.057, 0.52, 0.82, 0.10);
+    b.mat(MAT.FABRIC).tint(0.16, 0.137, 0.106);
+    b.blob(0, 0, 0.006, 0.29, 0.43, 0.12, { segs: 24, jitter: 0, flat: false });
+    for (const post of [-0.088,0.088]) b.mat(MAT.MACH).tint(1.2).boxC(post,0.40,-0.047,0.028,0.16,0.028);
+    b.mat(MAT.FABRIC).tint(0.13,0.108,0.084).blob(0,0.48,-0.043,0.17,0.115,0.095,{segs:20,jitter:0,flat:false});
     b.pop();
   }
-  b.push().translate(0, 2.01, 3.31).rotX(-0.21);
-  b.mat(MAT.MACH).tint(0.76).boxC(0, 0, 0, 1.43, 0.24, 0.34);
-  b.mat(MAT.BLACK).tint(1.6).boxC(0, 0.14, -0.04, 1.52, 0.052, 0.46);
-  b.pop();
+  // The instrument fascia bridges the forward bulkhead and both sill returns.
+  const dash = [
+    [-0.83,1.28,3.04], [0.83,1.28,3.04], [-0.82,2.08,3.29], [0.82,2.08,3.29],
+    [-0.61,1.29,4.01], [0.61,1.29,4.01], [-0.66,2.04,3.96], [0.66,2.04,3.96]
+  ];
+  b.mat(MAT.MACH).tint(0.64,0.61,0.56);
+  for (const face of [[0,2,3,1],[4,5,7,6],[2,6,7,3],[0,4,6,2],[1,3,7,5],[0,1,5,4]]) b.quad(...face.map(i=>dash[i]));
+  b.mat(MAT.BLACK).tint(1.65).boxC(0,2.10,3.55,1.72,0.085,0.59);
+  for (const x of [-0.42,0.42]) {
+    b.push().translate(x,1.94,3.22).rotX(-0.30);
+    b.mat(MAT.BLACK).tint(1.5).boxC(0,0,-0.02,0.52,0.23,0.06);
+    b.mat(MAT.MACH).tint(0.55,0.68,0.68).boxC(0,0,-0.052,0.43,0.16,0.009);
+    b.pop();
+  }
 
   // hoops: a raised band round the hull at each frame
   for (let ki = 3; ki < KEY.length - 1; ki++) {
@@ -161,8 +199,28 @@ export function thopter(b, lib, opt = {}) {
     }
   }
   // nose and tail cones
-  { const A = SEC[0], N = [0, 1.86, ST[0][0] + 0.26];
-    b.mat(MAT.HULL).tint(0.8, 0.78, 0.74); for (let j = 0; j < 9; j++) { b.tri(N, A[j], A[j + 1]); b.tri(mir(N), mir(A[j + 1]), mir(A[j])); }
+  { // Front quarter-light closes the forward hoop; triangles face out toward +z.
+    const A = SEC[0], rim = [...A, ...A.slice(1,-1).reverse().map(mir)];
+    const insetRing = rim.map(([x,y,z])=>[x*0.89,1.86+(y-1.86)*0.86,z+0.032]);
+    b.mat(MAT.MACH).tint(0.92);
+    for (let i=0;i<rim.length;i++) {
+      const j=(i+1)%rim.length;
+      b.quad(rim[j],rim[i],insetRing[i],insetRing[j]);
+    }
+    const pole=[0,1.86,ST[0][0]+0.23];
+    const glassRing = insetRing.map(p=>[p[0]*0.64,1.86+(p[1]-1.86)*0.64,p[2]+0.15]);
+    b.group(GROUP.GLASS).mat(0).tint(1.38,1.0,0.59).flags(FLAG.NOCAST);
+    const noseTri=(a,c,d)=>{
+      const points=[a,c,d];
+      b.tri(...points,points.map(p=>V.norm([p[0]*1.8,(p[1]-1.86)*2.1,1])),points.map(p=>[0.5+p[0],(p[1]-1.47)/0.80]));
+    };
+    for(let i=0;i<rim.length;i++){
+      const j=(i+1)%rim.length;
+      noseTri(insetRing[j],insetRing[i],glassRing[i]);
+      noseTri(insetRing[j],glassRing[i],glassRing[j]);
+      noseTri(glassRing[j],glassRing[i],pole);
+    }
+    b.group(GROUP.OPAQUE).flags(0).mat(MAT.HULL).tint(0.8,0.78,0.74);
     const T = SEC[NS - 1], E = [0, 2.5, ST[NS - 1][0] - 0.6]; for (let j = 0; j < 9; j++) { b.tri(E, T[j + 1], T[j]); b.tri(mir(E), mir(T[j]), mir(T[j + 1])); } }
 
   // a turned part about an arbitrary axis: profile is [radius, distance along the axis]

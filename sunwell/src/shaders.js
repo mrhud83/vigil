@@ -577,7 +577,7 @@ void main(){
 }
 `;
 
-// dirty, broken window glass: alpha-blended after the opaque pass
+// Smoked amber solar-control glazing, composited in linear HDR.
 export const glassFrag = /* glsl */`
 ${COMMON}${VARY}${LIGHTFN}
 // canopy glazing: amber-tinted, dusty, mirrors the opening above
@@ -590,7 +590,7 @@ void main(){
   float seal = 1.0 - smoothstep(0.012, 0.13, min(edge.x, edge.y));
   float sill = 1.0 - smoothstep(0.015, 0.24 + 0.08 * speck, vUv.y);
   float dirt = 0.012 + (0.12 * seal + 0.20 * sill) * (0.48 + speck);
-  float F = 0.045 + 0.955 * pow(1.0 - NdV, 5.0);
+  float F = 0.24 + 0.76 * pow(1.0 - NdV, 5.0);
   vec3 bIrr, bLd; baked(bIrr, bLd);
   float sh = sunShadow(vP, N, ign(gl_FragCoord.xy)), NdL = max(dot(N, uSunDir), 0.0);
   vec3 dustC = vec3(0.52, 0.44, 0.32) * (bIrr + uSunE * sh * NdL / PI);
@@ -602,14 +602,27 @@ void main(){
   float roofDistance = (${fl(H.Y_LIP)} - vP.y) / max(ray.y, 0.001);
   vec2 roofPoint = vP.xz + ray.xz * roofDistance;
   float radius = length(roofPoint);
-  float edgeWidth = max(0.65, fwidth(radius));
+  float edgeWidth = max(1.4 + 2.8 * dirt, fwidth(radius));
   float aperture = smoothstep(0.05, 0.15, ray.y) *
       (1.0 - smoothstep(${fl(H.R_OC)} - edgeWidth, ${fl(H.R_OC)} + edgeWidth, radius));
-  refl = mix(refl, max(refl, vec3(2.2, 1.65, 0.83)), aperture * (1.0 - dirt));
-  float a = clamp(0.19 + F + dirt, 0.0, 1.0);
-  // NormalBlending multiplies RGB by alpha. Keep the reflected aperture at its Fresnel weight.
-  vec3 surface = dustC * dirt + refl * F + spec + vec3(0.056, 0.027, 0.006);
-  outColor = vec4(surface / a, a);
+  vec3 skyReturn = mix(vec3(1.5, 1.11, 0.72), vec3(2.85, 2.48, 1.99), max(0.0, ray.y));
+  refl += skyReturn * aperture * (1.0 - dirt) * 0.77;
+  // The lower half of the canopy sees the bright landing disc. Trace its
+  // plane, then project that hit back through the roof along the sun direction.
+  float groundT = -vP.y / min(ray.y, -0.001);
+  vec2 hit = vP.xz + ray.xz * groundT;
+  vec2 lip = hit + uSunDir.xz * (${fl(H.Y_LIP)} / uSunDir.y);
+  float penumbra = max(0.35, fwidth(length(lip)));
+  float inSun = 1.0 - smoothstep(${fl(H.R_OC)} - penumbra, ${fl(H.R_OC)} + penumbra, length(lip));
+  float ground = smoothstep(0.025, 0.13, -ray.y) * (1.0 - smoothstep(75.0, 90.0, length(hit)));
+  vec3 litSand = vec3(0.53, 0.45, 0.32) * uSunE * uSunDir.y / PI;
+  float sandValue = 0.88 + 0.18 * texture(uNoise, hit * 0.025).r;
+  refl += litSand * inSun * ground * sandValue * (1.0 - dirt) * 0.63;
+  float transmission = mix(0.48, 0.12, pow(1.0 - NdV, 2.0)) * (1.0 - F) * (1.0 - dirt);
+  float alpha = 1.0 - transmission;
+  vec3 coating = mix(vec3(0.98, 0.76, 0.41), vec3(1.0, 0.92, 0.75), F);
+  vec3 surface = refl * coating * F + spec + dustC * dirt + vec3(0.034, 0.015, 0.003);
+  outColor = vec4(surface / alpha, alpha);
 }
 `;
 
@@ -983,4 +996,3 @@ export const moteFrag = /* glsl */`
 precision highp float; in vec3 vCol; layout(location = 0) out vec4 outColor;
 void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float a = max(0.0, 1.0 - dot(q, q)); outColor = vec4(vCol * a * a, 1.0); }
 `;
-

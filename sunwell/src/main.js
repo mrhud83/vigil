@@ -13,10 +13,10 @@ const QUALITY = {
   mobile: { scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, msaa: 0, tex: 512, decal: 2048 },
   performance: { scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, msaa: 0, tex: 512 },
   balanced: { scale: 0.72, dpr: 2, shadowTaps: 12, shadowSize: 4096, aoTaps: 8, volSteps: 28, reflScale: 0.5, msaa: 2, tex: 1024 },
-  native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 40, reflScale: 0.5, msaa: 4, tex: 1024 },
-  ultra: { scale: 1, dpr: 2, shadowTaps: 24, shadowSize: 8192, aoTaps: 14, volSteps: 64, reflScale: 0.75, msaa: 4, tex: 1024 },
+  native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 48, reflScale: 0.75, probeSize: 512, msaa: 4, tex: 1024 },
+  ultra: { scale: 1, dpr: 2, shadowTaps: 24, shadowSize: 8192, aoTaps: 14, volSteps: 64, reflScale: 1.0, probeSize: 768, msaa: 4, tex: 1024 },
 };
-const state = { mode: 'load', quality: params.get('q') || (MOBILE ? 'mobile' : 'balanced'), adapt: 1, sound: true, place: +(params.get('loc') || 0), hdrWanted: null };
+const state = { mode: 'load', quality: params.get('q') || (MOBILE ? 'mobile' : 'native'), adapt: 1, sound: true, place: +(params.get('loc') || 0), hdrWanted: null };
 let pipe, player, audio = null, camera, world, places = [], hdr = null, freeCam = null;
 
 async function boot() {
@@ -27,7 +27,9 @@ async function boot() {
   places = [...(world.meta.places || []), { name: 'Above the landing', at: [18, -52], look: [-3.2, 1.4, 1.4], eyeHeight: 11 }];
   const gallery = places.length - 1;
   places.push({ name: 'Beside the flyer', at: [-1.8, -15.5], look: [-1.2, 1.95, 2.0] });
-  if (!params.has('loc')) state.place = params.has('flyer') ? places.length - 1 : gallery;
+  const besideFlyer = places.length - 1;
+  places.push({ name: 'At the canopy', at: [-5.35, -4.9], look: [-5.4, 1.84, 0.24] });
+  if (!params.has('loc')) state.place = params.has('cockpit') ? places.length - 1 : params.has('flyer') ? besideFlyer : gallery;
   setLoad(0.44, 'Sweeping the sand'); await tick();
   const Q = QUALITY[state.quality] || QUALITY.balanced;
   const { createMaterialTextures } = await import('./materials.js');
@@ -104,7 +106,8 @@ function toggleFly() {
 
 function resize() {
   const q = QUALITY[state.quality], dpr = Math.min(devicePixelRatio || 1, q.dpr);
-  const cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
+  const pixelRatio = Math.min(dpr, Math.sqrt((3840 * 2160) / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
+  const cw = Math.max(1, Math.round(canvas.clientWidth * pixelRatio)), ch = Math.max(1, Math.round(canvas.clientHeight * pixelRatio));
   camera.aspect = cw / ch; camera.fov = freeCam?.fov || lensFov(cw / ch); camera.updateProjectionMatrix();
   pipe.resize(cw, ch, q.scale * state.adapt);
   if (flight) flight.resize(canvas.clientWidth, canvas.clientHeight, lensFov(cw / ch));
@@ -279,6 +282,7 @@ function frame(t) {
   }
   // adaptive resolution: only ever steps down, to keep motion smooth
   acc += dt; frames++;
-  if (acc > 1.5) { const ms = acc / frames * 1000; acc = 0; frames = 0; if (ms > 24 && document.hasFocus()) { if (++slow >= 2 && state.adapt > 0.5) { state.adapt = Math.max(0.5, state.adapt * 0.85); slow = 0; resize(); } } else slow = 0; }
+  const minScale = state.quality === 'ultra' ? 1 : state.quality === 'native' ? 0.8 : 0.5;
+  if (acc > 1.5) { const ms = acc / frames * 1000; acc = 0; frames = 0; if (ms > 24 && document.hasFocus()) { if (++slow >= 2 && state.adapt > minScale) { state.adapt = Math.max(minScale, state.adapt * 0.85); slow = 0; resize(); } } else slow = 0; }
 }
 boot().catch((e) => { console.error(e); fail('Something went wrong while loading: ' + e.message); });
