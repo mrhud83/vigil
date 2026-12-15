@@ -1,7 +1,7 @@
 // Shared hinge geometry in world space for the physical blades, exposure blur and sunlight.
 export const HINGES = `
 uniform vec4 uHover; // stroke phase, amplitude, height above the platform, shutter interval
-const float deckHeight=1.285;
+const float deckHeight=0.14;
 vec2 rotateHull(vec2 p){return mat2(-0.461073,0.887362,-0.887362,-0.461073)*p;}
 vec3 hinge(int i){
   float side=i<2?1.0:-1.0, k=float(i%2);

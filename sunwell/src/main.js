@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Pipeline } from './renderer.js';
 import { loadWorld } from './world.js';
+import { roofRise } from './roof-profile.js';
 import { Player } from './player.js';
 
 const $ = (id) => document.getElementById(id);
@@ -61,7 +62,7 @@ async function boot() {
 function fail(msg) { window.__swLog?.('FAIL ' + msg); $('loading').textContent = msg; }
 function landingHeight(x,z) {
   const r=Math.hypot(x,z), ramp=.035+1.25*Math.max(0,Math.min(1,(24-z)/12));
-  return r<27?ramp:r<29?Math.min(.23,ramp):r<31?Math.min(.11,ramp):0;
+  return (.14/1.285)*(r<27?ramp:r<29?Math.min(.23,ramp):r<31?Math.min(.11,ramp):0);
 }
 function goto(i) {
   const p = places[i] || places[0];
@@ -275,7 +276,7 @@ function frame(t) {
     const want = new THREE.Vector3((-sy * cp * inp.f + cy * inp.s) * sp, (spt * inp.f + up) * sp, (-cy * cp * inp.f - sy * inp.s) * sp);
     fly.v.lerp(want, 1 - Math.exp(-dt * 3.5)); fly.p.addScaledVector(fly.v, dt);
     const r = Math.hypot(fly.p.x, fly.p.z), y = fly.p.y, lim = y > 17.5 ? (y > 39 ? 180 : 36) : 88.2; if (r > lim) { fly.p.x *= lim / r; fly.p.z *= lim / r; }
-    fly.p.y = Math.max(0.4+landingHeight(fly.p.x,fly.p.z), Math.min(r > 36.5 ? Math.min(16.4, 11.1+(90-r)*.21) : 140, fly.p.y));
+    fly.p.y = Math.max(0.4+landingHeight(fly.p.x,fly.p.z), Math.min(r > 36.5 ? Math.min(16.4, 11.1+(90-r)*.21) + roofRise(fly.p.x,Math.min(16.4, 11.1+(90-r)*.21),fly.p.z) : 140, fly.p.y));
     camera.position.copy(fly.p); camera.rotation.set(player.sPitch, player.sYaw, 0);
     if (touch.up < 0 && fly.p.y < 2.0 + landingHeight(fly.p.x,fly.p.z) && Math.hypot(fly.p.x, fly.p.z) < 86) { const p = fly.p.clone(), yw = player.sYaw; fly = null; player.place(p.x, p.z, p.x - Math.sin(yw) * 10, 1.6+landingHeight(p.x,p.z), p.z - Math.cos(yw) * 10,landingHeight(p.x,p.z)); }   // lowered to the floor: back on foot
   }

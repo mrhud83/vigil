@@ -1,6 +1,10 @@
 // src/world.js — fetch + unpack <dir>/world.bin.gz into BufferGeometries, the light map and the walkable-floor description
 import * as THREE from '../vendor/three.module.min.js';
 
+import { shapeRoof, roofRise } from './roof-profile.js';
+
+const padScale = 0.14 / 1.285;
+
 export async function loadWorld(dir = 'data', onProgress = () => {}) {
   const meta = await (await fetch(dir + '/world.json', { cache: 'no-cache' })).json();
   const modelImages = loadModelImages(meta.models);   // scanned-model photo textures download alongside the geometry
@@ -77,6 +81,18 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
     }
     geo.userData.materialGroup = g.materialGroup || g.name;
     geo.userData.ranges = g.ranges || [{ zone: 0, start: 0, count: g.tris * 3 }];
+    if (meta.landingDisplay && g.name === 'galleryStone') {
+      const positions = geo.attributes.position.array, normals = geo.attributes.aNrm.array;
+      for (let i = 0; i < n; i++) {
+        const j = 3*i, k = 4*i;
+        if (Math.hypot(positions[j], positions[j+2]) > 31.1 || positions[j+1] > 1.29) continue;
+        positions[j+1] *= padScale;
+        const x = normals[k], y = normals[k+1] / padScale, z = normals[k+2];
+        const scale = 127 / (Math.hypot(x, y, z) || 1);
+        normals[k] = Math.round(x*scale); normals[k+1] = Math.round(y*scale); normals[k+2] = Math.round(z*scale);
+      }
+    }
+    if (meta.landingDisplay && (g.name === 'opaque' || g.name === 'galleryStone')) shapeRoof(geo);
     geo.computeBoundingSphere(); geo.computeBoundingBox();
     groups[g.name] = geo;
   }
@@ -102,6 +118,18 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
     } catch (error) { console.warn('Using live landing shadows', error); }
   }
   for (const g of meta.grids || []) g.data = Float32Array.from(g.data);
+  if (meta.landingDisplay) {
+    const grid = meta.grids.find(g => g.x0 === -32 && g.z0 === -32 && g.nx === 65 && g.nz === 65);
+    if (grid) for (let i = 0; i < grid.data.length; i++) grid.data[i] *= padScale;
+    for (const i of meta.landingDisplay.colliderIndices) {
+      meta.colliders[i][4] += 0.14 - 1.285;
+      meta.colliders[i][5] += 0.14 - 1.285;
+    }
+  }
+  if (meta.landingDisplay) for (const box of meta.colliders) {
+    const x=(box[0]+box[2])/2,z=(box[1]+box[3])/2;
+    box[4]+=roofRise(x,box[4],z);box[5]+=roofRise(x,box[5],z);
+  }
   return { meta, groups, probeData, tex, modelImages: await modelImages };
 }
 

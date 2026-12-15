@@ -132,7 +132,7 @@ export class Pipeline {
         { uCam: U.uCam, uTime: U.uTime, uRes: U.uRes, uSunDir: U.uSunDir, uSunE: U.uSunE, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP });
       this.motes = new THREE.Points(g, mat); this.motes.frustumCulled = false; this.motes.renderOrder = 30; this.scene.add(this.motes);
     }
-    if(meta.landingDisplay) this.landing = attachLandingDisplay(this.scene,U,meta);
+    if(meta.landingDisplay) this.landing = attachLandingDisplay(this.scene,U);
     this._shadow();
     this._probes();
   }

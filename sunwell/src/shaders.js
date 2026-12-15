@@ -445,6 +445,18 @@ void main(){
     vec3 sandColor = landingStone
       ? mix(vec3(0.62, 0.518, 0.374), sa.rgb, 0.31 + near * 0.17) * (0.96 + 0.08 * m2.r)
       : sa.rgb * (0.86 + 0.28 * m2.r);
+    // Wind-blown sand travels along the receiver. Both fans inherit the
+    // receiver's perspective, surface relief and the moving blade shadows.
+    if (uLandingActive>.5 && landingStone && distance(vP.xz,vec2(-3.2,1.4))<25. && uHover.y>.004) {
+      vec2 craft=transpose(mat2(-.461073,.887362,-.887362,-.461073))*(vP.xz-vec2(-3.2,1.4));
+      float span=abs(craft.x), across=craft.y+.12*span, width=1.2+.21*span;
+      float fan=smoothstep(1.7,4.8,span)*(1.-smoothstep(15.,24.,span))*(1.-smoothstep(.36,1.,abs(across)/width));
+      vec2 flow=vec2(span*.12-uTime*.78,across*.61+.32*m2.r);
+      float grains=texture(uNoise,flow).r*.68+texture(uNoise,flow*2.47+vec2(.31,-uTime*.09)).g*.32;
+      float wash=fan*smoothstep(.01,.129,uHover.y)*smoothstep(.34,.66,grains);
+      sand=mix(sand,.99,wash*.75);
+      sandColor*=1.+wash*.15;
+    }
     albedo = mix(albedo, sandColor, sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     if (landingStone) {
       float radius = length(vP.xz);
@@ -529,6 +541,9 @@ void main(){
     vec3 toPad = vec3(8.6, 0.0, 4.0) - vP;
     float facing = max(0.0, dot(Ng, normalize(toPad + vec3(0.0, -0.1, 0.0))));
     float reach = 1.0 - smoothstep(38.0, 107.0, length(toPad));
+    // Recessed soffits see a broad, directional return from the landing floor.
+    float soffit = masonry ? smoothstep(0.1, 0.9, -Ng.y) * reach * facing : 0.0;
+    irr += vec3(0.52, 0.34, 0.18) * soffit * uBounce;
     float openFace = masonry ? facing * (0.40 + 0.60 * reach) : 0.35;
     irr += uBounce * vec3(1.05, 0.64, 0.32) * openFace;
     if (layer == ${MAT.SMOOTH}) {
@@ -561,7 +576,12 @@ void main(){
   if (cliffRock) {
     float farWall = smoothstep(110.0, 180.0, length(vP.xz));
     float air = smoothstep(65.0, 260.0, dist) * mix(0.13, 0.44, farWall);
-    col = mix(col, vec3(2.85, 2.25, 1.61), air);
+    // Backlit distant ridges lose contrast through a longer path of warm air.
+    float forwardScatter = pow(max(dot(-V, uSunDir), 0.0), 3.0);
+    float relief = smoothstep(-0.28, 0.65, dot(Ng, uSunDir));
+    col *= mix(0.81, 1.06, relief) * mix(0.96, 1.03, cav);
+    vec3 airLight = mix(vec3(2.16, 2.08, 1.84), vec3(3.9, 3.05, 2.05), forwardScatter);
+    col = mix(col, airLight, air * (0.85 + 0.48 * forwardScatter));
   }   // open air: sunlit dust between the eye and the cliff
   col = min(max(col, vec3(0.0)), vec3(2000.0)); outColor = vec4(col, 1.0);
 }
@@ -685,13 +705,22 @@ void main(){
   // The local environment probe blurs the roof edge. Resolve the oculus in the
   // reflected direction to keep a distinct moving highlight on the curved glass.
   vec3 ray = reflect(-V, N);
-  float roofDistance = (${fl(H.Y_RIM)} - vP.y) / max(ray.y, 0.001);
-  vec2 roofPoint = vP.xz + ray.xz * roofDistance;
+  // Intersect the sheared rim plane in its undeformed coordinates.
+  vec2 sunSlope = uSunDir.xz / uSunDir.y;
+  vec2 grade = vec2(0.16, 0.095);
+  vec2 rimRay = ray.xz - ray.y * sunSlope;
+  float planeRate = ray.y - dot(grade, rimRay);
+  vec2 rimOrigin = vP.xz - (vP.y - ${fl(H.Y_RIM)}) * sunSlope;
+  float roofDistance = (${fl(H.Y_RIM)} - vP.y + dot(grade, rimOrigin)) / max(planeRate, 0.015);
+  vec2 roofPoint = rimOrigin + rimRay * roofDistance;
   float radius = length(roofPoint);
   float edgeWidth = max(1.4 + 2.8 * dirt, fwidth(radius));
   float aperture = smoothstep(0.05, 0.15, ray.y) *
       (1.0 - smoothstep(${fl(H.R_OC)} - edgeWidth, ${fl(H.R_OC)} + edgeWidth, radius));
   vec3 skyReturn = mix(vec3(1.78, 1.18, 0.64), vec3(2.85, 2.45, 1.90), max(0.0, ray.y));
+  float rimGlint = exp(-abs(radius - ${fl(H.R_OC)}) / edgeWidth)
+      * smoothstep(0.08, 0.23, planeRate) * max(0.0, dot(normalize(roofPoint + 0.001), -normalize(uSunDir.xz)));
+  refl += vec3(2.4, 1.65, 0.88) * rimGlint * (1.0 - dirt);
   refl += skyReturn * aperture * (1.0 - dirt) * 0.77;
   // The lower half of the canopy sees the bright landing disc. Trace its
   // plane, then project that hit back through the roof along the sun direction.
@@ -1030,7 +1059,11 @@ void main(){
   c.b = mix(c.b, texture(uHDR, st - drift).b, 0.72);
   c += clamp((c - around) * uSharp, -c * 0.20, c * 0.29);
   vec4 smear = texture(uNoise, st * as * 0.48);
-  c += texture(uBloom, st).rgb * (0.84 + 0.3 * smear.a + 0.35 * (smear.g - 0.5)) * uHalo;
+  // Warm halation on the dark side of bright edges, using the existing bloom pyramid.
+  vec3 bloom = texture(uBloom, st).rgb;
+  float spill = max(lum(bloom) - lum(c), 0.0);
+  c += vec3(0.14, 0.048, 0.012) * spill * uHalo;
+  c += bloom * (0.84 + 0.3 * smear.a + 0.35 * (smear.g - 0.5)) * uHalo;
   vec4 reading = texture(uExpo, vec2(0.5));
   float ex = exp2(uEV) * uKey * adaptGain(reading.r, uAdapt);
   c += sunFlare(st, texture(uFlare, vec2(0.5)).r, asp) * mix(0.5, 1.3, uLens) / ex * uFlareAmt;
