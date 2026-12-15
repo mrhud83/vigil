@@ -82,6 +82,18 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
     const d = new THREE.DataTexture(new Uint8Array(buf, lm.dir, lm.w * lm.h * 4), lm.w, lm.h, THREE.RGBAFormat, THREE.UnsignedByteType);
     d.minFilter = d.magFilter = THREE.LinearFilter; d.generateMipmaps = false; d.needsUpdate = true; tex.lmDir = d;
   }
+  if (groups.flyer) {
+    try {
+      const response = await fetch(dir + '/pad-sun.bin');
+      if (!response.ok) throw new Error('Landing shadow unavailable');
+      const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
+      const pixels = new Uint8Array(await new Response(stream).arrayBuffer());
+      if (pixels.length !== 4096 * 4096) throw new Error('Incomplete landing shadow');
+      const t = new THREE.DataTexture(pixels, 4096, 4096, THREE.RedFormat);
+      t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+      t.generateMipmaps = true; t.needsUpdate = true; tex.padSun = t;
+    } catch (error) { console.warn('Using live landing shadows', error); }
+  }
   for (const g of meta.grids || []) g.data = Float32Array.from(g.data);
   return { meta, groups, probeData, tex, modelImages: await modelImages };
 }

@@ -52,7 +52,7 @@ export class Pipeline {
       uFlash: u(new THREE.Vector4(0, Math.cos(0.42), Math.cos(0.20), 0)), uFlashPos: u(new THREE.Vector3()), uFlashDir: u(new THREE.Vector3(0, 0, -1)),
       uNoise: u(noiseTexture()), uWaterRect: u(v4s(S.NWATER)), uWaterInfo: u(v4s(S.NWATER).map((v) => v.set(0, 0, 0, 0))), uWaterBox: u(v4s(S.NWATER)), uWake: u(v4s(S.NWAKE)),
       uTexA: u(null), uTexN: u(null), uRep: u(MATS.map((m) => m.rep)), uRelief: u(MATS.map((m, i) => m.relief ?? MAT_RELIEF[i] ?? 0)), uParallax: u(1.5), uMetal: u(MATS.map((m) => m.metal)), uJoint: u(MATS.map((m) => m.joint || 0)),
-      uLM: u(white), uLMD: u(white),
+      uLM: u(white), uLMD: u(white), uPadSun: u(white), uHasPadSun: u(0),
       uAO: u(white), uReflFloor: u(white), uReflOn: u(1), uReflY: u(0), uRes: u(new THREE.Vector2(2, 2)), uBounce: u(1), uClipY: u(-100),
       uDecal: u(null), uCutout: u(white),
       uModelA: u(null), uModelN: u(null), uModelRect: u(Array.from({ length: S.NMODEL }, () => new THREE.Vector4(0, 0, 0.001, 0.001))),   // scanned-model atlas (see _modelTextures)
@@ -74,6 +74,12 @@ export class Pipeline {
     const U = this.U, meta = world.meta; this.world = world; this.zones = meta.zones;
     U.uTexA.value = tex.albedoRough; U.uTexN.value = tex.normalHeight; U.uDecal.value = tex.decal; U.uCutout.value = tex.cutout;
     U.uLM.value = world.tex.lm; U.uLMD.value = world.tex.lmDir;
+    if (world.tex.padSun && this.r.capabilities.maxTextureSize >= 4096) {
+      world.tex.padSun.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy());
+      U.uPadSun.value = world.tex.padSun; U.uHasPadSun.value = 1;
+    } else {
+      U.uPadSun.value = this.white; U.uHasPadSun.value = 0;
+    }
     this._modelTextures(world, tex.albedoRough?.image?.width || 1024);
     // probe volume; alpha carries how dusty the air is there (thick indoors, thin outside)
     const P = meta.probes;

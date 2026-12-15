@@ -246,7 +246,7 @@ vec3 modelUV(int slot, vec2 uv, out vec2 gx, out vec2 gy){
 `;
 export const worldFrag = /* glsl */`
 ${COMMON}${VARY}${LIGHTFN}${WAKEFN}${CONTACT}${MODELFN}
-uniform sampler2DArray uTexA; uniform sampler2DArray uTexN; uniform float uRep[${MATS.length}]; uniform float uMetal[${MATS.length}]; uniform float uRelief[${MATS.length}]; uniform float uParallax;
+uniform sampler2DArray uTexA; uniform sampler2DArray uTexN; uniform float uRep[${MATS.length}]; uniform float uMetal[${MATS.length}]; uniform float uRelief[${MATS.length}]; uniform float uParallax; uniform sampler2D uPadSun; uniform float uHasPadSun;
 uniform sampler2D uAO; uniform sampler2D uReflFloor; uniform float uReflOn; uniform float uReflY; uniform float uJoint[${MATS.length}];
 // coursed blocks on a plane: p in metres. returns signed distance to the nearest joint along each axis, and the block's id
 vec4 blocksAt(vec2 p, vec2 size, float stagger){
@@ -469,11 +469,18 @@ void main(){
   float aoc = ao * mix(1.0, cav, 0.8);
   // ---- direct sun
   float noise = ign(gl_FragCoord.xy), NdL = dot(N, uSunDir), sh = 0.0;
+  vec2 onPad = vP.xz - vP.y * uSunDir.xz / uSunDir.y;
+  vec2 padDx = dFdx(onPad) / 104.0, padDy = dFdy(onPad) / 104.0;
   if (NdL > 0.0 && dot(Ng, uSunDir) > -0.08) {
-    sh = sunShadow(vP, Ng, noise);
+    bool bakedPad = uHasPadSun > 0.5 && ground && abs(vP.y) < 0.6 && max(abs(onPad.x), abs(onPad.y)) < 51.75;
+    if (bakedPad) {
+      sh = textureGrad(uPadSun, onPad / 104.0 + 0.5, padDx, padDy).r;
+    } else {
+      sh = sunShadow(vP, Ng, noise);
 #ifdef PASS_MAIN
-    if (sh > 0.01) sh *= contactShadow(vP + Ng * 0.004, Ng, noise, dist);
+      if (sh > 0.01) sh *= contactShadow(vP + Ng * 0.004, Ng, noise, dist);
 #endif
+    }
   }
   vec3 sunL = uSunE * sh * mix(1.0, cav, 0.5) * pshadow;
   vec3 col = (diffC / PI + specGGX(N, V, uSunDir, rough, F0)) * sunL * max(NdL, 0.0);
