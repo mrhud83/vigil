@@ -6,7 +6,6 @@ import * as THREE from '../vendor/three.module.min.js';
 import * as S from './shaders.js';
 import { MATS, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
-import { isStoneScan } from './sculpture.js';
 
 const HF = THREE.HalfFloatType;
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: HF, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
@@ -56,7 +55,7 @@ export class Pipeline {
       uLM: u(white), uLMD: u(white),
       uAO: u(white), uReflFloor: u(white), uReflOn: u(1), uReflY: u(0), uRes: u(new THREE.Vector2(2, 2)), uBounce: u(1), uClipY: u(-100),
       uDecal: u(null), uCutout: u(white),
-      uModelA: u(null), uModelN: u(null), uStoneScan: u(new Float32Array(S.NMODEL)), uModelRect: u(Array.from({ length: S.NMODEL }, () => new THREE.Vector4(0, 0, 0.001, 0.001))),   // scanned-model atlas (see _modelTextures)
+      uModelA: u(null), uModelN: u(null), uModelRect: u(Array.from({ length: S.NMODEL }, () => new THREE.Vector4(0, 0, 0.001, 0.001))),   // scanned-model atlas (see _modelTextures)
       uProbeVol: u(null), uVolMin: u(new THREE.Vector3()), uVolMax: u(new THREE.Vector3(1, 1, 1)),
       uDepth: u(null), uInvProj: u(new THREE.Matrix4()), uProj: u(new THREE.Matrix4()), uInvView: u(new THREE.Matrix4()), uCam: u(new THREE.Vector3()), uNearFar: u(new THREE.Vector2(0.08, 400)),
     };
@@ -94,7 +93,6 @@ export class Pipeline {
     this.waters = (meta.waters || []).slice(0, S.NWATER);
     this.waters.forEach((w, i) => { U.uWaterRect.value[i].set(w.x0, w.z0, w.x1, w.z1); U.uWaterInfo.value[i].set(w.y, w.kind === 'sheet' ? 2 : 1, 0, 0);
       const zb = meta.zones?.[w.zone]?.bounds; if (zb) U.uWaterBox.value[i].set(zb[0], zb[2], zb[3], zb[5]); else U.uWaterBox.value[i].set(-1e4, -1e4, 1e4, 1e4); });
-    U.uStoneScan.value.set((meta.models?.slots || []).map((slot) => +isStoneScan(slot)));
     this._buildMaterials();
     // one mesh per (group, zone): shared buffers, its own draw range, bounds and reflection probe
     this.meshes = []; this.zoneProbe = meta.zones.map(() => null);

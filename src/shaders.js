@@ -211,7 +211,6 @@ vec3 modelUV(int slot, vec2 uv, out vec2 gx, out vec2 gy){
 export const worldFrag = /* glsl */`
 ${COMMON}${VARY}${LIGHTFN}${WAKEFN}${CONTACT}${MODELFN}
 uniform sampler2DArray uTexA; uniform sampler2DArray uTexN; uniform float uRep[${MATS.length}]; uniform float uMetal[${MATS.length}]; uniform float uRelief[${MATS.length}]; uniform float uParallax;
-uniform float uStoneScan[${NMODEL}];
 uniform sampler2D uAO; uniform sampler2D uReflFloor; uniform float uReflOn; uniform float uReflY;
 void main(){
 #ifdef PASS_REFL
@@ -222,16 +221,32 @@ void main(){
   vec3 Vv = cameraPosition - vP; float dist = length(Vv); vec3 V = Vv / dist;
   vec2 uv = mdl ? vUv : vUv / uRep[layer];
   vec2 gx = dFdx(uv), gy = dFdy(uv); mat3 TB = tbn(Ng, vP, uv); float pshadow = 1.0;
+  // Pick different regions of the same scan in irregular patches. Sampling
+  // colour and surface data together keeps a mark in place as the light moves.
+  bool detile = !mdl && (layer <= 2 || layer == 8 || layer == 19 || layer == 26);
+  vec2 shiftA = vec2(0.0), shiftB = vec2(0.0);
+  float blend = 0.0, reliefMix = 1.0;
+  if (detile) {
+    vec2 patchUV = vP.xz * 0.061 + vP.y * vec2(0.038, -0.049);
+    float selector = texture(uNoise, patchUV).g * 11.0;
+    float band = floor(selector);
+    blend = smoothstep(0.26, 0.74, fract(selector));
+    shiftA = vec2(hash12(vec2(band, 4.21)), hash12(vec2(band, 9.13)));
+    shiftB = vec2(hash12(vec2(band + 1.0, 4.21)), hash12(vec2(band + 1.0, 9.13)));
+    if (layer == 0) { shiftA.y = 0.0; shiftB.y = 0.0; }  // keep the board courses aligned
+    reliefMix = 1.0 - 4.0 * blend * (1.0 - blend);
+  }
 #ifdef PASS_MAIN
   if (!mdl) {
   // ---- relief: march the height field along the view ray (parallax occlusion), then towards the sun for self-shadowing
-  float pk = uRelief[layer] / uRep[layer] * uParallax * (1.0 - smoothstep(7.0, 13.0, dist));
+  float pk = reliefMix * uRelief[layer] / uRep[layer] * uParallax * (1.0 - smoothstep(7.0, 13.0, dist));
   if (pk > 2e-5) {
     vec3 vt = vec3(dot(V, TB[0]), dot(V, TB[1]), max(dot(V, Ng), 0.0));
     float ns = mix(18.0, 7.0, vt.z); vec2 duv = -vt.xy / max(vt.z, 0.22) * pk / ns;
-    float d = 0.0, dprev = 0.0, hprev = 0.0, h = 1.0 - textureGrad(uTexN, vec3(uv, fl), gx, gy).b; vec2 u = uv;
+    vec2 origin = uv + (blend < 0.5 ? shiftA : shiftB);
+    float d = 0.0, dprev = 0.0, hprev = 0.0, h = 1.0 - textureGrad(uTexN, vec3(origin, fl), gx, gy).b; vec2 u = origin;
     for (int i = 0; i < 18; i++) { if (d >= h || float(i) >= ns) break; dprev = d; hprev = h; d += 1.0 / ns; u += duv; h = 1.0 - textureGrad(uTexN, vec3(u, fl), gx, gy).b; }
-    float w = clamp((h - d) / ((h - d) - (hprev - dprev) - 1e-5), 0.0, 1.0); u -= duv * w; d -= w / ns; uv = u;
+    float w = clamp((h - d) / ((h - d) - (hprev - dprev) - 1e-5), 0.0, 1.0); u -= duv * w; d -= w / ns; uv += u - origin;
     vec3 lt = vec3(dot(uSunDir, TB[0]), dot(uSunDir, TB[1]), dot(uSunDir, Ng));
     if (lt.z > 0.02) { float occ = 0.0; vec2 ls = lt.xy / max(lt.z, 0.15) * pk; for (int i = 1; i <= 6; i++) { float t = float(i) / 6.0 * d; float hh = 1.0 - textureGrad(uTexN, vec3(u + ls * t, fl), gx, gy).b; occ = max(occ, (d - t - hh) * (1.0 - float(i) / 8.0)); } pshadow = 1.0 - clamp(occ * 9.0, 0.0, 0.85); }
   }
@@ -247,78 +262,39 @@ void main(){
     nh = vec4(mn.rg, 0.5, mn.a); mMetal = mn.b;
     ar.rgb *= 0.88 + 0.24 * (m1.r * 0.6 + m2.g * 0.4);   // a whisper of world tone so it sits in the same weather
   } else {
-    ar = textureGrad(uTexA, vec3(uv, fl), gx, gy); nh = textureGrad(uTexN, vec3(uv, fl), gx, gy);
-    // ---- break up the tiling: a much larger copy of the same layer drifts the value, world noise drifts the tone
-    vec3 big = textureLod(uTexA, vec3(uv * 0.173 + 0.37, fl), 3.0).rgb, mean = textureLod(uTexA, vec3(uv, fl), 9.0).rgb;
-    ar.rgb *= mix(vec3(1.0), big / max(mean, vec3(0.02)), 0.55);
-    ar.rgb *= 0.70 + 0.60 * (m1.r * 0.6 + m2.g * 0.4);
+    vec2 sampleUV = uv + (blend >= 1.0 ? shiftB : shiftA);
+    ar = textureGrad(uTexA, vec3(sampleUV, fl), gx, gy);
+    nh = textureGrad(uTexN, vec3(sampleUV, fl), gx, gy);
+    if (detile && blend > 0.0 && blend < 1.0) {
+      ar = mix(ar, textureGrad(uTexA, vec3(uv + shiftB, fl), gx, gy), blend);
+      nh = mix(nh, textureGrad(uTexN, vec3(uv + shiftB, fl), gx, gy), blend);
+    }
+    if (!detile) {
+      vec3 big = textureLod(uTexA, vec3(uv * 0.173 + 0.37, fl), 3.0).rgb;
+      vec3 mean = textureLod(uTexA, vec3(uv, fl), 9.0).rgb;
+      ar.rgb *= mix(vec3(1.0), big / max(mean, vec3(0.02)), 0.55);
+    }
+    ar.rgb *= mix(0.91, 1.09, m1.r * 0.65 + m2.g * 0.35);
   }
   vec3 albedo = ar.rgb; float rough = ar.a, height = nh.b, cav = nh.a;
   albedo *= vTint;
   // ---- weathering in world space
-  float wallish = 1.0 - smoothstep(0.3, 0.75, abs(Ng.y)), upf = smoothstep(0.6, 0.95, Ng.y);
+  float wallish = step(abs(Ng.y), 0.5), upf = smoothstep(0.6, 0.95, Ng.y);
   float streak = texture(uNoise, vec2((abs(Ng.x) > 0.5 ? vP.z : vP.x) * 0.9, vP.y * 0.045)).r;                  // rain / leak streaks run down walls
-  // Keep weathering on porous surfaces. This leaves the photographed patina on props intact.
-  bool masonry = !mdl && (layer <= 4 || layer == 8 || layer == 9 ||
-                         (layer >= 18 && layer <= 23) || layer == 25 || layer == 26);
-  float porous = masonry ? 1.0 : 0.0;
-  float seep = smoothstep(0.48, 0.79, streak * 0.67 + m1.g * 0.33);
-  float leak = porous * wallish * seep;
-  float splash = porous * wallish * (1.0 - smoothstep(0.0, 1.3, vP.y)) *
-                 (0.35 + m2.b) * smoothstep(-0.08, 0.05, vP.y);
-  float mineral = leak * smoothstep(0.53, 0.80, m3.r) * (1.0 - 0.6 * splash);
-  albedo *= mix(vec3(1.0), vec3(0.58, 0.56, 0.48), leak * 0.72 + splash * 0.32);
-  albedo = mix(albedo, albedo * 0.72 + vec3(0.14, 0.13, 0.11), mineral * 0.62);
-  rough = mix(rough, min(rough, 0.41), leak * 0.58);
-  rough = mix(rough, 0.88, mineral * 0.54);
-  float damp = 1.0 - smoothstep(-2.0, 3.5, vP.y);
-  float growth = porous * wallish * damp * smoothstep(0.57, 0.78, m1.b * 0.7 + m3.r * 0.3);
-  albedo *= mix(vec3(1.0), vec3(0.52, 0.67, 0.45), growth * 0.60);
-  // Missing paste exposes darker aggregate and a pale, rough lip. Correlate
-  // the colour, roughness and normal so the chips read under moving light.
-  float stone = mdl ? uStoneScan[slot] : porous;
-  vec2 chipUV = mdl ? vec2(dot(vP, vec3(0.83, 0.44, 0.32)),
-                           dot(vP, vec3(-0.24, 0.83, -0.49))) : mp;
-  float damaged = smoothstep(0.38, 0.71, m2.g * 0.55 + m3.b * 0.45);
-  vec4 grain = texture(uNoise, chipUV * 3.9 + m3.rg * 0.34);
-  float chip = grain.b * 0.67 + m3.r * 0.33 + 0.18 * damaged;
-  float pocket = smoothstep(0.53, 0.71, chip);
-  float lip = smoothstep(0.46, 0.58, chip) * (1.0 - pocket);
-  float grit = stone * (0.45 + 0.55 * damaged);
-  float reliefFade = 1.0 - smoothstep(16.0, 32.0, dist);
-  float pitHeight = (lip * 0.0009 - pocket * 0.0045 + (grain.r - 0.5) * 0.0014) * grit;
-  albedo *= 1.0 - reliefFade * grit * (pocket * 0.37 + (1.0 - grain.g) * 0.10);
-  albedo += vec3(0.042, 0.037, 0.030) * lip * grit * reliefFade;
-  rough = mix(rough, 0.90, (pocket * 0.72 + lip * 0.28) * grit);
-  cav *= 1.0 - pocket * grit * 0.32;
+  float leak = wallish * smoothstep(0.52, 0.80, streak * 0.75 + m1.g * 0.45) * (mdl ? 0.4 : 1.0);
+  albedo *= 1.0 - 0.45 * leak; rough = mix(rough, rough * 0.72, leak * 0.5);
+  albedo *= 1.0 - 0.50 * wallish * (1.0 - smoothstep(0.0, 1.3, vP.y)) * (0.35 + m2.b) * step(-0.02, vP.y);   // splash-back grime at the foot of walls
+  albedo = mix(albedo, albedo * vec3(0.62, 0.70, 0.50), wallish * 0.55 * smoothstep(0.60, 0.85, m1.b * 0.7 + m3.r * 0.3) * (1.0 - smoothstep(0.0, 3.5, vP.y)));   // green damp low down
   // ---- close-up detail: the layer's own relief again at a finer scale
-  float near = 1.0 - smoothstep(2.0, 9.0, dist);
-  vec4 nd = mdl ? vec4(0.5, 0.5, 0.5, 0.72) : textureGrad(uTexN, vec3(uv * 4.3 + 0.17, fl), gx * 4.3, gy * 4.3);
+  float near = 1.0 - smoothstep(1.5, 7.0, dist);
+  vec4 nd = (mdl || detile) ? vec4(0.5, 0.5, 0.5, 0.72) : textureGrad(uTexN, vec3(uv * 4.3 + 0.17, fl), gx * 4.3, gy * 4.3);
 #ifdef PASS_REFL
   vec3 N = Ng;
 #else
-  vec2 slope = nh.rg * 2.0 - 1.0;
-  vec2 detail = nd.rg * 2.0 - 1.0;
-  float slopeLen = min(dot(slope, slope), 0.99);
-  vec3 nt = normalize(vec3(slope * (1.0 + 0.22 * porous) + detail * 0.50 * near,
-                           sqrt(1.0 - slopeLen)));
-  // Filter the tightest highlights as normal detail approaches pixel size.
-  vec2 footprint = max(abs(gx), abs(gy)) * vec2(textureSize(uTexN, 0).xy);
-  float specAA = min(0.12, (slopeLen + dot(detail, detail) * near) *
-                     smoothstep(0.8, 4.0, max(footprint.x, footprint.y)) * 0.36);
-  if (!mdl) rough = sqrt(rough * rough + specAA);
+  vec3 nt = vec3((nh.rg * 2.0 - 1.0) * (mdl ? 1.0 : 1.3), 0.0);
+  nt.xy += (nd.rg * 2.0 - 1.0) * 0.55 * near;
+  nt.z = sqrt(max(0.0, 1.0 - min(1.0, dot(nt.xy, nt.xy))));
   vec3 N = normalize(TB * nt);
-#ifdef PASS_MAIN
-  // Surface gradients use metres, independent of UV orientation and repeat size.
-  vec3 dpdx = dFdx(vP), dpdy = dFdy(vP);
-  vec3 rx = cross(dpdy, Ng), ry = cross(Ng, dpdx);
-  float det = dot(dpdx, rx);
-  vec2 dh = vec2(dFdx(pitHeight), dFdy(pitHeight));
-  if (abs(det) > 1e-9) {
-    vec3 gradient = (dh.x * rx + dh.y * ry) / det;
-    N = normalize(N - gradient * (reliefFade * 0.90 / max(1.0, length(gradient))));
-  }
-#endif
 #endif
   albedo *= 1.0 + (nd.a - 0.72) * 0.55 * near; cav *= mix(1.0, nd.a, 0.5 * near);
   // dust settles on upward faces
@@ -348,7 +324,7 @@ void main(){
 #ifdef PASS_MAIN
   ao = texture(uAO, gl_FragCoord.xy / uRes).r;
 #endif
-  float aoc = ao * mix(1.0, cav, 0.85);
+  float aoc = ao * mix(1.0, cav, 0.8);
   // ---- direct sun
   float noise = ign(gl_FragCoord.xy), NdL = dot(N, uSunDir), sh = 0.0;
   if (NdL > 0.0 && dot(Ng, uSunDir) > -0.08) {
@@ -362,7 +338,7 @@ void main(){
   vec3 col = (diffC / PI + specGGX(N, V, uSunDir, rough, F0)) * sunL * max(NdL, 0.0);
   // ---- baked indirect (multi-bounce GI), tilted by the dominant direction so relief reads in the shade
   vec3 bIrr, bLd; baked(bIrr, bLd);
-  float dk = clamp(1.0 + 1.65 * dot(N - Ng, bLd), 0.24, 1.65);
+  float dk = max(0.15, 1.0 + 2.4 * dot(N - Ng, bLd));
   vec3 irr = mix(vec3(0.010, 0.012, 0.016), bIrr * dk, uBounce);
   col += diffC * irr * aoc;
 #ifndef PASS_PROBE
