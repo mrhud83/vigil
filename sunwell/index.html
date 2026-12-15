@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Sunwell</title>
+<meta name="claude:search" content="Sunwell is a walkable 3D environment in the browser: a vast hangar cut into desert rock, lit by one pool of sunlight falling through a round opening in the roof, with a plated, dragonfly-like flyer standing in the light and pale sandstone cliffs above. You walk or fly a drone through it and switch to four composed widescreen views. Sepia dust haze, drifting motes, sand-swept floor, baked path-traced light. WebGL scene, explorable desert sci-fi interior.">
+<meta name="description" content="A hangar under the rock, open to the sun. Walk it.">
+<meta name="theme-color" content="#0b0907">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0907'/%3E%3Cellipse cx='32' cy='30' rx='22' ry='11' fill='%23efe2c6'/%3E%3C/svg%3E">
+<style>
+  :root { --sand: #efe4cc; --dim: rgba(239, 228, 204, .56); --faint: rgba(239, 228, 204, .2); --ink: rgba(14, 11, 8, .62); --hair: rgba(239, 228, 204, .16); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #0b0907; overflow: hidden; }
+  body { color: var(--sand); font: 300 13px/1.5 "Avenir Next", "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  button, select, input { font: inherit; color: inherit; }
+  button { background: none; border: 0; cursor: pointer; padding: 0; }
+  [hidden] { display: none !important; }
+  .caps { text-transform: uppercase; letter-spacing: .34em; font-size: 10px; font-weight: 400; }
+  #stage { position: fixed; inset: 0; }
+  #world, #edr { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: 0; touch-action: none; }
+
+  /* letterbox for the composed views */
+  .bar { position: absolute; left: 0; right: 0; height: 0; background: #000; z-index: 2; transition: height 1s cubic-bezier(.2, .7, .2, 1); pointer-events: none; }
+  .bar.t { top: 0; } .bar.b { bottom: 0; }
+  body.cine .bar { height: max(0px, calc((100vh - 100vw / 2.39) / 2)); }
+  #shot { position: absolute; right: 28px; bottom: calc(max(0px, (100vh - 100vw / 2.39) / 2) + 16px); z-index: 3; color: var(--dim); opacity: 0; transition: opacity 1s; pointer-events: none; }
+  body.cine #shot { opacity: 1; }
+
+  /* loading: the opening fills with light */
+  #loader { position: absolute; inset: 0; z-index: 9; background: #0b0907; display: grid; place-items: center; transition: opacity 1.6s ease .2s, visibility 0s 1.9s; }
+  #loader.gone { opacity: 0; visibility: hidden; }
+  .well { display: grid; justify-items: center; gap: 30px; }
+  .well svg { width: min(46vw, 230px); height: auto; overflow: visible; }
+  .well .rim { fill: none; stroke: var(--hair); stroke-width: 1; }
+  #progress { --p: 0; fill: var(--sand); opacity: calc(.08 + .92 * var(--p)); transform-origin: 50% 50%; transform: scale(calc(.2 + .8 * var(--p))); transition: transform .5s ease, opacity .5s ease; }
+  #loading { color: var(--dim); min-height: 1.5em; text-align: center; padding: 0 20px; }
+
+  /* arrival */
+  #intro { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: linear-gradient(to top, rgba(8, 6, 4, .72), rgba(8, 6, 4, 0) 46%); animation: rise 1.8s ease both; }
+  body.cine #intro { opacity: 0; }
+  @keyframes rise { from { opacity: 0; } to { opacity: 1; } }
+  #intro > * { pointer-events: auto; }
+  .mark { position: absolute; left: 50%; bottom: 198px; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+  .mark h1 { font-size: clamp(22px, 4.4vw, 46px); font-weight: 200; letter-spacing: .62em; margin-right: -.62em; text-transform: uppercase; }
+  .mark p { color: var(--dim); margin-top: 12px; }
+  #explore { position: absolute; left: 50%; bottom: 74px; width: 92px; height: 92px; margin-left: -46px; border-radius: 50%; border: 1px solid var(--dim); transition: background .3s, color .3s, transform .3s, border-color .3s; }
+  #explore::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 1px solid var(--hair); }
+  #explore:hover, #explore:focus-visible { background: var(--sand); color: #14100b; border-color: var(--sand); transform: scale(1.05); outline: 0; }
+  #start { position: absolute; left: 30px; bottom: 30px; display: grid; gap: 2px; justify-items: start; }
+  #start::before { content: "Begin at"; color: var(--faint); text-transform: uppercase; letter-spacing: .34em; font-size: 10px; margin-bottom: 6px; }
+  #start button { padding: 3px 0 3px 16px; color: var(--dim); position: relative; transition: color .2s; }
+  #start button::before { content: ""; position: absolute; left: 0; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; border: 1px solid currentColor; }
+  #start button[aria-pressed="true"] { color: var(--sand); } #start button[aria-pressed="true"]::before { background: currentColor; }
+  #start button:hover { color: var(--sand); }
+  .keys { position: absolute; right: 30px; bottom: 30px; display: grid; grid-template-columns: auto auto; gap: 3px 14px; color: var(--dim); }
+  .keys b { font-weight: 400; color: var(--sand); letter-spacing: .12em; text-align: right; }
+  #place { display: none; }
+
+  /* in the hall: one small control, top right */
+  #gear { position: absolute; z-index: 6; top: 22px; right: 22px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--hair); background: var(--ink); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); display: grid; place-items: center; transition: border-color .2s; }
+  #gear:hover { border-color: var(--dim); }
+  #gear i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--sand); box-shadow: 0 0 0 4px rgba(239, 228, 204, .12); }
+  #hint { display: none; }
+
+  /* the sheet: everything adjustable, along the bottom edge */
+  #panel { position: absolute; z-index: 7; left: 0; right: 0; bottom: 0; padding: 26px 30px calc(24px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, rgba(10, 8, 6, .94), rgba(10, 8, 6, .8)); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top: 1px solid var(--hair); animation: up .45s cubic-bezier(.2, .7, .2, 1) both; -webkit-user-select: none; user-select: none; }
+  @keyframes up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .sheet { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 1.25fr 1fr 1fr auto; gap: 26px 46px; align-items: start; }
+  .sheet h2 { font-size: 10px; font-weight: 400; letter-spacing: .34em; text-transform: uppercase; color: var(--faint); margin-bottom: 12px; }
+  #air { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; pointer-events: none; }
+  #air[hidden] { display: none; }
+  #veil { position: absolute; inset: 0; z-index: 8; background: #0b0907; opacity: 0; pointer-events: none; transition: opacity .6s; display: grid; place-items: center; }
+  #veil.on { opacity: 1; pointer-events: auto; }
+  #veiltext { font-size: 11px; letter-spacing: .34em; text-transform: uppercase; color: var(--sand); opacity: .8; }
+  #board { position: absolute; z-index: 5; left: 50%; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); height: 40px; padding: 0 20px 0 14px; border-radius: 20px; border: 1px solid rgba(239, 228, 204, .38); background: rgba(11, 9, 7, .28); color: var(--sand); font-size: 11px; letter-spacing: .28em; text-transform: uppercase; display: flex; align-items: center; gap: 12px; }
+  #board[hidden] { display: none; }
+  #board::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--sand); }
+  #fhud { position: absolute; z-index: 5; left: 50%; top: 22px; transform: translateX(-50%); font-size: 10.5px; letter-spacing: .3em; text-transform: uppercase; color: var(--sand); opacity: .62; pointer-events: none; white-space: nowrap; }
+  .onair { display: none; } body.flying .onair { display: inline-block; } body.flying .onfoot, body.flying #views { display: none; }
+  #views, .modes, #lenses { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { height: 34px; min-width: 34px; padding: 0 13px; border-radius: 17px; border: 1px solid var(--hair); color: var(--dim); transition: all .2s; white-space: nowrap; }
+  .chip:hover { border-color: var(--sand); color: var(--sand); }
+  .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 30px; color: var(--dim); }
+  .line output, .line small { color: var(--sand); font-size: 12px; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: none; margin-top: 2px; }
+  input[type=range]::-webkit-slider-runnable-track { height: 1px; background: var(--dim); }
+  input[type=range]::-moz-range-track { height: 1px; background: var(--dim); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; margin-top: -6px; border-radius: 50%; background: var(--sand); }
+  input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: var(--sand); }
+  select { background: none; border: 0; border-bottom: 1px solid var(--hair); padding: 3px 2px; outline: 0; color: var(--sand); }
+  select option { background: #14100b; }
+  .sw { position: relative; width: 30px; height: 16px; flex: none; }
+  .sw input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .sw i { position: absolute; inset: 0; border-radius: 8px; border: 1px solid var(--dim); transition: background .2s; pointer-events: none; }
+  .sw i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); transition: transform .2s, background .2s; }
+  .sw input:checked + i { background: var(--sand); border-color: var(--sand); } .sw input:checked + i::after { transform: translateX(14px); background: #14100b; }
+  .sw input:disabled + i { opacity: .3; }
+  .go { display: grid; gap: 10px; justify-items: stretch; min-width: 150px; }
+  .go .solid { height: 40px; border-radius: 20px; background: var(--sand); color: #14100b; font-weight: 400; letter-spacing: .12em; }
+  .go .solid:hover { background: #fff; }
+  .go .text { color: var(--dim); height: 26px; } .go .text:hover { color: var(--sand); }
+  #close { display: none; }
+  .help { grid-column: 1 / -1; color: var(--faint); border-top: 1px solid var(--hair); padding-top: 14px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+
+  /* touch: nothing but rings. Right: a ring to walk with. Left: two small rings, the upper lifts the eye, the lower sets it down. */
+  #dial { position: absolute; z-index: 5; right: 28px; bottom: calc(34px + env(safe-area-inset-bottom, 0px)); width: 104px; height: 104px; border-radius: 50%; border: 1px solid rgba(239, 228, 204, .26); touch-action: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border-radius: 50%; border: 1px solid rgba(239, 228, 204, .5); }
+  #lift { position: absolute; z-index: 5; left: 30px; bottom: calc(38px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 18px; }
+  #lift[hidden] { display: none; }
+  #lift button, #lensring { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(239, 228, 204, .3); background: none; padding: 0; touch-action: none; transition: border-color .15s, transform .15s; }
+  #lift button.on { border-color: var(--sand); transform: scale(.88); }
+  #lensring { position: absolute; z-index: 5; right: 60px; bottom: calc(160px + env(safe-area-inset-bottom, 0px)); width: 30px; height: 30px; display: none; }
+  body.touch #lensring { display: block; }
+  #lensring[hidden] { display: none !important; }
+  #lensread { position: absolute; z-index: 5; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); font-size: 11px; letter-spacing: .28em; text-transform: uppercase; color: var(--sand); opacity: 0; pointer-events: none; }
+  #lensread.show { animation: lensread 1.8s ease-out; }
+  @keyframes lensread { 0% { opacity: 0; } 12% { opacity: .9; } 70% { opacity: .9; } 100% { opacity: 0; } }
+  .chip.on { border-color: var(--sand); color: var(--sand); }
+  body.touch .keys { display: none; }
+
+  @media (max-width: 760px) {
+    .sheet { grid-template-columns: 1fr 1fr; gap: 20px 26px; }
+    .go { grid-column: 1 / -1; grid-template-columns: 1fr 1fr 1fr; align-items: center; }
+    #panel { padding: 20px 20px calc(18px + env(safe-area-inset-bottom, 0px)); max-height: 82vh; overflow: auto; }
+    .mark { bottom: 214px; } #start { left: 20px; bottom: 22px; } .help { display: none; }
+  }
+  @media (max-height: 520px) { .mark { bottom: 150px; } #explore { bottom: 40px; width: 76px; height: 76px; margin-left: -38px; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="world" aria-label="The hangar" tabindex="0"></canvas>
+  <canvas id="edr" hidden aria-hidden="true"></canvas>
+  <i class="bar t"></i><i class="bar b"></i>
+  <div id="shot" class="caps"></div>
+
+  <div id="loader" role="status">
+    <div class="well">
+      <svg viewBox="0 0 230 120" aria-hidden="true"><ellipse class="rim" cx="115" cy="60" rx="112" ry="56"/><ellipse class="rim" cx="115" cy="60" rx="96" ry="48"/><ellipse id="progress" cx="115" cy="60" rx="92" ry="46"/></svg>
+      <p class="caps" id="loading">Finding the light</p>
+    </div>
+  </div>
+
+  <div id="intro" hidden>
+    <div class="mark"><h1>Sunwell</h1><p class="caps">A hangar under the rock, open to the sun</p></div>
+    <button id="explore" class="caps" aria-label="Enter the hangar">Enter</button>
+    <div id="start" role="group" aria-label="Where to begin"></div>
+    <div class="keys"><b>W A S D</b><span>walk</span><b>Shift</b><span>hurry</span><b>1 – 4</b><span>composed views</span><b>V</b><span>drone</span><b>Esc</b><span>settings</span></div>
+    <span id="place"></span>
+  </div>
+
+  <button id="gear" aria-label="Settings" hidden><i></i></button>
+  <div id="hint" hidden></div>
+
+  <aside id="panel" hidden>
+    <div class="sheet">
+      <section>
+        <h2>See it from</h2>
+        <div id="views"><button class="chip" data-shot="0">The gallery</button><button class="chip" data-shot="1">Under the opening</button><button class="chip" data-shot="2">The flyer</button><button class="chip" data-shot="3">Straight up</button></div>
+        <h2 style="margin-top:20px">Lens</h2>
+        <div id="lenses"><button class="chip" data-lens="0">14</button><button class="chip" data-lens="1">18</button><button class="chip" data-lens="2">24</button><button class="chip" data-lens="3">35</button><button class="chip" data-lens="4">50</button><button class="chip" data-lens="5">85</button><button class="chip" data-lens="6">135</button></div>
+        <h2 style="margin-top:20px">Move as</h2>
+        <div class="modes"><button class="chip onfoot" data-shot="-1" id="afoot">On foot</button><button class="chip onfoot" id="drone">Drone</button><button class="chip onfoot" id="boardchip">Fly the flyer</button><button class="chip onair" id="outside">Seat / outside</button><button class="chip onair" id="alight">Back to the hall</button></div>
+      </section>
+      <section>
+        <h2>Light</h2>
+        <label class="line"><span>Exposure</span><output id="evv">0 EV</output></label>
+        <input type="range" id="ev" min="-2" max="2" step="0.1" value="0" aria-label="Exposure">
+        <label class="line" style="margin-top:8px"><span>Dust in the air</span><span class="sw"><input type="checkbox" id="shafts" checked><i></i></span></label>
+        <label class="line"><span>HDR display</span><span class="sw"><input type="checkbox" id="hdr" disabled><i></i></span></label>
+      </section>
+      <section>
+        <h2>Picture</h2>
+        <label class="line"><span>Detail</span><select id="quality"><option value="performance">Light</option><option value="balanced" selected>Balanced</option><option value="native">Full</option><option value="ultra">Highest</option></select></label>
+        <label class="line"><span>Sound</span><span class="sw"><input type="checkbox" id="sound" checked><i></i></span></label>
+        <div class="line"><span>Rendering</span><small id="stat"></small></div>
+      </section>
+      <div class="go">
+        <button class="solid caps" id="resume">Return</button>
+        <button class="text" id="still">Save a still</button>
+        <button class="text" id="restart">Back to the start</button>
+        <button id="close" aria-label="Close"></button>
+      </div>
+      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>1 – 4 composed views · 0 on foot · V drone (Space up, Q down) · [ ] lens · F full screen</span><span>E by the flyer boards it · in the air: same keys, Shift for speed, C seat or outside, B back to the hall</span></p>
+    </div>
+  </aside>
+
+  <canvas id="air" hidden></canvas>
+  <div id="veil"><span id="veiltext"></span></div>
+  <button id="board" hidden>Board<span class="keys" style="opacity:.55"> E</span></button>
+  <div id="fhud" aria-hidden="true"></div>
+  <div id="dial" hidden aria-hidden="true"><i id="knob"></i></div>
+  <div id="lift" hidden><button id="rise" aria-label="Rise"></button><button id="sink" aria-label="Descend"></button></div>
+  <button id="lensring" aria-label="Next lens"></button>
+  <div id="lensread" aria-hidden="true"></div>
+</div>
+<script>
+  // say so on the page if something fails: phones have no console
+  addEventListener("error", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = e.message || "Something failed to load"; });
+  addEventListener("unhandledrejection", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = String(e.reason && e.reason.message || e.reason); });
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
