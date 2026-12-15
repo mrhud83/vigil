@@ -1,7 +1,7 @@
 // Saltlight: boot, frame loop, cameras, controls, discoveries.
 import * as THREE from 'three';
 import * as assets from './assets.js';
-import { MOBILE, BASE, model } from './assets.js';
+import { MOBILE, BASE, model, binary } from './assets.js';
 import { U, SUN, SUN_COLOR, SunShadows, patch } from './lighting.js';
 import { loadArrays, makeNoiseTexture } from './stone.js';
 import { buildWorld } from './world.js';
@@ -29,8 +29,7 @@ U.slNoise.value = makeNoiseTexture();
 // ---------------------------------------------------------------- load
 progress(0.04, 'Reading the charts');
 const world = makeWorld(BAYS), collision = makeCollision(world.colliders);
-const probesP = (async () => { try { const j = await fetch(BASE + 'world/probes.json').then(r => r.json()); const res = await fetch(BASE + 'world/probes.bin.gz');
-    const buf = new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); const n = j.nx * j.ny * j.nz * 4;
+const probesP = (async () => { try { const j = await fetch(BASE + 'world/probes.json').then(r => r.json()); const buf = new Uint8Array(await binary('world/probes.bin')); const n = j.nx * j.ny * j.nz * 4;
     ['slP0', 'slP1', 'slP2', 'slP3'].forEach((k, i) => { const t = new THREE.Data3DTexture(buf.subarray(i * n, (i + 1) * n), j.nx, j.ny, j.nz); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.ClampToEdgeWrapping; t.unpackAlignment = 1; t.needsUpdate = true; U[k].value = t; });
     U.slPMin.value.set(j.x0 - j.dx / 2, j.y0 - j.dy / 2, j.z0 - j.dz / 2); U.slPInv.value.set(1 / (j.nx * j.dx), 1 / (j.ny * j.dy), 1 / (j.nz * j.dz)); U.slPScale.value = j.scale; U.slPOn.value = Q.has('noprobe') ? 0 : 1; return j; } catch (e) { console.warn('no probes', e); return null; } })();
 const arrays = await loadArrays(p => progress(0.05 + p * 0.3, 'Quarrying stone'));

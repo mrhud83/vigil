@@ -82,7 +82,7 @@ export class Water {
           vec3 trans = exp(-pathLen * vec3(1.5, 0.62, 1.0));
           float sv = slShadow(vW, vec3(0.0, 1.0, 0.0));
           vec4 pr = slProbe(vW + vec3(0.0, 0.6, 0.0), vec3(0.0, 1.0, 0.0));
-          vec3 body = vec3(0.010, 0.042, 0.024) * (pr.rgb + slSunCol * sv * slSunDir.y * 0.55) * 0.3183;
+          vec3 body = vec3(0.010, 0.042, 0.024) * (pr.rgb + slSunCol * sv * slSunDir.y * 0.34) * 0.3183;
           vec3 under = rf.rgb * trans + body * (1.0 - trans);
           // sun glitter
           vec3 H = normalize(V + slSunDir); float ndh = max(dot(N, H), 0.0); float rough = 0.045 + 0.05 * amp; float a2 = rough * rough; float d = ndh * ndh * (a2 - 1.0) + 1.0;

@@ -1,7 +1,7 @@
 // Builds the static city from world/layout.js: instanced carved facade pieces with per-frame level of detail,
 // merged plain masonry, arches, islets, karst pillars, trees and the sky.
 import * as THREE from 'three';
-import { BASE, MOBILE, tex, model } from './assets.js';
+import { BASE, MOBILE, tex, model, binary } from './assets.js';
 import { patch, U, SUN } from './lighting.js';
 import { makeStoneMaterial, LAYER } from './stone.js';
 import { STONES, rng, fbm, vnoise } from '../world/layout.js';
@@ -163,7 +163,7 @@ export function makeSky() {
 // ------------------------------------------------------------------ assemble
 export async function buildWorld(scene, world, arrays, onProgress = () => {}) {
   const sfx = MOBILE ? '_s' : '';
-  const [json, bin] = await Promise.all([fetch(BASE + 'world/pieces.json').then(r => r.json()), fetch(BASE + 'world/pieces.bin').then(r => r.arrayBuffer())]);
+  const [json, bin] = await Promise.all([fetch(BASE + 'world/pieces.json').then(r => r.json()), binary('world/pieces.bin')]);
   const atlasN = tex('world/atlas_n' + sfx + '.webp', { repeat: false, aniso: 8 }), atlasM = tex('world/atlas_m' + sfx + '.webp', { repeat: false, aniso: 4 });
   const facadeMat = makeStoneMaterial(arrays, { facade: true, atlasN, atlasM }), stoneMat = makeStoneMaterial(arrays, {});
   const g = new THREE.Group(); g.name = 'city'; scene.add(g);

@@ -16,4 +16,9 @@ export function surface(id){ return { map:tex(dir()+id+'_d.webp',{srgb:true}), n
 export function pbr(id, opts={}){ const s=surface(id); const m=new THREE.MeshStandardMaterial({map:s.map, normalMap:s.normalMap, aoMap:s.arm, roughnessMap:s.arm, metalnessMap:s.arm, roughness:1, metalness:opts.metal?1:0, ...opts.params});
   if(!opts.metal) m.metalnessMap=null; return m; }
 const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); const mcache=new Map();
-export function model(name){ if(!mcache.has(name)){ pending++; mcache.set(name, gl.loadAsync(BASE+'models/'+name+'.glb').then(g=>{loaded++; return g.scene;})); } return mcache.get(name).then(s=>s.clone(true)); }
+/** Binary asset carried as a lossless RGB PNG (see tools/pack-png.mjs). Returns an ArrayBuffer. */
+export async function binary(file){ const blob=await (await fetch(BASE+file+'.png')).blob(); const bmp=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none'});
+  const c=document.createElement('canvas'); c.width=bmp.width; c.height=bmp.height; const g=c.getContext('2d',{willReadFrequently:true}); g.drawImage(bmp,0,0); const px=g.getImageData(0,0,c.width,c.height).data; bmp.close&&bmp.close(); c.width=c.height=1;
+  const n=px.length/4, raw=new Uint8Array(n*3); for(let i=0,j=0;i<px.length;i+=4){ raw[j++]=px[i]; raw[j++]=px[i+1]; raw[j++]=px[i+2]; }
+  const len=raw[0]|raw[1]<<8|raw[2]<<16|raw[3]<<24; return raw.buffer.slice(4,4+len); }
+export function model(name){ if(!mcache.has(name)){ pending++; mcache.set(name, binary('models/'+name+'.glb').then(b=>gl.parseAsync(b, BASE+'models/')).then(g=>{loaded++; return g.scene;})); } return mcache.get(name).then(s=>s.clone(true)); }
