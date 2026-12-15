@@ -1,17 +1,8 @@
 // src/world.js — fetch + unpack <dir>/world.bin.gz into BufferGeometries, the light map and the walkable-floor description
 import * as THREE from '../vendor/three.module.min.js';
 
-import { loadTalus, talusAtlas } from './talus.js';
-import { shapeSandstone } from './sandstone.js';
-import { shapeRoof, roofRise, unifySoffit } from './roof-profile.js';
-
-const padScale = 0.14 / 1.285;
-
 export async function loadWorld(dir = 'data', onProgress = () => {}) {
   const meta = await (await fetch(dir + '/world.json', { cache: 'no-cache' })).json();
-  const exterior = meta.landingDisplay && !meta.models;
-  if (exterior) meta.models = talusAtlas;
-  const rocks = exterior ? loadTalus().catch(error => { console.warn(error); return null; }) : null;
   const modelImages = loadModelImages(meta.models);   // scanned-model photo textures download alongside the geometry
   // the compressed world arrives as one or more files; they are streamed through the decompressor straight into one
   // buffer of the final size, so the download and the unpacked copy never sit in memory side by side
@@ -38,33 +29,8 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
     },
   });
   let raw = new Uint8Array(meta.bytes), o = 0;
-  // Additional, independently compressed geometry can share the original light maps and probes.
-  async function unpack(stream, offset, limit = Infinity) {
-    const reader = stream.pipeThrough(new DecompressionStream('gzip')).getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (offset + value.length > limit) throw new Error('Geometry pack exceeds its declared size');
-      if (offset + value.length > raw.length) {
-        const larger = new Uint8Array(Math.max(raw.length * 2, offset + value.length));
-        larger.set(raw); raw = larger;
-      }
-      raw.set(value, offset); offset += value.length;
-    }
-    return offset;
-  }
-  const packs = meta.geometryPacks || [];
-  o = await unpack(source, 0, packs[0]?.offset);
-  for (const pack of packs) {
-    if (pack.offset !== o || pack.bytes < 0 || o + pack.bytes > raw.length) throw new Error('Invalid geometry pack range');
-    o += pack.bytes;
-  }
-  await Promise.all(packs.map(async pack => {
-    const response = await fetch(dir + '/' + pack.file);
-    if (!response.ok) throw new Error('Missing geometry pack: ' + pack.file);
-    const end = pack.offset + pack.bytes;
-    if (await unpack(response.body, pack.offset, end) !== end) throw new Error('Incomplete geometry pack: ' + pack.file);
-  }));
+  const rd = source.pipeThrough(new DecompressionStream('gzip')).getReader();
+  for (;;) { const { done, value } = await rd.read(); if (done) break; if (o + value.length > raw.length) { const n = new Uint8Array(Math.max(raw.length * 2, o + value.length)); n.set(raw.subarray(0, o)); raw = n; } raw.set(value, o); o += value.length; }
   const buf = raw.buffer, groups = {};
   for (const g of meta.groups) {
     if (!g.verts) continue;
@@ -77,31 +43,7 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
     geo.setAttribute('aLight', new THREE.Float16BufferAttribute(new Uint16Array(buf, g.light, n * 4), 4));
     geo.setAttribute('aLdir', new THREE.BufferAttribute(new Int8Array(buf, g.ldir, n * 4), 4, true));
     geo.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, g.idx, g.tris * 3), 1));
-    if (g.rigRanges || (g.name === 'glass' && meta.landingDisplay)) {
-      const tags = new Float32Array(n).fill(1);
-      for (const range of g.rigRanges || []) {
-        for (let i=range.start;i<range.start+range.count;i++) tags[geo.index.array[i]]=range.tag;
-      }
-      geo.setAttribute('aRig',new THREE.BufferAttribute(tags,1));
-    }
-    geo.userData.materialGroup = g.materialGroup || g.name;
     geo.userData.ranges = g.ranges || [{ zone: 0, start: 0, count: g.tris * 3 }];
-    if (meta.landingDisplay && g.name === 'galleryStone') {
-      const positions = geo.attributes.position.array, normals = geo.attributes.aNrm.array;
-      for (let i = 0; i < n; i++) {
-        const j = 3*i, k = 4*i;
-        if (Math.hypot(positions[j], positions[j+2]) > 31.1 || positions[j+1] > 1.29) continue;
-        positions[j+1] *= padScale;
-        const x = normals[k], y = normals[k+1] / padScale, z = normals[k+2];
-        const scale = 127 / (Math.hypot(x, y, z) || 1);
-        normals[k] = Math.round(x*scale); normals[k+1] = Math.round(y*scale); normals[k+2] = Math.round(z*scale);
-      }
-    }
-    if (meta.landingDisplay && g.name === 'opaque') shapeSandstone(geo);
-    if (meta.landingDisplay && (g.name === 'opaque' || g.name === 'galleryStone')) {
-      unifySoffit(geo,g.name === 'galleryStone');
-      shapeRoof(geo);
-    }
     geo.computeBoundingSphere(); geo.computeBoundingBox();
     groups[g.name] = geo;
   }
@@ -114,36 +56,7 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
     const d = new THREE.DataTexture(new Uint8Array(buf, lm.dir, lm.w * lm.h * 4), lm.w, lm.h, THREE.RGBAFormat, THREE.UnsignedByteType);
     d.minFilter = d.magFilter = THREE.LinearFilter; d.generateMipmaps = false; d.needsUpdate = true; tex.lmDir = d;
   }
-  if (groups.flyer) {
-    try {
-      const response = await fetch(dir + '/pad-sun.bin');
-      if (!response.ok) throw new Error('Landing shadow unavailable');
-      const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-      const pixels = new Uint8Array(await new Response(stream).arrayBuffer());
-      if (pixels.length !== 4096 * 4096) throw new Error('Incomplete landing shadow');
-      const t = new THREE.DataTexture(pixels, 4096, 4096, THREE.RedFormat);
-      t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-      t.generateMipmaps = true; t.needsUpdate = true; tex.padSun = t;
-    } catch (error) { console.warn('Using live landing shadows', error); }
-  }
   for (const g of meta.grids || []) g.data = Float32Array.from(g.data);
-  if (meta.landingDisplay) {
-    const grid = meta.grids.find(g => g.x0 === -32 && g.z0 === -32 && g.nx === 65 && g.nz === 65);
-    if (grid) for (let i = 0; i < grid.data.length; i++) grid.data[i] *= padScale;
-    for (const i of meta.landingDisplay.colliderIndices) {
-      meta.colliders[i][4] += 0.14 - 1.285;
-      meta.colliders[i][5] += 0.14 - 1.285;
-    }
-  }
-  if (meta.landingDisplay) for (const box of meta.colliders) {
-    const x=(box[0]+box[2])/2,z=(box[1]+box[3])/2;
-    box[4]+=roofRise(x,box[4],z);box[5]+=roofRise(x,box[5],z);
-  }
-  const talus = await rocks;
-  if (talus) {
-    shapeRoof(talus);
-    groups.talus = talus;
-  }
   return { meta, groups, probeData, tex, modelImages: await modelImages };
 }
 
@@ -162,5 +75,4 @@ async function loadModelImages(M) {
     return { d, n, arm, a };
   }));
 }
-
 

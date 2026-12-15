@@ -3,7 +3,6 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import { attachLandingDisplay } from './downwash.js';
 import * as S from './shaders.js';
 import { MATS, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
@@ -47,14 +46,13 @@ export class Pipeline {
     const v4s = (n) => Array.from({ length: n }, () => new THREE.Vector4(0, 0, -100, 0));
     // uniforms shared by every world material
     this.U = {
-      uDustLoad: u(0), uLandingActive: u(0), uHover: u(new THREE.Vector4()), uSunDir: u(new THREE.Vector3(...SUN_DIR)), uSunE: u(new THREE.Vector3(...SUN_E)), uTime: u(0), uJit: u(new THREE.Vector2()),
-      uCliffShadow: u(null), uCliffShadowM: u(new THREE.Matrix4()),
+      uSunDir: u(new THREE.Vector3(...SUN_DIR)), uSunE: u(new THREE.Vector3(...SUN_E)), uTime: u(0), uJit: u(new THREE.Vector2()),
       uShadow: u(null), uShadowD: u(null), uShadowM: u(new THREE.Matrix4()), uShadowP: u(new THREE.Vector4()), uShadowT: u(new THREE.Vector2()),
       uProbe: u(null), uProbePos: u(new THREE.Vector3(0, 6.5, 1)), uProbeMin: u(new THREE.Vector3(-30, -1.2, -9)), uProbeMax: u(new THREE.Vector3(30, 16, 9)), uProbeLum: u(0.1),
       uFlash: u(new THREE.Vector4(0, Math.cos(0.42), Math.cos(0.20), 0)), uFlashPos: u(new THREE.Vector3()), uFlashDir: u(new THREE.Vector3(0, 0, -1)),
       uNoise: u(noiseTexture()), uWaterRect: u(v4s(S.NWATER)), uWaterInfo: u(v4s(S.NWATER).map((v) => v.set(0, 0, 0, 0))), uWaterBox: u(v4s(S.NWATER)), uWake: u(v4s(S.NWAKE)),
       uTexA: u(null), uTexN: u(null), uRep: u(MATS.map((m) => m.rep)), uRelief: u(MATS.map((m, i) => m.relief ?? MAT_RELIEF[i] ?? 0)), uParallax: u(1.5), uMetal: u(MATS.map((m) => m.metal)), uJoint: u(MATS.map((m) => m.joint || 0)),
-      uLM: u(white), uLMD: u(white), uPadSun: u(white), uHasPadSun: u(0),
+      uLM: u(white), uLMD: u(white),
       uAO: u(white), uReflFloor: u(white), uReflOn: u(1), uReflY: u(0), uRes: u(new THREE.Vector2(2, 2)), uBounce: u(1), uClipY: u(-100),
       uDecal: u(null), uCutout: u(white),
       uModelA: u(null), uModelN: u(null), uModelRect: u(Array.from({ length: S.NMODEL }, () => new THREE.Vector4(0, 0, 0.001, 0.001))),   // scanned-model atlas (see _modelTextures)
@@ -66,22 +64,16 @@ export class Pipeline {
     this.wakeI = 0; this.prevVP = new THREE.Matrix4(); this.sunUV = new THREE.Vector3();
   }
 
-  _mat(vs, fs, defines = {}, extra = {}, uniforms = this.U) { const material = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms, defines, ...extra }); material.defaultAttributeValues.aRig = [0]; return material; }
+  _mat(vs, fs, defines = {}, extra = {}, uniforms = this.U) { return new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms, defines, ...extra }); }
 
   // a ring spreading across water from (x, z)
   addWake(x, z, strength = 1) { this.U.uWake.value[this.wakeI = (this.wakeI + 1) % S.NWAKE].set(x, z, this.time, strength); }
 
   // world: { groups, meta, probeData, tex: { lm, lmDir } }, tex: { albedoRough, normalHeight, decal (array), cutout }
   setWorld(world, tex) {
-    const U = this.U, meta = world.meta; this.world = world; this.zones = meta.zones; U.uLandingActive.value = meta.landingDisplay ? 1 : 0;
+    const U = this.U, meta = world.meta; this.world = world; this.zones = meta.zones;
     U.uTexA.value = tex.albedoRough; U.uTexN.value = tex.normalHeight; U.uDecal.value = tex.decal; U.uCutout.value = tex.cutout;
     U.uLM.value = world.tex.lm; U.uLMD.value = world.tex.lmDir;
-    if (world.tex.padSun && this.r.capabilities.maxTextureSize >= 4096) {
-      world.tex.padSun.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy());
-      U.uPadSun.value = world.tex.padSun; U.uHasPadSun.value = 1;
-    } else {
-      U.uPadSun.value = this.white; U.uHasPadSun.value = 0;
-    }
     this._modelTextures(world, tex.albedoRough?.image?.width || 1024);
     // probe volume; alpha carries how dusty the air is there (thick indoors, thin outside)
     const P = meta.probes;
@@ -105,18 +97,13 @@ export class Pipeline {
     // one mesh per (group, zone): shared buffers, its own draw range, bounds and reflection probe
     this.meshes = []; this.zoneProbe = meta.zones.map(() => null);
     const order = { opaque: 0, cutout: 1, decal: 10, decalB: 11, glass: 20 };
-    const batches = Object.values(world.groups).flatMap(geo => {
-      const kind = geo.userData.materialGroup;
-      if (kind === 'water') return [];
-      return (kind === 'decal' ? ['decal', 'decalB'] : [kind]).map(key => ({ geo, key }));
-    });
-    for (const { geo, key } of batches) {
-      const pos = geo.attributes.position.array, idx = geo.index.array;
+    for (const key of ['opaque', 'cutout', 'decal', 'decalB', 'glass']) {
+      const geo = world.groups[key === 'decalB' ? 'decal' : key]; if (!geo) continue; const pos = geo.attributes.position.array, idx = geo.index.array;
       for (const rg of geo.userData.ranges) {
         const g = new THREE.BufferGeometry(); for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]); g.setIndex(geo.index); g.setDrawRange(rg.start, rg.count);
         const box = new THREE.Box3(), v = new THREE.Vector3();
         for (let i = rg.start; i < rg.start + rg.count; i += 3) { const o = idx[i] * 3; box.expandByPoint(v.set(pos[o], pos[o + 1], pos[o + 2])); }
-        box.expandByScalar(0.5); if(geo.attributes.aRig) box.expandByScalar(10); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        box.expandByScalar(0.5); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
         const m = new THREE.Mesh(g, this.mats[key].main); m.renderOrder = order[key]; m.userData = { key, zone: rg.zone }; m.matrixAutoUpdate = false;
         m.onBeforeRender = (r, s, c, gg, mat) => { const zp = this.zoneProbe[rg.zone]; if (!zp || this._probing || !mat.uniforms.uProbe) return; U.uProbe.value = zp.tex; U.uProbePos.value.copy(zp.pos); U.uProbeMin.value.copy(zp.min); U.uProbeMax.value.copy(zp.max); U.uProbeLum.value = zp.lum; mat.uniformsNeedUpdate = true; };
         this.scene.add(m); this.meshes.push(m);
@@ -133,7 +120,6 @@ export class Pipeline {
         { uCam: U.uCam, uTime: U.uTime, uRes: U.uRes, uSunDir: U.uSunDir, uSunE: U.uSunE, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP });
       this.motes = new THREE.Points(g, mat); this.motes.frustumCulled = false; this.motes.renderOrder = 30; this.scene.add(this.motes);
     }
-    if(meta.landingDisplay) this.landing = attachLandingDisplay(this.scene,U);
     this._shadow();
     this._probes();
   }
@@ -222,7 +208,7 @@ export class Pipeline {
     this.fx = {
       ssao: fs(S.ssaoFrag, { ...recon, uNormal: u(null), uProj: u(new THREE.Matrix4()), uRes: u(new THREE.Vector2()), uRadius: u(0.75) }, { AO_TAPS: q.aoTaps }),
       aoBlur: fs(S.aoBlurFrag, { uTex: u(null), uDir: u(new THREE.Vector2()) }),
-      vol: fs(S.volFrag, { ...recon, uCam: U.uCam, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNoise: U.uNoise, uFlash: U.uFlash, uFlashPos: U.uFlashPos, uFlashDir: U.uFlashDir, uDustLoad: U.uDustLoad, uDensity: u(0.0040) }, { VOL_STEPS: q.volSteps }),
+      vol: fs(S.volFrag, { ...recon, uCam: U.uCam, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNoise: U.uNoise, uFlash: U.uFlash, uFlashPos: U.uFlashPos, uFlashDir: U.uFlashDir, uDensity: u(0.0040) }, { VOL_STEPS: q.volSteps }),
       volBlur: fs(S.volBlurFrag, { uTex: u(null), uDepth: U.uDepth, uDir: u(new THREE.Vector2()), uNearFar: U.uNearFar }),
       comp: fs(S.compositeFrag, { ...recon, ...light, uScene: u(null), uVol: u(null), uReflWater: u(null), uCam: U.uCam, uRes: U.uRes, uReflOn: U.uReflOn, uVolOn: u(1), uBounce: U.uBounce, uReflIdx: u(-1), uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNearFar: U.uNearFar }),
       taa: fs(S.taaFrag, { uCur: u(null), uHist: u(null), uDepth: U.uDepth, uReproj: u(new THREE.Matrix4()), uTexel: u(new THREE.Vector2()), uBlend: u(0.9) }),
@@ -234,20 +220,18 @@ export class Pipeline {
   }
 
   setQuality(q) {
-    const before = this.q.shadowSize, previousProbeSize = this.q.probeSize; Object.assign(this.q, { probeSize: 192 }, q);
+    const before = this.q.shadowSize; Object.assign(this.q, q);
     if (this.world) {
       const key = [this.q.shadowTaps, this.q.aoTaps, this.q.volSteps].join();
       if (key !== this._qk) { this._qk = key; this._buildMaterials(); }
       if (before !== this.q.shadowSize) this._shadow();
-      if (previousProbeSize !== this.q.probeSize) this._probes();
     }
     this._alloc();
   }
 
   _pass(name) {
-    for (const m of this.meshes) { const mat = this.mats[m.userData.key][name]; m.visible = !!mat && !(name === 'shadow' && m.geometry.attributes.aRig); if (mat) m.material = mat; }
+    for (const m of this.meshes) { const mat = this.mats[m.userData.key][name]; m.visible = !!mat; if (mat) m.material = mat; }
     this.sky.visible = name === 'main' || name === 'refl' || name === 'probe';
-    this.landing?.setPass(name);
     if (this.motes) this.motes.visible = name === 'main' && this.q.motes !== 0;
   }
   _fs(mat, target) { this.fsMesh.material = mat; this.r.setRenderTarget(target); this.r.render(this.fsScene, this.fsCam); }
@@ -269,29 +253,10 @@ export class Pipeline {
     this.shadowRT = mkRT(SZ, true); this.shadowDRT = mkRT(Math.min(2048, SZ / 2), false);
     this._pass('shadow');
     for (const t of [this.shadowRT, this.shadowDRT]) { r.setRenderTarget(t); r.clear(true, true, false); r.render(this.scene, cam); }
-    // The landing needs centimetre-scale shadow detail. A second static
-    // orthographic view covers the kilometre of terrain beyond that map.
-    if (this.world.groups.talus) {
-      const cliffCam = new THREE.OrthographicCamera(-650,650,650,-650,1,1600);
-      const centre = new THREE.Vector3(0,90,-65);
-      cliffCam.position.copy(centre).addScaledVector(sun,800);
-      cliffCam.lookAt(centre);
-      cliffCam.updateMatrixWorld();
-      this.cliffShadowRT?.dispose();
-      this.cliffShadowRT = mkRT(Math.min(SZ,2048),true);
-      r.setRenderTarget(this.cliffShadowRT);
-      r.clear(true,true,false);
-      r.render(this.scene,cliffCam);
-      U.uCliffShadow.value = this.cliffShadowRT.depthTexture;
-      U.uCliffShadowM.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1)
-        .multiply(cliffCam.projectionMatrix).multiply(cliffCam.matrixWorldInverse);
-    } else {
-      U.uCliffShadow.value = this.shadowRT.depthTexture;
-    }
     r.setRenderTarget(null);
     U.uShadow.value = this.shadowRT.depthTexture; U.uShadowD.value = this.shadowDRT.depthTexture;
     U.uShadowM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
-    U.uShadowP.value.set(mx[0] - mn[0], mx[1] - mn[1], cam.far - cam.near, 0.0047); U.uShadowT.value.set(1 / SZ, 1 / SZ);
+    U.uShadowP.value.set(mx[0] - mn[0], mx[1] - mn[1], cam.far - cam.near, 0.0085); U.uShadowT.value.set(1 / SZ, 1 / SZ);
     this.shadowInfo = { size: SZ, texel: [(mx[0] - mn[0]) / SZ, (mx[1] - mn[1]) / SZ] };
   }
 
@@ -304,10 +269,9 @@ export class Pipeline {
       if (!z.built) return;
       const pos = new THREE.Vector3(...z.probe), b = z.bounds; let lum = 0.1;
       if (P) { const ix = (c, i) => Math.max(0, Math.min(P.dims[i] - 1, Math.floor((c - P.min[i]) / (P.max[i] - P.min[i]) * P.dims[i]))); const o = (ix(pos.x, 0) + P.dims[0] * (ix(pos.y, 1) + P.dims[1] * ix(pos.z, 2))) * 4; lum = Math.max(0.01, 0.2126 * hf(d[o]) + 0.7152 * hf(d[o + 1]) + 0.0722 * hf(d[o + 2])); }
-      const crt = new THREE.WebGLCubeRenderTarget(this.q.probeSize || 192, { type: HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+      const crt = new THREE.WebGLCubeRenderTarget(192, { type: HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
       const cc = new THREE.CubeCamera(0.1, 400, crt); cc.position.copy(pos); cc.update(r, this.scene);
-      this.zoneProbe[zi]?.target.dispose();
-      this.zoneProbe[zi] = { target: crt, tex: crt.texture, pos, min: new THREE.Vector3(b[0], b[1], b[2]), max: new THREE.Vector3(b[3], b[4], b[5]), lum };
+      this.zoneProbe[zi] = { tex: crt.texture, pos, min: new THREE.Vector3(b[0], b[1], b[2]), max: new THREE.Vector3(b[3], b[4], b[5]), lum };
     });
     r.setRenderTarget(null); this._probing = false;
     const first = this.zoneProbe.find(Boolean); if (first) U.uProbe.value = first.tex;
@@ -343,7 +307,7 @@ export class Pipeline {
   _cull() {}
   render(camera, dt) {
     const r = this.r, U = this.U, T = this.T, fx = this.fx, q = this.q, o = this.opts;
-    this.time += dt; this.frame++; U.uTime.value = this.time; this.landing?.update(this.time);
+    this.time += dt; this.frame++; U.uTime.value = this.time;
     U.uBounce.value = o.bounce; U.uReflOn.value = q.refl ? 1 : 0; U.uReflY.value = o.reflY;
     U.uFlash.value.x += ((o.flash ? 85 : 0) - U.uFlash.value.x) * Math.min(1, dt * 14);
     if (U.uFlash.value.x < 0.05) U.uFlash.value.x = 0;
@@ -438,4 +402,3 @@ export class Pipeline {
     this._fs(fx.final, null);
   }
 }
-

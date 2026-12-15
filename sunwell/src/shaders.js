@@ -1,5 +1,4 @@
 // src/shaders.js — all GLSL (ES 3.00). Materials are THREE.RawShaderMaterial with glslVersion GLSL3.
-import { RIG, BLADE_SHADOW } from './wing-motion.js';
 import { SKY, MATS, MAT, H } from '../world/defs.js';
 const fl = (x) => Number(x).toFixed(4);
 const v3 = (a) => `vec3(${a.map((x) => x.toFixed(4)).join(',')})`;
@@ -64,42 +63,12 @@ float shadow1(vec3 P){
   if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) return 1.0;
   return texture(uShadow, vec3(s.xy, s.z - 0.06 / uShadowP.z));
 }
-// Continuous five-texel tent, evaluated with nine bilinear depth comparisons.
-void tentAxis(float f, out vec3 w, out vec3 offset){
-  w = vec3(4.0 - 3.0*f, 7.0, 1.0 + 3.0*f);
-  offset = vec3(-2.0, 0.0, 2.0) + vec3(3.0 - 2.0*f, 3.0 + f, f) / w;
-}
-float floorShadow(vec3 s, float bias){
-  vec2 pixel = s.xy / uShadowT + 0.5;
-  vec2 base = (floor(pixel) - 0.5) * uShadowT;
-  vec3 wx, wy, dx, dy;
-  tentAxis(fract(pixel.x), wx, dx);
-  tentAxis(fract(pixel.y), wy, dy);
-  // The receiver is a horizontal plane. Compare at its depth under each tap.
-  vec3 X = uShadowM[0].xyz, Z = uShadowM[2].xyz;
-  vec3 plane = cross(X, Z);
-  vec2 slope = -plane.xy / plane.z;
-  float sum = 0.0;
-  for(int j=0; j<3; ++j) for(int i=0; i<3; ++i){
-    vec2 uv = base + vec2(dx[i], dy[j]) * uShadowT;
-    sum += wx[i] * wy[j] * texture(uShadow, vec3(uv, s.z + dot(slope, uv - s.xy) - bias));
-  }
-  return sum / 144.0;
-}
 float sunShadow(vec3 P, vec3 N, float noise){
   float ndl = sat(dot(N, uSunDir));
   vec3 s = (uShadowM * vec4(P + N * (0.018 + 0.05 * (1.0 - ndl)), 1.0)).xyz;
   if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) return 1.0;
   float phi = noise * 6.2831853, bias = 0.022 / uShadowP.z;
 #ifdef SHADOW_TAPS
-  // On broad horizontal receivers, depth varies across a shadow texel.
-  // Include its footprint in the bias so the floor cannot stripe itself at mobile resolution.
-  if (N.y > 0.95) {
-    float texelMetres = length(uShadowT * uShadowP.xy);
-    float slope = sqrt(max(0.0, 1.0 - ndl * ndl)) / max(ndl, 0.2);
-    bias += texelMetres * slope / uShadowP.z;
-    if (N.y > 0.9999 && P.y < 0.05) return floorShadow(s, bias);
-  }
   vec2 inv = 1.0 / uShadowP.xy; float srm = uShadowP.w * 26.0, bd = 0.0, bn = 0.0;   // search radius in metres
   for (int i = 0; i < 8; i++) { float d = texture(uShadowD, s.xy + vogel(i, 8, phi) * srm * inv).r; if (d < s.z - bias) { bd += d; bn += 1.0; } }
   if (bn < 0.5) return texture(uShadow, vec3(s.xy, s.z - bias));
@@ -176,12 +145,9 @@ export const worldVert = /* glsl */`
 in vec3 position; in vec4 aNrm; in vec2 uv; in vec2 aLM; in vec4 aMT; in vec4 aLight; in vec4 aLdir;
 uniform mat4 viewMatrix, projectionMatrix; uniform float uTime;
 out vec3 vP; out vec3 vN; out vec2 vUv; out vec2 vLM; flat out float vMat; out vec3 vTint; out vec3 vIrr; out vec3 vLd; out float vWet;
-${RIG}
-void main(){ vec3 P = position, normal=aNrm.xyz;
-  animateRig(P,normal);
-  if(aRig>=6. && uHover.w>.53){gl_Position=vec4(2.,2.,2.,1.);return;}
+void main(){ vec3 P = position;
 ${WIND}
-  vP = P; vN = normal; vWet = aNrm.w; vUv = uv; vLM = aLM; vMat = aMT.x; vTint = aMT.yzw / 127.5; vIrr = aLight.rgb; vLd = aLdir.xyz; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
+  vP = P; vN = aNrm.xyz; vWet = aNrm.w; vUv = uv; vLM = aLM; vMat = aMT.x; vTint = aMT.yzw / 127.5; vIrr = aLight.rgb; vLd = aLdir.xyz; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
 #ifdef DECAL
   bool bronze = (int(aMT.x + 0.5) & 7) == 2;
 #ifdef DECAL_MUL
@@ -212,20 +178,13 @@ const CONTACT = /* glsl */`
 #ifdef PASS_MAIN
 uniform sampler2D uDepth; uniform mat4 uInvProj; uniform mat4 uProj;
 // short screen-space ray towards the sun: grounds pebbles, leaves and other detail the shadow map cannot resolve
-float contactShadow(vec3 P, vec3 Ng, float noise, float dist){
+float contactShadow(vec3 P, float noise, float dist){
   float reach = min(0.22, 0.04 + dist * 0.03); if (dist > 22.0) return 1.0;
   vec3 a = (viewMatrix * vec4(P, 1.0)).xyz, dv = mat3(viewMatrix) * uSunDir * reach; float occ = 0.0;
   for (int i = 0; i < 8; i++) {
     vec3 q = a + dv * ((float(i) + 0.35 + noise) / 8.0);
     vec4 c = uProj * vec4(q, 1.0); vec2 u = c.xy / c.w * 0.5 + 0.5; if (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) break;
-    ivec2 size = textureSize(uDepth, 0);
-    ivec2 pixel = clamp(ivec2(u * vec2(size)), ivec2(0), size - 1);
-    float d = texelFetch(uDepth, pixel, 0).r;
-    vec2 center = (vec2(pixel) + 0.5) / vec2(size);
-    vec4 s = uInvProj * vec4(center * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
-    vec3 hit = s.xyz / s.w;
-    if (dot(hit - a, mat3(viewMatrix) * Ng) < 0.004) continue;
-    float sz = hit.z;
+    float d = texture(uDepth, u).r; vec4 s = uInvProj * vec4(u * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); float sz = s.z / s.w;
     float dz = sz - q.z;                           // > 0: something is in front of the ray point
     if (dz > 0.006 + 0.0015 * dist && dz < 0.10 + 0.02 * dist) occ = max(occ, 1.0 - float(i) / 10.0);
   }
@@ -249,9 +208,8 @@ vec3 modelUV(int slot, vec2 uv, out vec2 gx, out vec2 gy){
 }
 `;
 export const worldFrag = /* glsl */`
-${COMMON}${VARY}${LIGHTFN}${WAKEFN}${CONTACT}${MODELFN}${BLADE_SHADOW}
-uniform sampler2DShadow uCliffShadow; uniform mat4 uCliffShadowM;
-uniform sampler2DArray uTexA; uniform sampler2DArray uTexN; uniform float uRep[${MATS.length}]; uniform float uMetal[${MATS.length}]; uniform float uRelief[${MATS.length}]; uniform float uParallax; uniform sampler2D uPadSun; uniform float uHasPadSun; uniform float uLandingActive;
+${COMMON}${VARY}${LIGHTFN}${WAKEFN}${CONTACT}${MODELFN}
+uniform sampler2DArray uTexA; uniform sampler2DArray uTexN; uniform float uRep[${MATS.length}]; uniform float uMetal[${MATS.length}]; uniform float uRelief[${MATS.length}]; uniform float uParallax;
 uniform sampler2D uAO; uniform sampler2D uReflFloor; uniform float uReflOn; uniform float uReflY; uniform float uJoint[${MATS.length}];
 // coursed blocks on a plane: p in metres. returns signed distance to the nearest joint along each axis, and the block's id
 vec4 blocksAt(vec2 p, vec2 size, float stagger){
@@ -274,12 +232,6 @@ void main(){
   vec3 Ng = normalize(vN);
   vec3 Vv = cameraPosition - vP; float dist = length(Vv); vec3 V = Vv / dist;
   vec2 uv = mdl ? vUv : vUv / uRep[layer];
-  bool landingStone = !mdl && (layer == ${MAT.PAD} || layer == ${MAT.FLOOR}) && Ng.y > 0.55;
-  if (landingStone) {
-    // A shared, gently warped world projection continues across every fan triangle and step.
-    vec2 warp = texture(uNoise, vP.xz * 0.0081).rg - 0.5;
-    uv = (vP.xz + warp * 0.85) / uRep[layer];
-  }
   // ---- masonry: every block and slab is its own piece (own stretch of the photograph, own tone), with a real joint between
   float jt = mdl ? 0.0 : uJoint[layer], jm = 0.0, jtone = 0.5, jdist = 1.0; vec3 jtilt = vec3(0.0); vec2 jid = vec2(0.0), joff = vec2(0.0);
   float rxz = length(vP.xz); vec3 rad = vec3(vP.x, 0.0, vP.z) / max(rxz, 1e-3), tan_ = vec3(-rad.z, 0.0, rad.x);
@@ -326,9 +278,20 @@ void main(){
     ar = textureGrad(uModelA, mu, mgx, mgy); vec4 mn = textureGrad(uModelN, mu, mgx, mgy);
     nh = vec4(mn.rg, 0.5, mn.a); mMetal = mn.b;
     ar.rgb *= 0.88 + 0.24 * (m1.r * 0.6 + m2.g * 0.4);   // a whisper of world tone so it sits in the same weather
-    // Retain the scan's mineral pattern; a modest buff tint ties the talus to the cliff.
-    ar.rgb = mix(vec3(lum(ar.rgb)),ar.rgb,.52) * vec3(1.78,1.58,1.25);
-
+    // a scan set many times larger than life runs out of texels: real rock grain in world space carries the surface between them
+    vec3 gA = texture(uTexA, vec3(mp / 7.0, ${fl(MAT.ROCK)})).rgb, gB = texture(uTexA, vec3(mp / 1.9 + 0.43, ${fl(MAT.ROCK)})).rgb, gM = textureLod(uTexA, vec3(mp / 7.0, ${fl(MAT.ROCK)}), 9.0).rgb;
+    float gk = dot(gA, vec3(0.333)) / max(dot(gM, vec3(0.333)), 0.02), gk2 = dot(gB, vec3(0.333)) / max(dot(gM, vec3(0.333)), 0.02);
+    ar.rgb *= mix(1.0, gk, 0.42) * mix(1.0, gk2, 0.30 * (1.0 - smoothstep(30.0, 140.0, dist)));
+    vec4 gN = texture(uTexN, vec3(mp / 7.0, ${fl(MAT.ROCK)})); nh.rg = clamp(nh.rg + (gN.rg - 0.5) * 0.55, 0.0, 1.0);
+    // desert varnish: dark mineral streaks run down the steep faces of the cliff, broad ones and fine ones, never on ledges
+    if (vP.y > ${fl(H.Y_TOP + 2.0)}) { ar.rgb *= vec3(1.75, 1.85, 2.0);   // out in the sun the rock is the brightest thing in view, and nearly neutral
+      float along = dot(vP.xz, vec2(-Ng.z, Ng.x)) + vP.y * 0.04;
+      float v1 = texture(uNoise, vec2(along * 0.011, vP.y * 0.0011 + 0.3)).r, v2 = texture(uNoise, vec2(along * 0.047 + 0.5, vP.y * 0.004)).g, v3 = texture(uNoise, vec2(along * 0.19, vP.y * 0.012 + 0.7)).b;
+      float steep = 1.0 - smoothstep(0.35, 0.75, abs(Ng.y)), vs = smoothstep(0.48, 0.80, v1 * 0.5 + v2 * 0.32 + v3 * 0.18 + m1.b * 0.12);
+      ar.rgb *= mix(vec3(1.0), vec3(0.72, 0.66, 0.60), vs * steep * 0.5);
+      // bedding: the rock is laid down in beds, some paler, some rustier, that wander a little as they cross the face
+      float bd = texture(uNoise, vec2(vP.y * 0.0105 + (m1.r - 0.5) * 0.05, 0.37)).r, bd2 = texture(uNoise, vec2(vP.y * 0.047 + (m2.g - 0.5) * 0.03, 0.81)).g;
+      ar.rgb *= mix(vec3(0.86, 0.80, 0.72), vec3(1.10, 1.07, 1.02), bd * 0.65 + bd2 * 0.35); ar.rgb *= 1.0 + 0.10 * (v2 - 0.5) * steep; }
   } else {
     ar = textureGrad(uTexA, vec3(uv, fl), gx, gy); nh = textureGrad(uTexN, vec3(uv, fl), gx, gy);
     // ---- break up the tiling: a much larger copy of the same layer drifts the value, world noise drifts the tone
@@ -336,7 +299,7 @@ void main(){
     ar.rgb *= mix(vec3(1.0), big / max(mean, vec3(0.02)), 0.30);
     ar.rgb *= 0.84 + 0.32 * (m1.r * 0.6 + m2.g * 0.4);
   }
-  bool cliffRock = layer == ${MAT.ROCK} && vP.y > ${fl(H.Y_TOP - 13.0)}, ground = (layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.SAND}) && Ng.y > 0.55;
+  bool cliffRock = layer == ${MAT.ROCK} && vP.y > ${fl(H.Y_TOP + 0.4)}, ground = (layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.SAND}) && Ng.y > 0.55;
   if (!mdl && (cliffRock || ground)) {
     // one photograph would repeat across a surface this size. Two more copies of it, turned and at other sizes, are mixed
     // in by world noise that never repeats, and the tone drifts over tens of metres, so no patch can be found again
@@ -344,18 +307,11 @@ void main(){
     float along = atan(vP.z, vP.x) * 70.0;
     vec2 nq = cliffRock ? vec2(along * 0.0047, vP.y * 0.0051 + 0.2) : vP.xz * 0.0113 + 0.2;
     vec3 q1 = texture(uNoise, nq).rgb, q2 = texture(uNoise, nq * 3.7 + 0.4).rgb;
-    mat2 turnB = mat2(0.80, -0.60, 0.60, 0.80), turnC = mat2(0.55, 0.835, -0.835, 0.55);
-    vec2 ub = turnB * uv * 0.41 + 0.31, uc = turnC * uv * 1.73 + 0.67;
+    vec2 ub = mat2(0.80, -0.60, 0.60, 0.80) * uv * 0.41 + 0.31, uc = mat2(0.55, 0.835, -0.835, 0.55) * uv * 1.73 + 0.67;
     vec3 mean = textureLod(uTexA, vec3(uv, fl), 9.0).rgb;
     float kb = smoothstep(0.38, 0.62, q1.r * 0.65 + q2.g * 0.35), kc = smoothstep(0.42, 0.60, q1.g * 0.55 + q2.b * 0.45);
-    vec2 dxB = turnB * gx * 0.41, dyB = turnB * gy * 0.41;
-    vec4 normalB = textureGrad(uTexN, vec3(ub, fl), dxB, dyB);
-    normalB.rg = transpose(turnB) * (normalB.rg - 0.5) + 0.5;
-    ar = mix(ar, textureGrad(uTexA, vec3(ub, fl), dxB, dyB), kb * 0.75); nh = mix(nh, normalB, kb * 0.75);
-    vec2 dxC = turnC * gx * 1.73, dyC = turnC * gy * 1.73;
-    vec4 normalC = textureGrad(uTexN, vec3(uc, fl), dxC, dyC);
-    normalC.rg = transpose(turnC) * (normalC.rg - 0.5) + 0.5;
-    ar = mix(ar, textureGrad(uTexA, vec3(uc, fl), dxC, dyC), kc * 0.55); nh = mix(nh, normalC, kc * 0.55);
+    ar = mix(ar, texture(uTexA, vec3(ub, fl)), kb * 0.75); nh = mix(nh, texture(uTexN, vec3(ub, fl)), kb * 0.75);
+    ar = mix(ar, texture(uTexA, vec3(uc, fl)), kc * 0.55); nh = mix(nh, texture(uTexN, vec3(uc, fl)), kc * 0.55);
     ar.rgb *= mix(vec3(1.0), texture(uTexA, vec3(ub * 0.23 + 0.11, fl)).rgb / max(mean, vec3(0.02)), cliffRock ? 0.35 : 0.45) * (0.90 + 0.20 * q1.b);
   }
   vec3 albedo = ar.rgb; float rough = ar.a, height = nh.b, cav = nh.a;
@@ -368,29 +324,6 @@ void main(){
   float streak = texture(uNoise, vec2(atan(vP.z, vP.x) * rxz * 0.55, vP.y * 0.035)).r;
   float leak = wallish * smoothstep(0.50, 0.82, streak * 0.75 + m1.g * 0.45) * (jt > 0.5 ? 1.0 : 0.0);
   albedo *= 1.0 - 0.30 * leak;
-  if (!mdl && layer == ${MAT.SMOOTH} && Ng.y > -0.55 && vP.y > 16.0) {
-    // Follow the curved pours around the opening. Dirt settles at the two
-    // existing changes of level and the exposed shoulders bleach in the sun.
-    float radius = length(vP.xz);
-    float joint = min(abs(radius - 49.2), abs(radius - 41.8));
-    float dirt = 1.0 - smoothstep(0.03, 0.32 + 0.17 * m2.r, joint);
-    float patina = smoothstep(0.22, 0.77, 0.64 * m1.b + 0.36 * m2.g);
-    albedo *= mix(vec3(0.92, 0.86, 0.76), vec3(1.05, 1.02, 0.98), patina)
-              * (1.0 - dirt * 0.30);
-  }
-  if (!mdl && layer == ${MAT.ROCK}) {
-    // Warped beds remain continuous through adjoining faces. Varnish survives
-    // on steep sheltered surfaces while exposed shoulders catch pale dust.
-    float bedY = vP.y + 0.065*vP.x - 0.035*vP.z;
-    float drift = texture(uNoise, vP.xz*0.021).g;
-    vec2 bedUV = vec2(dot(vP.xz,vec2(.034,.022)), bedY*.18 + drift*.47);
-    vec4 beds = texture(uNoise,bedUV);
-    float seam = (1.0-smoothstep(.045,.15,abs(beds.r-.48))) * smoothstep(.32,.68,beds.b);
-    float varnish = (1.-smoothstep(.15,.75,Ng.y))*smoothstep(.32,.72,.66*m1.b+.34*beds.g);
-    albedo *= mix(vec3(1.0),vec3(.76,.61,.49),varnish*.76);
-    albedo *= 1.-.22*seam;
-    rough = mix(rough,.92,.66);
-  }
   float foot = wallish * (1.0 - smoothstep(0.0, 1.5, vP.y - ${fl(H.Y_FLOOR)})) * (0.35 + 0.9 * m2.b) * step(vP.y, 6.0) * step(0.5, jt);
   albedo = mix(albedo, vec3(0.50, 0.42, 0.30) * (0.8 + 0.4 * m3.g), min(0.55, foot * 0.6));
   albedo *= 1.0 - 0.55 * jm * (1.0 - upf);  rough = mix(rough, 0.95, jm);
@@ -417,89 +350,41 @@ void main(){
     bool floorish = layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK};
     lvl += 0.22 * (1.0 - smoothstep(0.0, 7.0, abs(rxz - ${fl(H.STEPS[0][0] + 2.0)})));                                   // sand carried off the disc lies thick round its edge
     sand = floorish ? smoothstep(0.44, 0.86, lvl + jm * 0.30) * 0.94 : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
-    if (layer == ${MAT.HULL} || layer == ${MAT.MACH}) {
-      // Wind cleans the broad panels; the shoulder casting shelters a band of fine dirt.
-      vec2 rel = vP.xz - vec2(-3.2, 1.4);
-      float side = abs(dot(rel, vec2(cos(-2.05), -sin(-2.05))));
-      float fore = dot(rel, vec2(sin(-2.05), cos(-2.05)));
-      float sheltered = (1.0 - smoothstep(0.10, 0.52, abs(side - 1.02)))
-                      * smoothstep(-2.4, -1.6, fore) * (1.0 - smoothstep(0.2, 0.85, fore))
-                      * smoothstep(2.5, 3.0, vP.y);
-      sand *= 0.22;
-      albedo *= 1.0 - sheltered * (0.13 + 0.12 * m2.r);
-      rough = mix(rough, 0.84, sheltered * 0.45);
-      if (layer == ${MAT.HULL} && vTint.b > vTint.r + 0.035) rough = mix(rough, 0.56, 0.55);
-    }
-    if (landingStone) {
-      float hollow = (0.5 - height) * 0.16;
-      // Broad scoured islands expose the stone. Fine wind streaks break up
-      // their margins where the sand is too thin to hide the substrate.
-      float sweep = texture(uNoise, q * vec2(0.023, 0.094) + m1.rg * 0.13).b;
-      float deposit = 0.12 * tongues + 0.52 * m1.g + 0.26 * m2.r + 0.10 * sweep + hollow;
-      float cover = smoothstep(0.33, 0.69, deposit);
-      sand = mix(0.22, 0.76, cover);
-      albedo *= mix(vec3(0.91, 0.85, 0.76), vec3(1.04, 1.01, 0.96), smoothstep(0.28, 0.70, m1.b * 0.72 + m2.g * 0.28));
-      N = normalize(mix(Ng, N, 0.35 + 0.20 * near));
-      rough = clamp(rough, 0.76, 0.95);
-      pshadow = mix(pshadow, 1.0, sand);
+    if (layer == ${MAT.PAD}) {   // the disc: packed sand, paler where the wind has scoured it, darker where it has settled deep; no edges anywhere
+      sand = 0.0;
+      float cl = texture(uNoise, vP.xz * 0.0125 + 0.21).r * 0.55 + texture(uNoise, q * vec2(0.021, 0.06)).g * 0.30 + m2.r * 0.15;
+      float pale = smoothstep(0.34, 0.70, cl), sweep = texture(uNoise, q * vec2(0.008, 0.19) + 0.7).b;
+      albedo *= mix(0.86, 1.10, pale) * (0.95 + 0.10 * sweep) * mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pale);
+      rough = mix(0.96, 0.88, pale);
+      // where the wind has scoured hardest the old stone shows through: worn, stained, pitted, a shade darker than the sand
+      vec2 su = vP.xz / ${fl(MATS[MAT.FLOOR].rep)}, su2 = mat2(0.80, -0.60, 0.60, 0.80) * su * 0.43 + 0.3; float sk = smoothstep(0.4, 0.6, texture(uNoise, vP.xz * 0.011 + 0.5).g);
+      vec3 stA = mix(texture(uTexA, vec3(su, ${fl(MAT.FLOOR)})).rgb, texture(uTexA, vec3(su2, ${fl(MAT.FLOOR)})).rgb, sk), stM = textureLod(uTexA, vec3(su, ${fl(MAT.FLOOR)}), 9.0).rgb;
+      vec3 stN = mix(texture(uTexN, vec3(su, ${fl(MAT.FLOOR)})).xyz, texture(uTexN, vec3(su2, ${fl(MAT.FLOOR)})).xyz, sk) * 2.0 - 1.0;
+      float bare = smoothstep(0.58, 0.66, cl + 0.16 * (m3.r - 0.5) + 0.10 * (dot(stA, vec3(0.333)) / max(dot(stM, vec3(0.333)), 0.02) - 1.0)) * 0.9;
+      vec3 stone = vec3(0.455, 0.40, 0.315) * mix(vec3(1.0), stA / max(stM, vec3(0.02)), 1.0) * (0.86 + 0.28 * m1.g) * mix(1.0, 0.80, smoothstep(0.55, 0.8, m2.b));
+      // it was laid in great slabs: their joints, long since packed with sand, show as pale lines with a worn dark lip
+      vec2 sl = mat2(0.92, -0.39, 0.39, 0.92) * vP.xz / vec2(4.6, 3.1) + 0.04 * (m2.rg - 0.5), sf = abs(fract(sl) - 0.5), sid = floor(sl);
+      float jd = (0.5 - max(sf.x, sf.y)) * 3.1, jline = 1.0 - smoothstep(0.012, 0.035, jd), jlip = (1.0 - smoothstep(0.035, 0.10, jd)) * (1.0 - jline);
+      stone *= (0.90 + 0.20 * hash12(sid)) * (1.0 - 0.22 * jlip); stone = mix(stone, albedo * 1.04, jline * 0.85);
+      albedo = mix(albedo, stone, bare); rough = mix(rough, 0.72, bare);
+      N = normalize(mix(N, Ng + stN.xzy * vec3(0.55, 0.0, 0.55), bare));
+      // wind ripples in the sand that remains: fine ones underfoot, broad low ones that carry across the disc
+      float sandy = 1.0 - bare, wob = texture(uNoise, q * 0.07).r;
+      float rp = sin(q.x * 31.0 + wob * 16.0) * (1.0 - smoothstep(3.0, 16.0, dist)) * 0.7;
+      float rp2 = sin(q.x * 5.2 + wob * 9.0 + texture(uNoise, q * 0.013).g * 12.0) * (1.0 - smoothstep(30.0, 110.0, dist)) * smoothstep(0.25, 0.6, texture(uNoise, q * vec2(0.006, 0.02) + 0.4).b);
+      N = normalize(N + vec3(wd.x, 0.0, wd.y) * (rp * 0.16 + rp2 * 0.22) * sandy); albedo *= 1.0 + (0.10 * rp2 + 0.07 * rp) * sandy;
     }
     vec2 sau = vP.xz / ${fl(MATS[MAT.SAND].rep)}, sau2 = mat2(0.80, -0.60, 0.60, 0.80) * sau * 0.47 + 0.3; float sak = smoothstep(0.38, 0.62, texture(uNoise, vP.xz * 0.017 + 0.9).r);
     vec4 sa = mix(texture(uTexA, vec3(sau, ${fl(MAT.SAND)})), texture(uTexA, vec3(sau2, ${fl(MAT.SAND)})), sak);
-    vec3 sandColor = landingStone
-      ? mix(vec3(0.54, 0.444, 0.320), sa.rgb, 0.45 + near * 0.12) * (0.96 + 0.08 * m2.r)
-      : sa.rgb * (0.86 + 0.28 * m2.r);
-    // Wind-blown sand travels along the receiver. Both fans inherit the
-    // receiver's perspective, surface relief and the moving blade shadows.
-    if (uLandingActive>.5 && landingStone && distance(vP.xz,vec2(-3.2,1.4))<25. && uHover.y>.004) {
-      vec2 craft=transpose(mat2(-.461073,.887362,-.887362,-.461073))*(vP.xz-vec2(-3.2,1.4));
-      float span=abs(craft.x), across=craft.y+.12*span, width=1.2+.21*span;
-      float fan=smoothstep(1.7,4.8,span)*(1.-smoothstep(15.,24.,span))*(1.-smoothstep(.36,1.,abs(across)/width));
-      vec2 flow=vec2(span*.12-uTime*.78,across*.61+.32*m2.r);
-      float grains=texture(uNoise,flow).r*.68+texture(uNoise,flow*2.47+vec2(.31,-uTime*.09)).g*.32;
-      float wash=fan*smoothstep(.01,.129,uHover.y)*smoothstep(.34,.66,grains);
-      sand=mix(sand,.99,wash*.75);
-      sandColor*=1.+wash*.15;
-    }
-    albedo = mix(albedo, sandColor, sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
-    if (landingStone) {
-      float radius = length(vP.xz);
-      float groove = min(abs(radius - 46.8), min(abs(radius - 50.0), abs(radius - 53.2)));
-      float aa = max(fwidth(radius), 0.015);
-      float seam = (1.0 - smoothstep(0.025, 0.055 + aa, groove)) * min(1.0, 0.10 / aa);
-      albedo *= 1.0 - seam * (0.52 - 0.36 * sand);
-    }
+    albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
-    if (layer == ${MAT.SAND}) {   // ridges survive only in deeper deposits
-
+    if (layer == ${MAT.SAND}) {   // wind ripples on the drifts
       float rp = sin(q.x * 38.0 + texture(uNoise, q * 0.09).r * 14.0) * (1.0 - smoothstep(3.0, 16.0, dist));
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10); albedo *= 1.0 + 0.025 * rp;
+      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10); albedo *= 1.0 + 0.05 * rp;
     }
-  }
-  if (landingStone && distance(vP.xz, vec2(-3.2, 1.4)) < 4.4) {
-    // Compacted grains are slightly darker under each pad and relax beyond its rim.
-    vec2 rel = vP.xz - vec2(-3.2, 1.4);
-    vec2 local = mat2(cos(-2.05), sin(-2.05), -sin(-2.05), cos(-2.05)) * rel;
-    local.x = abs(local.x);
-    float radius = min(distance(local, vec2(2.3, 2.7)), distance(local, vec2(2.1, -2.5)));
-    float pressed = 1.0 - smoothstep(0.34, 0.43 + 0.025 * m3.r, radius);
-    albedo *= 1.0 - pressed * 0.17;
-    rough = mix(rough, 0.84, pressed);
   }
   float NdV = max(dot(N, V), 1e-3);
   float metal = mdl ? mMetal : uMetal[layer];
-  if (layer == ${MAT.HULL} && !mdl) {
-    if (vTint.r < 0.66) {
-      // The folded blades have dark faces and a narrow sun-catching edge.
-      float edge = 1.0 - smoothstep(0.18, 0.72, abs(Ng.y));
-      albedo = mix(albedo * vec3(0.75, 0.77, 0.80), vec3(0.26, 0.245, 0.215), edge * 0.63);
-      rough = mix(0.52, 0.29, edge);
-      metal = mix(0.32, 0.76, edge);
-    } else {
-      // Dusty painted alloy across the cabin retains a broad, soft highlight.
-      metal = 0.16;
-      rough = clamp(rough, 0.49, 0.79);
-    }
-  }
   metal *= 1.0 - sand;
   vec3 F0 = mix(vec3(0.04), albedo, metal), diffC = albedo * (1.0 - metal);
   float ao = 1.0;
@@ -509,84 +394,18 @@ void main(){
   float aoc = ao * mix(1.0, cav, 0.8);
   // ---- direct sun
   float noise = ign(gl_FragCoord.xy), NdL = dot(N, uSunDir), sh = 0.0;
-  vec2 onPad = vP.xz - vP.y * uSunDir.xz / uSunDir.y;
-  vec2 padDx = dFdx(onPad) / 104.0, padDy = dFdy(onPad) / 104.0;
   if (NdL > 0.0 && dot(Ng, uSunDir) > -0.08) {
-    bool bakedPad = uHasPadSun > 0.5 && ground && vP.y < deckHeight + 0.12 && vP.y > -0.6 && max(abs(onPad.x), abs(onPad.y)) < 51.75;
-    if (uLandingActive>.5 && (mdl || cliffRock || (layer==${MAT.SAND} && vP.y>27. && rxz>95.))) {
-      vec3 coord=(uCliffShadowM*vec4(vP+Ng*.5,1.)).xyz;
-      sh=1.;
-      if(all(greaterThan(coord,vec3(0.))) && all(lessThan(coord,vec3(1.)))) {
-        vec2 pixel=1./vec2(textureSize(uCliffShadow,0));
-        sh=0.;
-        for(int i=0;i<6;i++){
-          sh+=texture(uCliffShadow,vec3(coord.xy+vogel(i,6,0.7)*pixel*1.4,coord.z-.00024));
-        }
-        sh/=6.;
-      }
-    } else if (bakedPad) {
-      vec2 lookup=onPad;
-      if(uLandingActive>.5 && distance(vP.xz,vec2(-3.2,1.4))<20.) lookup+=(deckHeight+uHover.z)*uSunDir.xz/uSunDir.y;
-      sh = textureGrad(uPadSun, lookup / 104.0 + 0.5, padDx, padDy).r;
-      if(uLandingActive>.5) sh*=movingWingSun(vP);
-    } else if (uLandingActive>.5 && ground && vP.y < deckHeight+.12 && distance(vP.xz,vec2(-3.2,1.4)) < 20.) {
-      // Low texture-limit devices still receive the moving silhouette on the pad.
-      vec2 local=transpose(mat2(-.461073,.887362,-.887362,-.461073))*
-          (vP.xz-vec2(-3.2,1.4)+(deckHeight+uHover.z+1.6-vP.y)*uSunDir.xz/uSunDir.y);
-      float hull=length(vec2(local.x/1.42,(local.y+.72)/5.7));
-      sh=smoothstep(.90,1.08,hull)*movingWingSun(vP);
-    } else {
-      sh = sunShadow(vP, Ng, noise);
+    sh = sunShadow(vP, Ng, noise);
 #ifdef PASS_MAIN
-      if (sh > 0.01) sh *= contactShadow(vP + Ng * 0.004, Ng, noise, dist);
+    if (sh > 0.01) sh *= contactShadow(vP + Ng * 0.004, noise, dist);
 #endif
-    }
   }
   vec3 sunL = uSunE * sh * mix(1.0, cav, 0.5) * pshadow;
-  if (landingStone) sunL *= .85;
   vec3 col = (diffC / PI + specGGX(N, V, uSunDir, rough, F0)) * sunL * max(NdL, 0.0);
   // ---- baked indirect (multi-bounce GI), tilted by the dominant direction so relief reads in the shade
   vec3 bIrr, bLd; baked(bIrr, bLd);
   float dk = max(0.15, 1.0 + 2.4 * dot(N - Ng, bLd));
-  vec3 irr = mix(vec3(0.010, 0.012, 0.016), bIrr * dk * vec3(0.88, 0.84, 0.79), uBounce);
-  bool masonry = !mdl && (layer == ${MAT.SMOOTH} || layer == ${MAT.WALL} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK});
-  if (masonry || landingStone) {
-    // Sand bounce falls away into the side halls. A face looking out of a recess
-    // sees more of the sunlit disc than its reveals and underside.
-    vec3 toPad = vec3(8.6, 0.0, 4.0) - vP;
-    float facing = max(0.0, dot(Ng, normalize(toPad + vec3(0.0, -0.1, 0.0))));
-    float reach = 1.0 - smoothstep(38.0, 107.0, length(toPad));
-    // Recessed soffits see a broad, directional return from the landing floor.
-    float soffit = masonry ? smoothstep(0.1, 0.9, -Ng.y) * reach * facing : 0.0;
-    irr += vec3(0.52, 0.34, 0.18) * soffit * uBounce;
-    float openFace = masonry ? facing * (0.40 + 0.60 * reach) : 0.35;
-    irr += uBounce * vec3(1.05, 0.64, 0.32) * openFace;
-    if (masonry) {
-      float reveal = 1.0 - smoothstep(86.0, 97.0, rxz);
-      float arc = 0.55 + 0.45 * dot(rad, normalize(vec3(-uSunDir.x, 0.0, -uSunDir.z)));
-      irr += vec3(0.98, 0.54, 0.25) * facing * reveal * (0.32 + 0.68*arc) * uBounce;
-    }
-    if (layer == ${MAT.SMOOTH}) {
-      float lip = 1.0 - smoothstep(38.0, 57.0, rxz);
-      irr += uBounce * vec3(1.32, 0.83, 0.43) * lip * facing;
-    }
-    if (masonry) {
-      float strata = 0.58 * m1.r + 0.42 * m2.b;
-      irr *= mix(0.94, 1.06, smoothstep(0.27, 0.73, strata));
-    }
-  }
-  // The old light maps contain shadows cast by the deleted stepped ceiling
-  // and the former cliff folds. Evaluate diffuse fill for these changed faces.
-  if (uLandingActive > .5 && layer == ${MAT.SMOOTH} && Ng.y < -.72 && vP.y > 5.) {
-    vec3 toLight = vec3(8.6,0.,4.) - vP;
-    float d2 = dot(toLight,toLight);
-    float disc = 1380.0/(1380.0+d2) * max(0.,dot(Ng,normalize(toLight)));
-    irr = mix(vec3(.012), vec3(.26,.21,.17) + vec3(3.1,2.07,1.28)*disc, uBounce);
-  }
-  if (cliffRock) {
-    float skyView = clamp(.52+.43*Ng.y,.16,.98);
-    irr = mix(vec3(.015),vec3(.76,.69,.59)*skyView + vec3(.23,.17,.11),uBounce);
-  }
+  vec3 irr = mix(vec3(0.010, 0.012, 0.016), bIrr * dk, uBounce);
   col += diffC * irr * aoc;
 #ifndef PASS_PROBE
   // ---- indirect specular
@@ -605,11 +424,7 @@ void main(){
   if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(vP, Lf); float nl = max(dot(N, Lf), 0.0); col += (diffC / PI + specGGX(N, V, Lf, rough, F0)) * f * nl; }
 #endif
   if (int(vMat + 0.5) == ${MAT.GLOW} && vTint.r > 1.93) col = vec3(1.0, vTint.g * 0.5, vTint.b * 0.5) * 1.6 * (0.55 + 0.45 * abs(normalize(vN).y * 0.5 + 0.5));   // a glowing surface (see GLOW_E)
-  if (cliffRock || (mdl && vP.y > ${fl(H.Y_TOP-13)})) {
-    float air = 1. - exp(-.00115 * max(dist - 42., 0.));
-    float scatter = pow(max(dot(-V,uSunDir),0.), 3.);
-    col = mix(col, mix(vec3(1.80,1.52,1.12),vec3(3.5,2.8,1.85),scatter), air);
-  }   // open air: sunlit dust between the eye and the cliff
+  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(1.6, 1.6, 1.52), (1.0 - exp(-dist * 0.0038)) * 0.30);   // open air: sunlit dust between the eye and the cliff
   col = min(max(col, vec3(0.0)), vec3(2000.0)); outColor = vec4(col, 1.0);
 }
 `;
@@ -710,7 +525,7 @@ void main(){
 }
 `;
 
-// Smoked amber solar-control glazing, composited in linear HDR.
+// dirty, broken window glass: alpha-blended after the opaque pass
 export const glassFrag = /* glsl */`
 ${COMMON}${VARY}${LIGHTFN}
 // canopy glazing: amber-tinted, dusty, mirrors the opening above
@@ -718,53 +533,15 @@ void main(){
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(cameraPosition - vP); float NdV = max(dot(N, V), 0.0);
   vec2 mp = vP.xz + vP.y * 0.7;
-  float speck = texture(uNoise, mp * 2.3).r;
-  vec2 edge = min(vUv, 1.0 - vUv);
-  float seal = 1.0 - smoothstep(0.012, 0.13, min(edge.x, edge.y));
-  float sill = 1.0 - smoothstep(0.015, 0.24 + 0.08 * speck, vUv.y);
-  float dirt = 0.012 + (0.12 * seal + 0.20 * sill) * (0.48 + speck);
-  float F = 0.115 + 0.885 * pow(1.0 - NdV, 5.0);
+  float dirt = sat(texture(uNoise, mp * 0.9).r * 0.8 + texture(uNoise, mp * 4.1).g * 0.4 - 0.42) * 0.6 + 0.10;
+  float F = 0.07 + 0.93 * pow(1.0 - NdV, 5.0);
   vec3 bIrr, bLd; baked(bIrr, bLd);
   float sh = sunShadow(vP, N, ign(gl_FragCoord.xy)), NdL = max(dot(N, uSunDir), 0.0);
   vec3 dustC = vec3(0.52, 0.44, 0.32) * (bIrr + uSunE * sh * NdL / PI);
-  vec3 refl = probeSpec(vP, reflect(-V, N), 0.025 + 0.14 * dirt) * clamp(sqrt(lum(bIrr) / uProbeLum), 0.4, 1.8) * vTint;
+  vec3 refl = probeSpec(vP, reflect(-V, N), 0.06) * clamp(sqrt(lum(bIrr) / uProbeLum), 0.4, 1.8) * vTint;
   vec3 spec = specGGX(N, V, uSunDir, 0.12, vec3(0.07)) * uSunE * sh * NdL;
-  // The local environment probe blurs the roof edge. Resolve the oculus in the
-  // reflected direction to keep a distinct moving highlight on the curved glass.
-  vec3 ray = reflect(-V, N);
-  // Intersect the sheared rim plane in its undeformed coordinates.
-  vec2 sunSlope = uSunDir.xz / uSunDir.y;
-  vec2 grade = vec2(0.16, 0.095);
-  vec2 rimRay = ray.xz - ray.y * sunSlope;
-  float planeRate = ray.y - dot(grade, rimRay);
-  vec2 rimOrigin = vP.xz - (vP.y - ${fl(H.Y_RIM)}) * sunSlope;
-  float roofDistance = (${fl(H.Y_RIM)} - vP.y + dot(grade, rimOrigin)) / max(planeRate, 0.015);
-  vec2 roofPoint = rimOrigin + rimRay * roofDistance;
-  float radius = length(roofPoint);
-  float edgeWidth = max(1.4 + 2.8 * dirt, fwidth(radius));
-  float aperture = smoothstep(0.05, 0.15, ray.y) *
-      (1.0 - smoothstep(${fl(H.R_OC)} - edgeWidth, ${fl(H.R_OC)} + edgeWidth, radius));
-  vec3 skyReturn = mix(vec3(1.78, 1.18, 0.64), vec3(2.85, 2.45, 1.90), max(0.0, ray.y));
-  float rimGlint = exp(-abs(radius - ${fl(H.R_OC)}) / edgeWidth)
-      * smoothstep(0.08, 0.23, planeRate) * max(0.0, dot(normalize(roofPoint + 0.001), -normalize(uSunDir.xz)));
-  refl += vec3(2.4, 1.65, 0.88) * rimGlint * (1.0 - dirt);
-  refl += skyReturn * aperture * (1.0 - dirt) * 0.77;
-  // The lower half of the canopy sees the bright landing disc. Trace its
-  // plane, then project that hit back through the roof along the sun direction.
-  float groundT = -vP.y / min(ray.y, -0.001);
-  vec2 hit = vP.xz + ray.xz * groundT;
-  vec2 lip = hit + uSunDir.xz * (${fl(H.Y_RIM)} / uSunDir.y);
-  float penumbra = max(0.35, fwidth(length(lip)));
-  float inSun = 1.0 - smoothstep(${fl(H.R_OC)} - penumbra, ${fl(H.R_OC)} + penumbra, length(lip));
-  float ground = smoothstep(0.025, 0.13, -ray.y) * (1.0 - smoothstep(75.0, 90.0, length(hit)));
-  vec3 litSand = vec3(0.53, 0.45, 0.32) * uSunE * uSunDir.y / PI;
-  float sandValue = 0.88 + 0.18 * texture(uNoise, hit * 0.025).r;
-  refl += litSand * inSun * ground * sandValue * (1.0 - dirt) * 0.63;
-  float transmission = mix(0.21, 0.07, pow(1.0 - NdV, 2.0)) * (1.0 - F) * (1.0 - dirt);
-  float alpha = 1.0 - transmission;
-  vec3 coating = mix(vec3(0.76, 0.68, 0.55), vec3(1.0, 0.92, 0.75), F);
-  vec3 surface = refl * coating * F + spec + dustC * dirt + vec3(0.011, 0.008, 0.005);
-  outColor = vec4(surface / alpha, alpha);
+  float a = sat(0.30 + dirt + F);
+  outColor = vec4(dustC * dirt + refl * F + spec, a);
 }
 `;
 
@@ -772,14 +549,11 @@ void main(){
 export const preVert = /* glsl */`
 in vec3 position; in vec4 aNrm; in vec2 uv; in vec4 aMT;
 uniform mat4 viewMatrix, projectionMatrix; uniform float uTime; out vec3 vN; out vec2 vUv;
-${RIG}
-void main(){ vec3 P = position, normal=aNrm.xyz;
-  animateRig(P,normal);
-  if(aRig>=6. && uHover.w>.53){gl_Position=vec4(2.,2.,2.,1.);return;}
+void main(){ vec3 P = position;
 #ifndef SHADOW
 ${WIND}
 #endif
-  vN = mat3(viewMatrix) * normal; vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0); }
+  vN = mat3(viewMatrix) * aNrm.xyz; vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0); }
 `;
 export const preFrag = /* glsl */`
 precision highp float; in vec3 vN; in vec2 vUv; layout(location = 0) out vec4 outColor;
@@ -862,29 +636,9 @@ void main(){
 export const volFrag = /* glsl */`
 ${COMMON}${RECON}
 in vec2 vUv; uniform vec3 uCam; uniform sampler2DShadow uShadow; uniform mat4 uShadowM; uniform vec4 uShadowP; uniform sampler3D uProbeVol; uniform vec3 uVolMin; uniform vec3 uVolMax;
-uniform sampler2D uNoise; uniform vec4 uFlash; uniform vec3 uFlashPos; uniform vec3 uFlashDir; uniform float uDensity; uniform float uDustLoad;
+uniform sampler2D uNoise; uniform vec4 uFlash; uniform vec3 uFlashPos; uniform vec3 uFlashDir; uniform float uDensity;
 layout(location = 0) out vec4 outColor;
 float hg(float mu, float g){ float g2 = g * g; return (1.0 - g2) / (4.0 * PI * pow(1.0 + g2 - 2.0 * g * mu, 1.5)); }
-// Wing downwash impinges on the deck, spreads as a low jet, then rolls up.
-float sandCloud(vec3 p) {
-  vec2 rel = p.xz - vec2(-3.2,1.4);
-  vec2 local = transpose(mat2(-.461073,.887362,-.887362,-.461073))*rel;
-  float span = abs(local.x), age = clamp((span-2.)/25.,0.,1.);
-  float wind = sin(.41*uTime - .43*span + sign(local.x)*1.7);
-  float lateral = local.y + span*.12 - age*(1.8 + 1.5*wind);
-  float width = 2.1 + 5.8*age;
-  float edge = smoothstep(1.8,5.2,span)*(1.-smoothstep(19.,30.,span))
-             * (1.-smoothstep(.3,1.35,abs(lateral)/width));
-  vec2 advect = vec2(span - uTime*2.5, lateral);
-  vec4 folds = texture(uNoise,advect*vec2(.072,.12)+p.y*vec2(.06,-.09));
-  float detail = texture(uNoise,advect*.26 + folds.gb*.6 - vec2(0.,uTime*.023)).g;
-  float cloud = smoothstep(.23,.72,.64*folds.r+.36*detail);
-  float height = max(0.,p.y-.14);
-  float roll = .35 + age*(2.4+2.2*folds.g) + .48*age*wind;
-  float core = (height-roll)/(.48+age*1.15);
-  float suspended = exp(-core*core)*(.32+.68*cloud);
-  return uDustLoad * edge * cloud * (.15*exp(-height/.48)+.115*suspended);
-}
 void main(){
   float d = texture(uDepth, vUv).r;
   vec3 W = (uInvView * vec4(viewPos(vUv, min(d, 0.99999)), 1.0)).xyz;
@@ -901,25 +655,11 @@ void main(){
     vec3 pv = (p - uVolMin) / (uVolMax - uVolMin);
     vec4 amb4 = texture(uProbeVol, pv);
     float dens = uDensity * amb4.a * (0.45 + 1.0 * dn) * (1.0 + 0.5 * exp(-max(p.y, 0.0) * 0.30)) * exp(-max(p.y - 40.0, 0.0) * 0.03);
-    // Clip each march interval to the shallow sand layer. A glancing ray
-    // retains its full path, and a steep ray cannot skip the plume entirely.
-    if (uDustLoad > .002) {
-      float lo=t0, hi=t1;
-      if (abs(rd.y)>.0001) {
-        vec2 limits=(vec2(.14,6.8)-uCam.y)/rd.y;
-        lo=max(lo,min(limits.x,limits.y)); hi=min(hi,max(limits.x,limits.y));
-      }
-      vec3 dustP=uCam+rd*mix(lo,hi,.35+.3*n);
-      if(hi>lo && dustP.y>=.14 && dustP.y<6.8 && dot(dustP.xz-vec2(-3.2,1.4),dustP.xz-vec2(-3.2,1.4))<1000.)
-        dens+=sandCloud(dustP)*(hi-lo)/ds;
-    }
     vec3 s = (uShadowM * vec4(p, 1.0)).xyz;
     float sh = (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
-    float groundDust = (1.0 - smoothstep(0.1, 2.8, p.y)) * smoothstep(0.38, 0.70, dn);
-    dens *= 1.0 + sh * groundDust * 0.72;
-    vec3 S = (uSunE * sh * ph * 1.45 + amb4.rgb * 0.22) * vec3(1.0, 0.90, 0.74);   // the shaft of sunlit dust is the picture: strong in the sun, thin in the shade
+    vec3 S = (uSunE * sh * ph * 2.3 + amb4.rgb * 0.22) * vec3(1.0, 0.90, 0.74);   // the shaft of sunlit dust is the picture: strong in the sun, thin in the shade
     if (uFlash.x > 0.0) { vec3 Lf = uFlashPos - p; float d2 = dot(Lf, Lf); Lf *= inversesqrt(d2); float c = dot(-Lf, uFlashDir); S += uFlash.x * vec3(1.0, 0.93, 0.8) * smoothstep(uFlash.y, uFlash.z, c) / (d2 + 2.5) * hg(dot(rd, -Lf), 0.6) * 0.2; }
-    float through = exp(-dens * ds); Lacc += T * S * (1.0-through); T *= through;
+    float a = dens * ds; Lacc += T * S * a; T *= exp(-a);
   }
   outColor = vec4(Lacc, T);
 }
@@ -1118,11 +858,7 @@ void main(){
   c.b = mix(c.b, texture(uHDR, st - drift).b, 0.72);
   c += clamp((c - around) * uSharp, -c * 0.20, c * 0.29);
   vec4 smear = texture(uNoise, st * as * 0.48);
-  // Warm halation on the dark side of bright edges, using the existing bloom pyramid.
-  vec3 bloom = texture(uBloom, st).rgb;
-  float spill = max(lum(bloom) - lum(c), 0.0);
-  c += vec3(0.14, 0.048, 0.012) * spill * uHalo;
-  c += bloom * (0.84 + 0.3 * smear.a + 0.35 * (smear.g - 0.5)) * uHalo;
+  c += texture(uBloom, st).rgb * (0.84 + 0.3 * smear.a + 0.35 * (smear.g - 0.5)) * uHalo;
   vec4 reading = texture(uExpo, vec2(0.5));
   float ex = exp2(uEV) * uKey * adaptGain(reading.r, uAdapt);
   c += sunFlare(st, texture(uFlare, vec2(0.5)).r, asp) * mix(0.5, 1.3, uLens) / ex * uFlareAmt;
@@ -1138,14 +874,8 @@ void main(){
   c = film(c);
   c = pow(c, vec3(1.0 / 2.2));
   c += vec3(0.020, 0.019, 0.014) * (1.0 - c) * (1.0 - c);   // lifted blacks, as in a dusty print
-  // Print-density trim from the reference's recess, shaded stone and sunlit sand.
-  // Taper the trim to zero at paper white so the shoulder retains headroom.
-  float printY = lum(c);
-  vec3 trim = mix(vec3(.066,.048,.040), vec3(.119,.082,.052), smoothstep(.035,.32,printY));
-  trim = mix(trim, vec3(.138,.139,.154), smoothstep(.36,.75,printY));
-  c += trim * (1.0-smoothstep(.75,1.0,printY));
   float noise = rnd(gl_FragCoord.xy + fract(uTime) * 61.0) - rnd(gl_FragCoord.yx - fract(uTime) * 37.0 + 14.0);
-  c += noise * 0.019 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
+  c += noise * 0.030 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
   // soft fall-off at the edge of the image circle and the rounded housing of a small body camera
   vec2 dq = abs(p * as) - as + 0.158 * min(1.0, asp);
   float edge = min(min(st.x, st.y), min(1.0 - st.x, 1.0 - st.y));
