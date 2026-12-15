@@ -300,7 +300,7 @@ void main(){
     ar.rgb *= mix(vec3(1.0), big / max(mean, vec3(0.02)), 0.30);
     ar.rgb *= 0.84 + 0.32 * (m1.r * 0.6 + m2.g * 0.4);
   }
-  bool cliffRock = layer == ${MAT.ROCK} && vP.y > ${fl(H.Y_TOP + 0.4)}, ground = (layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.SAND}) && Ng.y > 0.55;
+  bool cliffRock = layer == ${MAT.ROCK} && vP.y > ${fl(H.Y_TOP + 0.4)}, ground = false;   // the floor, the disc and the drifts keep their photographs as first laid
   if (!mdl && (cliffRock || ground)) {
     // one photograph would repeat across a surface this size. Two more copies of it, turned and at other sizes, are mixed
     // in by world noise that never repeats, and the tone drifts over tens of metres, so no patch can be found again
@@ -314,18 +314,6 @@ void main(){
     ar = mix(ar, texture(uTexA, vec3(ub, fl)), kb * 0.75); nh = mix(nh, texture(uTexN, vec3(ub, fl)), kb * 0.75);
     ar = mix(ar, texture(uTexA, vec3(uc, fl)), kc * 0.55); nh = mix(nh, texture(uTexN, vec3(uc, fl)), kc * 0.55);
     ar.rgb *= mix(vec3(1.0), texture(uTexA, vec3(ub * 0.23 + 0.11, fl)).rgb / max(mean, vec3(0.02)), cliffRock ? 0.35 : 0.45) * (0.90 + 0.20 * q1.b);
-  }
-  if (!mdl && layer == ${MAT.FLOOR} && Ng.y > 0.55) {
-    // the hall floor is the living rock, levelled: no laid joints, only the stone's own fractures. Irregular plates a few
-    // metres across, each a shade apart, parted by thin dark cracks with a worn lip; finer hairlines inside them.
-    vec2 w = texture(uNoise, vP.xz * 0.013 + 0.6).rg - 0.5;
-    for (int o = 0; o < 2; o++) {
-      vec2 p = (vP.xz + w * (o == 0 ? 5.0 : 1.6)) / (o == 0 ? 6.3 : 1.7) + float(o) * 7.3, ip = floor(p), fp = fract(p), id = ip; float d1 = 8.0, d2 = 8.0;
-      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(float(i), float(j)), r = g + vec2(hash12(ip + g), hash12(ip + g + 17.3)) - fp; float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; id = ip + g; } else if (d < d2) d2 = d; }
-      float edge = sqrt(d2) - sqrt(d1), gate = o == 0 ? 1.0 : step(0.55, hash12(id + 3.1)) * 0.45;
-      float crack = (1.0 - smoothstep(0.0, o == 0 ? 0.012 : 0.02, edge)) * gate, lip = (1.0 - smoothstep(0.0, 0.11, edge)) * gate;
-      ar.rgb *= (o == 0 ? 0.88 + 0.24 * hash12(id) : 1.0) * (1.0 - 0.16 * lip) * (1.0 - 0.55 * crack); nh.b -= 0.25 * crack;
-    }
   }
   vec3 albedo = ar.rgb; float rough = ar.a, height = nh.b, cav = nh.a;
   albedo *= vTint;
@@ -369,30 +357,15 @@ void main(){
       float pale = smoothstep(0.34, 0.70, cl), sweep = texture(uNoise, q * vec2(0.008, 0.19) + 0.7).b;
       albedo *= mix(0.86, 1.10, pale) * (0.95 + 0.10 * sweep) * mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pale);
       rough = mix(0.96, 0.88, pale);
-      // where the wind has scoured hardest the old stone shows through: worn, stained, pitted, a shade darker than the sand
-      vec2 su = vP.xz / ${fl(MATS[MAT.FLOOR].rep)}, su2 = mat2(0.80, -0.60, 0.60, 0.80) * su * 0.43 + 0.3; float sk = smoothstep(0.4, 0.6, texture(uNoise, vP.xz * 0.011 + 0.5).g);
-      vec3 stA = mix(texture(uTexA, vec3(su, ${fl(MAT.FLOOR)})).rgb, texture(uTexA, vec3(su2, ${fl(MAT.FLOOR)})).rgb, sk), stM = textureLod(uTexA, vec3(su, ${fl(MAT.FLOOR)}), 9.0).rgb;
-      vec3 stN = mix(texture(uTexN, vec3(su, ${fl(MAT.FLOOR)})).xyz, texture(uTexN, vec3(su2, ${fl(MAT.FLOOR)})).xyz, sk) * 2.0 - 1.0;
-      float bare = smoothstep(0.58, 0.66, cl + 0.16 * (m3.r - 0.5) + 0.10 * (dot(stA, vec3(0.333)) / max(dot(stM, vec3(0.333)), 0.02) - 1.0)) * 0.9;
-      vec3 stone = vec3(0.455, 0.40, 0.315) * mix(vec3(1.0), stA / max(stM, vec3(0.02)), 1.0) * (0.86 + 0.28 * m1.g) * mix(1.0, 0.80, smoothstep(0.55, 0.8, m2.b));
-      // it was laid in great slabs: their joints, long since packed with sand, show as pale lines with a worn dark lip
-      vec2 sl = mat2(0.92, -0.39, 0.39, 0.92) * vP.xz / vec2(4.6, 3.1) + 0.04 * (m2.rg - 0.5), sf = abs(fract(sl) - 0.5), sid = floor(sl);
-      float jd = (0.5 - max(sf.x, sf.y)) * 3.1, jline = 1.0 - smoothstep(0.012, 0.035, jd), jlip = (1.0 - smoothstep(0.035, 0.10, jd)) * (1.0 - jline);
-      stone *= (0.90 + 0.20 * hash12(sid)) * (1.0 - 0.22 * jlip); stone = mix(stone, albedo * 1.04, jline * 0.85);
-      albedo = mix(albedo, stone, bare); rough = mix(rough, 0.72, bare);
-      N = normalize(mix(N, Ng + stN.xzy * vec3(0.55, 0.0, 0.55), bare));
-      // wind ripples in the sand that remains: fine ones underfoot, broad low ones that carry across the disc
-      float sandy = 1.0 - bare, wob = texture(uNoise, q * 0.07).r;
-      float rp = sin(q.x * 31.0 + wob * 16.0) * (1.0 - smoothstep(1.5, 5.0, dist)) * 0.5;   // only underfoot: seen from further off, regular ripples read as a printed pattern
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10 * sandy);
+      float rp = sin(q.x * 31.0 + texture(uNoise, q * 0.07).r * 16.0) * (1.0 - smoothstep(2.0, 12.0, dist)) * (1.0 - pale) * 0.6;
+      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10);
     }
-    vec2 sau = vP.xz / ${fl(MATS[MAT.SAND].rep)}, sau2 = mat2(0.80, -0.60, 0.60, 0.80) * sau * 0.47 + 0.3; float sak = smoothstep(0.38, 0.62, texture(uNoise, vP.xz * 0.017 + 0.9).r);
-    vec4 sa = mix(texture(uTexA, vec3(sau, ${fl(MAT.SAND)})), texture(uTexA, vec3(sau2, ${fl(MAT.SAND)})), sak);
+    vec4 sa = texture(uTexA, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}));
     albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
     if (layer == ${MAT.SAND}) {   // wind ripples on the drifts
-      float rp = sin(q.x * 38.0 + texture(uNoise, q * 0.09).r * 14.0) * (1.0 - smoothstep(1.5, 5.0, dist));
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.07);
+      float rp = sin(q.x * 38.0 + texture(uNoise, q * 0.09).r * 14.0) * (1.0 - smoothstep(3.0, 16.0, dist));
+      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10); albedo *= 1.0 + 0.05 * rp;
     }
   }
   float NdV = max(dot(N, V), 1e-3);

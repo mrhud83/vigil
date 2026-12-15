@@ -9,7 +9,7 @@ export const MATS = [
   { name: 'WALL',    albedo: [0.300, 0.252, 0.190], con: 0.5, photo: 'concrete_layers', rep: 5.5, relief: 0.020, metal: 0, joint: 1 }, // the drum wall of the hall: coursed, strata-cast
   { name: 'CAST',    albedo: [0.345, 0.292, 0.222], con: 0.55, photo: 'concrete_wall_007',  rep: 3.6, relief: 0.014, metal: 0, joint: 3 }, // cast panels: ceiling, collar, ribs, oculus tiers
   { name: 'BLOCK',   albedo: [0.262, 0.218, 0.164], con: 0.45, photo: 'concrete_layers',    rep: 3.4, relief: 0.022, metal: 0, joint: 1 }, // darker stone of the bays, piers and plinths
-  { name: 'FLOOR',   albedo: [0.385, 0.335, 0.262], con: 0.30, photo: 'dirty_concrete',     rep: 3.8, relief: 0.012, metal: 0, joint: 0 }, // hall floor: the levelled rock itself, its fractures drawn by the shader
+  { name: 'FLOOR',   albedo: [0.385, 0.335, 0.262], con: 0.30, photo: 'dirty_concrete',     rep: 3.8, relief: 0.012, metal: 0, joint: 2 }, // hall floor: laid in rings round the disc
   { name: 'PAD',     albedo: [0.515, 0.452, 0.356], con: 0.5, photo: 'dense_sand',         rep: 2.6, relief: 0.006, metal: 0, joint: 0 }, // the landing disc: stone under a skin of packed, wind-swept sand
   { name: 'SAND',    albedo: [0.560, 0.468, 0.330], photo: 'dense_sand',         rep: 2.2, relief: 0.016, metal: 0, joint: 0 }, // blown sand
   { name: 'ROCK',    albedo: [0.610, 0.545, 0.440], con: 0.32, photo: 'rock_face_03',       rep: 11.0, relief: 0.0,  metal: 0, joint: 0 }, // weathered sandstone above the opening
