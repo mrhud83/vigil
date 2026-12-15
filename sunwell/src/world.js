@@ -68,6 +68,13 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
     geo.setAttribute('aLight', new THREE.Float16BufferAttribute(new Uint16Array(buf, g.light, n * 4), 4));
     geo.setAttribute('aLdir', new THREE.BufferAttribute(new Int8Array(buf, g.ldir, n * 4), 4, true));
     geo.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, g.idx, g.tris * 3), 1));
+    if (g.rigRanges || (g.name === 'glass' && meta.landingDisplay)) {
+      const tags = new Float32Array(n).fill(1);
+      for (const range of g.rigRanges || []) {
+        for (let i=range.start;i<range.start+range.count;i++) tags[geo.index.array[i]]=range.tag;
+      }
+      geo.setAttribute('aRig',new THREE.BufferAttribute(tags,1));
+    }
     geo.userData.materialGroup = g.materialGroup || g.name;
     geo.userData.ranges = g.ranges || [{ zone: 0, start: 0, count: g.tris * 3 }];
     geo.computeBoundingSphere(); geo.computeBoundingBox();

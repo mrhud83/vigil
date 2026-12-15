@@ -59,13 +59,18 @@ async function boot() {
   window.__sunwell = { pipe, player, camera, state, goto, view, world, THREE, free: () => { freeCam = null; }, walk, setShot, toggleFly, board, alight, air: () => flight };
 }
 function fail(msg) { window.__swLog?.('FAIL ' + msg); $('loading').textContent = msg; }
+function landingHeight(x,z) {
+  const r=Math.hypot(x,z), ramp=.035+1.25*Math.max(0,Math.min(1,(24-z)/12));
+  return r<27?ramp:r<29?Math.min(.23,ramp):r<31?Math.min(.11,ramp):0;
+}
 function goto(i) {
   const p = places[i] || places[0];
   if (!p) return;
   state.place = i;
   freeCam = null; shot = null; fly = null;
   document.body.classList.remove('cine');
-  player.place(p.at[0], p.at[1], ...p.look, p.y ?? 0.3);
+  const deck=landingHeight(...p.at);
+  player.place(p.at[0], p.at[1], p.look[0],p.look[1]+deck,p.look[2], Math.max(p.y ?? 0.3,deck));
   if (p.eyeHeight) {
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const halfHeight = Math.tan(THREE.MathUtils.degToRad(lensFov(aspect) / 2));
@@ -270,9 +275,9 @@ function frame(t) {
     const want = new THREE.Vector3((-sy * cp * inp.f + cy * inp.s) * sp, (spt * inp.f + up) * sp, (-cy * cp * inp.f - sy * inp.s) * sp);
     fly.v.lerp(want, 1 - Math.exp(-dt * 3.5)); fly.p.addScaledVector(fly.v, dt);
     const r = Math.hypot(fly.p.x, fly.p.z), y = fly.p.y, lim = y > 17.5 ? (y > 39 ? 180 : 36) : 88.2; if (r > lim) { fly.p.x *= lim / r; fly.p.z *= lim / r; }
-    fly.p.y = Math.max(0.4, Math.min(r > 36.5 ? Math.max(16.4, Math.min(y, 16.4)) : 140, fly.p.y));
+    fly.p.y = Math.max(0.4+landingHeight(fly.p.x,fly.p.z), Math.min(r > 36.5 ? Math.min(16.4, 11.1+(90-r)*.21) : 140, fly.p.y));
     camera.position.copy(fly.p); camera.rotation.set(player.sPitch, player.sYaw, 0);
-    if (touch.up < 0 && fly.p.y < 2.0 && Math.hypot(fly.p.x, fly.p.z) < 86) { const p = fly.p.clone(), yw = player.sYaw; fly = null; player.place(p.x, p.z, p.x - Math.sin(yw) * 10, 1.6, p.z - Math.cos(yw) * 10); }   // lowered to the floor: back on foot
+    if (touch.up < 0 && fly.p.y < 2.0 + landingHeight(fly.p.x,fly.p.z) && Math.hypot(fly.p.x, fly.p.z) < 86) { const p = fly.p.clone(), yw = player.sYaw; fly = null; player.place(p.x, p.z, p.x - Math.sin(yw) * 10, 1.6+landingHeight(p.x,p.z), p.z - Math.cos(yw) * 10,landingHeight(p.x,p.z)); }   // lowered to the floor: back on foot
   }
   if (freeCam) {
     camera.position.copy(freeCam.p); if (shot) { const u = (t - shot.t0) / 1000, e = Math.sin(Math.min(1, u / 40) * Math.PI / 2) * 6; camera.position.x += shot.drift[0] * e; camera.position.z += shot.drift[2] * e; }

@@ -1,4 +1,5 @@
 // src/shaders.js — all GLSL (ES 3.00). Materials are THREE.RawShaderMaterial with glslVersion GLSL3.
+import { RIG, BLADE_SHADOW } from './wing-motion.js';
 import { SKY, MATS, MAT, H } from '../world/defs.js';
 const fl = (x) => Number(x).toFixed(4);
 const v3 = (a) => `vec3(${a.map((x) => x.toFixed(4)).join(',')})`;
@@ -175,9 +176,12 @@ export const worldVert = /* glsl */`
 in vec3 position; in vec4 aNrm; in vec2 uv; in vec2 aLM; in vec4 aMT; in vec4 aLight; in vec4 aLdir;
 uniform mat4 viewMatrix, projectionMatrix; uniform float uTime;
 out vec3 vP; out vec3 vN; out vec2 vUv; out vec2 vLM; flat out float vMat; out vec3 vTint; out vec3 vIrr; out vec3 vLd; out float vWet;
-void main(){ vec3 P = position;
+${RIG}
+void main(){ vec3 P = position, normal=aNrm.xyz;
+  animateRig(P,normal);
+  if(aRig>=6. && uHover.w>.53){gl_Position=vec4(2.,2.,2.,1.);return;}
 ${WIND}
-  vP = P; vN = aNrm.xyz; vWet = aNrm.w; vUv = uv; vLM = aLM; vMat = aMT.x; vTint = aMT.yzw / 127.5; vIrr = aLight.rgb; vLd = aLdir.xyz; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
+  vP = P; vN = normal; vWet = aNrm.w; vUv = uv; vLM = aLM; vMat = aMT.x; vTint = aMT.yzw / 127.5; vIrr = aLight.rgb; vLd = aLdir.xyz; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
 #ifdef DECAL
   bool bronze = (int(aMT.x + 0.5) & 7) == 2;
 #ifdef DECAL_MUL
@@ -245,8 +249,8 @@ vec3 modelUV(int slot, vec2 uv, out vec2 gx, out vec2 gy){
 }
 `;
 export const worldFrag = /* glsl */`
-${COMMON}${VARY}${LIGHTFN}${WAKEFN}${CONTACT}${MODELFN}
-uniform sampler2DArray uTexA; uniform sampler2DArray uTexN; uniform float uRep[${MATS.length}]; uniform float uMetal[${MATS.length}]; uniform float uRelief[${MATS.length}]; uniform float uParallax; uniform sampler2D uPadSun; uniform float uHasPadSun;
+${COMMON}${VARY}${LIGHTFN}${WAKEFN}${CONTACT}${MODELFN}${BLADE_SHADOW}
+uniform sampler2DArray uTexA; uniform sampler2DArray uTexN; uniform float uRep[${MATS.length}]; uniform float uMetal[${MATS.length}]; uniform float uRelief[${MATS.length}]; uniform float uParallax; uniform sampler2D uPadSun; uniform float uHasPadSun; uniform float uLandingActive;
 uniform sampler2D uAO; uniform sampler2D uReflFloor; uniform float uReflOn; uniform float uReflY; uniform float uJoint[${MATS.length}];
 // coursed blocks on a plane: p in metres. returns signed distance to the nearest joint along each axis, and the block's id
 vec4 blocksAt(vec2 p, vec2 size, float stagger){
@@ -493,9 +497,18 @@ void main(){
   vec2 onPad = vP.xz - vP.y * uSunDir.xz / uSunDir.y;
   vec2 padDx = dFdx(onPad) / 104.0, padDy = dFdy(onPad) / 104.0;
   if (NdL > 0.0 && dot(Ng, uSunDir) > -0.08) {
-    bool bakedPad = uHasPadSun > 0.5 && ground && abs(vP.y) < 0.6 && max(abs(onPad.x), abs(onPad.y)) < 51.75;
+    bool bakedPad = uHasPadSun > 0.5 && ground && vP.y < deckHeight + 0.12 && vP.y > -0.6 && max(abs(onPad.x), abs(onPad.y)) < 51.75;
     if (bakedPad) {
-      sh = textureGrad(uPadSun, onPad / 104.0 + 0.5, padDx, padDy).r;
+      vec2 lookup=onPad;
+      if(uLandingActive>.5 && distance(vP.xz,vec2(-3.2,1.4))<20.) lookup+=(deckHeight+uHover.z)*uSunDir.xz/uSunDir.y;
+      sh = textureGrad(uPadSun, lookup / 104.0 + 0.5, padDx, padDy).r;
+      if(uLandingActive>.5) sh*=movingWingSun(vP);
+    } else if (uLandingActive>.5 && ground && vP.y < deckHeight+.12 && distance(vP.xz,vec2(-3.2,1.4)) < 20.) {
+      // Low texture-limit devices still receive the moving silhouette on the pad.
+      vec2 local=transpose(mat2(-.461073,.887362,-.887362,-.461073))*
+          (vP.xz-vec2(-3.2,1.4)+(deckHeight+uHover.z+1.6-vP.y)*uSunDir.xz/uSunDir.y);
+      float hull=length(vec2(local.x/1.42,(local.y+.72)/5.7));
+      sh=smoothstep(.90,1.08,hull)*movingWingSun(vP);
     } else {
       sh = sunShadow(vP, Ng, noise);
 #ifdef PASS_MAIN
@@ -545,7 +558,11 @@ void main(){
   if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(vP, Lf); float nl = max(dot(N, Lf), 0.0); col += (diffC / PI + specGGX(N, V, Lf, rough, F0)) * f * nl; }
 #endif
   if (int(vMat + 0.5) == ${MAT.GLOW} && vTint.r > 1.93) col = vec3(1.0, vTint.g * 0.5, vTint.b * 0.5) * 1.6 * (0.55 + 0.45 * abs(normalize(vN).y * 0.5 + 0.5));   // a glowing surface (see GLOW_E)
-  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(2.85, 2.13, 1.31), smoothstep(80.0, 285.0, dist) * 0.32);   // open air: sunlit dust between the eye and the cliff
+  if (cliffRock) {
+    float farWall = smoothstep(110.0, 180.0, length(vP.xz));
+    float air = smoothstep(65.0, 260.0, dist) * mix(0.13, 0.44, farWall);
+    col = mix(col, vec3(2.85, 2.25, 1.61), air);
+  }   // open air: sunlit dust between the eye and the cliff
   col = min(max(col, vec3(0.0)), vec3(2000.0)); outColor = vec4(col, 1.0);
 }
 `;
@@ -699,11 +716,14 @@ void main(){
 export const preVert = /* glsl */`
 in vec3 position; in vec4 aNrm; in vec2 uv; in vec4 aMT;
 uniform mat4 viewMatrix, projectionMatrix; uniform float uTime; out vec3 vN; out vec2 vUv;
-void main(){ vec3 P = position;
+${RIG}
+void main(){ vec3 P = position, normal=aNrm.xyz;
+  animateRig(P,normal);
+  if(aRig>=6. && uHover.w>.53){gl_Position=vec4(2.,2.,2.,1.);return;}
 #ifndef SHADOW
 ${WIND}
 #endif
-  vN = mat3(viewMatrix) * aNrm.xyz; vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0); }
+  vN = mat3(viewMatrix) * normal; vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0); }
 `;
 export const preFrag = /* glsl */`
 precision highp float; in vec3 vN; in vec2 vUv; layout(location = 0) out vec4 outColor;

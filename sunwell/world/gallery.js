@@ -51,5 +51,48 @@ export function galleryStone(b, { MAT, H, rng }) {
       b.poly(prev);
     }
   }
+  // Continue the inner cove down to the galleries in broad sloping pours.
+  const ceiling = [[38.5,27.8],[42,24.2],[49,21],[58,18.3],[71,15.2],[89.7,11.8]];
+  b.mat(MAT.SMOOTH).tess(9);
+  for (let j=1; j<ceiling.length; j++) {
+    const [ri,yi]=ceiling[j-1], [ro,yo]=ceiling[j];
+    for (let i=0; i<192; i++) {
+      const a=i*Math.PI/96, c=(i+1)*Math.PI/96;
+      const lip=j===ceiling.length-1?0:0.12;
+      b.tint(0.99,0.965,0.92);
+      b.quad(polar(ri,c,yi),polar(ri,a,yi),polar(ro,a,yo-lip),polar(ro,c,yo-lip));
+      if(lip) b.quad(polar(ro,c,yo-lip),polar(ro,a,yo-lip),polar(ro,a,yo),polar(ro,c,yo));
+    }
+  }
+
+  // A broad inclined approach cuts through the raised circular landing.
+  const padHeight = z => 0.035 + 1.25 * Math.max(0,Math.min(1,(24-z)/12));
+  const slices=160, point=(r,a)=>polar(r,a,padHeight(r*Math.sin(a)));
+  b.mat(MAT.PAD).tint(1).tess(3);
+  for(let i=0;i<slices;i++) {
+    const a=2*Math.PI*i/slices,c=2*Math.PI*(i+1)/slices;
+    b.tri(point(0,0),point(3,c),point(3,a));
+    for(let r=3;r<27;r+=3) b.quad(point(r,a),point(r,c),point(r+3,c),point(r+3,a));
+    b.mat(MAT.BLOCK).quad(point(27,a),point(27,c),polar(27,c,0),polar(27,a,0));
+    b.mat(MAT.PAD);
+    for(const [inner,outer,h] of [[27,29,0.23],[29,31,0.11]]) {
+      const ya=Math.min(h,padHeight(inner*Math.sin(a))),yc=Math.min(h,padHeight(inner*Math.sin(c)));
+      b.quad(polar(inner,a,ya),polar(inner,c,yc),polar(outer,c,yc),polar(outer,a,ya));
+      b.quad(polar(outer,a,ya),polar(outer,c,yc),polar(outer,c,0),polar(outer,a,0));
+    }
+  }
+  const data=[];
+  for(let z=-32;z<=32;z++) for(let x=-32;x<=32;x++) {
+    const r=Math.hypot(x,z);data.push(r<=27?padHeight(z):r<=29?Math.min(.23,padHeight(z)):r<=31?Math.min(.11,padHeight(z)):0);
+  }
+  b.heights({x0:-32,z0:-32,d:1,nx:65,nz:65,data,surf:'stone'});
+
+  // A second line of masonry and lit service recesses behind the east portal.
+  for(const x of [94,100,105]) {
+    for(const z of [-9,8]) block(x,0,z,x+1.1,8.7,z+1.15,MAT.BLOCK,0.98);
+    block(x,8.65,-9,x+1.1,9.5,9.15,MAT.CAST,0.98);
+  }
+  b.mat(MAT.GLOW).tint(2,1.45,0.80);
+  for(const z of [-7,0,7]) b.box(105.8,3.6,z-1.6,105.94,3.77,z+1.6);
   b.tess(1).tint(1);
 }

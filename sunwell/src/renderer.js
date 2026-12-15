@@ -3,6 +3,7 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
+import { attachLandingDisplay } from './downwash.js';
 import * as S from './shaders.js';
 import { MATS, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
@@ -46,7 +47,7 @@ export class Pipeline {
     const v4s = (n) => Array.from({ length: n }, () => new THREE.Vector4(0, 0, -100, 0));
     // uniforms shared by every world material
     this.U = {
-      uSunDir: u(new THREE.Vector3(...SUN_DIR)), uSunE: u(new THREE.Vector3(...SUN_E)), uTime: u(0), uJit: u(new THREE.Vector2()),
+      uLandingActive: u(0), uHover: u(new THREE.Vector4()), uSunDir: u(new THREE.Vector3(...SUN_DIR)), uSunE: u(new THREE.Vector3(...SUN_E)), uTime: u(0), uJit: u(new THREE.Vector2()),
       uShadow: u(null), uShadowD: u(null), uShadowM: u(new THREE.Matrix4()), uShadowP: u(new THREE.Vector4()), uShadowT: u(new THREE.Vector2()),
       uProbe: u(null), uProbePos: u(new THREE.Vector3(0, 6.5, 1)), uProbeMin: u(new THREE.Vector3(-30, -1.2, -9)), uProbeMax: u(new THREE.Vector3(30, 16, 9)), uProbeLum: u(0.1),
       uFlash: u(new THREE.Vector4(0, Math.cos(0.42), Math.cos(0.20), 0)), uFlashPos: u(new THREE.Vector3()), uFlashDir: u(new THREE.Vector3(0, 0, -1)),
@@ -64,14 +65,14 @@ export class Pipeline {
     this.wakeI = 0; this.prevVP = new THREE.Matrix4(); this.sunUV = new THREE.Vector3();
   }
 
-  _mat(vs, fs, defines = {}, extra = {}, uniforms = this.U) { return new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms, defines, ...extra }); }
+  _mat(vs, fs, defines = {}, extra = {}, uniforms = this.U) { const material = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms, defines, ...extra }); material.defaultAttributeValues.aRig = [0]; return material; }
 
   // a ring spreading across water from (x, z)
   addWake(x, z, strength = 1) { this.U.uWake.value[this.wakeI = (this.wakeI + 1) % S.NWAKE].set(x, z, this.time, strength); }
 
   // world: { groups, meta, probeData, tex: { lm, lmDir } }, tex: { albedoRough, normalHeight, decal (array), cutout }
   setWorld(world, tex) {
-    const U = this.U, meta = world.meta; this.world = world; this.zones = meta.zones;
+    const U = this.U, meta = world.meta; this.world = world; this.zones = meta.zones; U.uLandingActive.value = meta.landingDisplay ? 1 : 0;
     U.uTexA.value = tex.albedoRough; U.uTexN.value = tex.normalHeight; U.uDecal.value = tex.decal; U.uCutout.value = tex.cutout;
     U.uLM.value = world.tex.lm; U.uLMD.value = world.tex.lmDir;
     if (world.tex.padSun && this.r.capabilities.maxTextureSize >= 4096) {
@@ -114,7 +115,7 @@ export class Pipeline {
         const g = new THREE.BufferGeometry(); for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]); g.setIndex(geo.index); g.setDrawRange(rg.start, rg.count);
         const box = new THREE.Box3(), v = new THREE.Vector3();
         for (let i = rg.start; i < rg.start + rg.count; i += 3) { const o = idx[i] * 3; box.expandByPoint(v.set(pos[o], pos[o + 1], pos[o + 2])); }
-        box.expandByScalar(0.5); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        box.expandByScalar(0.5); if(geo.attributes.aRig) box.expandByScalar(10); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
         const m = new THREE.Mesh(g, this.mats[key].main); m.renderOrder = order[key]; m.userData = { key, zone: rg.zone }; m.matrixAutoUpdate = false;
         m.onBeforeRender = (r, s, c, gg, mat) => { const zp = this.zoneProbe[rg.zone]; if (!zp || this._probing || !mat.uniforms.uProbe) return; U.uProbe.value = zp.tex; U.uProbePos.value.copy(zp.pos); U.uProbeMin.value.copy(zp.min); U.uProbeMax.value.copy(zp.max); U.uProbeLum.value = zp.lum; mat.uniformsNeedUpdate = true; };
         this.scene.add(m); this.meshes.push(m);
@@ -131,6 +132,7 @@ export class Pipeline {
         { uCam: U.uCam, uTime: U.uTime, uRes: U.uRes, uSunDir: U.uSunDir, uSunE: U.uSunE, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP });
       this.motes = new THREE.Points(g, mat); this.motes.frustumCulled = false; this.motes.renderOrder = 30; this.scene.add(this.motes);
     }
+    if(meta.landingDisplay) this.landing = attachLandingDisplay(this.scene,U,meta);
     this._shadow();
     this._probes();
   }
@@ -242,8 +244,9 @@ export class Pipeline {
   }
 
   _pass(name) {
-    for (const m of this.meshes) { const mat = this.mats[m.userData.key][name]; m.visible = !!mat; if (mat) m.material = mat; }
+    for (const m of this.meshes) { const mat = this.mats[m.userData.key][name]; m.visible = !!mat && !(name === 'shadow' && m.geometry.attributes.aRig); if (mat) m.material = mat; }
     this.sky.visible = name === 'main' || name === 'refl' || name === 'probe';
+    this.landing?.setPass(name);
     if (this.motes) this.motes.visible = name === 'main' && this.q.motes !== 0;
   }
   _fs(mat, target) { this.fsMesh.material = mat; this.r.setRenderTarget(target); this.r.render(this.fsScene, this.fsCam); }
@@ -320,7 +323,7 @@ export class Pipeline {
   _cull() {}
   render(camera, dt) {
     const r = this.r, U = this.U, T = this.T, fx = this.fx, q = this.q, o = this.opts;
-    this.time += dt; this.frame++; U.uTime.value = this.time;
+    this.time += dt; this.frame++; U.uTime.value = this.time; this.landing?.update(this.time);
     U.uBounce.value = o.bounce; U.uReflOn.value = q.refl ? 1 : 0; U.uReflY.value = o.reflY;
     U.uFlash.value.x += ((o.flash ? 85 : 0) - U.uFlash.value.x) * Math.min(1, dt * 14);
     if (U.uFlash.value.x < 0.05) U.uFlash.value.x = 0;
