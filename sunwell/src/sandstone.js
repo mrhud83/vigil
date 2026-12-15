@@ -1,5 +1,6 @@
 // Reshape the packed exterior once, before all depth, probe and colour passes.
 import { H, MAT, SUN_DIR } from '../world/defs.js';
+import { noise3 } from '../world/lib.js';
 import { rng } from '../world/kit.js';
 
 const key = (x, y, z) => Math.round(x * 1000) + ',' + Math.round(y * 1000) + ',' + Math.round(z * 1000);
@@ -32,19 +33,18 @@ function fracturedBlocks() {
 }
 
 function cliffPosition(x, y, z) {
-  const r = Math.hypot(x,z), a = Math.atan2(z,x), h = y-H.Y_TOP;
-  const nearOffset = r - (69 + .26*h), farOffset = r - (173 + .35*h);
-  // Joint sets cut across the bedding. Broad, oblique planes meet at narrow
-  // gullies while isolated shoulders keep more of the original erosion.
-  const fault = Math.abs(Math.sin(7*a + .009*h + .66*Math.sin(3*a)));
-  const spur = Math.abs(Math.sin(12*a - .015*h + .8*Math.cos(2*a)));
-  const ledge = 1 / (1 + Math.exp(-(h - 23 - 9*Math.sin(3*a)) * .58));
-  const relief = 13*fault + 4*spur + 3.4*ledge - 10;
-  const shape = offset => Math.exp(-Math.pow(offset/24, 4)) * (relief - .49*offset);
-  const rn = r + shape(nearOffset) + shape(farOffset);
-  // A continuous height transform keeps the silhouette joined to its back slope.
-  const rise = 1.17 + .12*Math.cos(2*a-.5) + .10*Math.sin(5*a+.3);
-  return [x*rn/r, H.Y_TOP + h*rise, z*rn/r];
+  const r = Math.hypot(x,z), h = y-H.Y_TOP;
+  // Sample in metres, so fractures stop and change direction on each face.
+  // Retain a little of the original eroded relief between the major fractures.
+  const bench=noise3(x*.025, h*.014, z*.025);
+  const fissure=noise3(x*.068+h*.010, h*.009, z*.061-h*.007);
+  const strata=noise3(x*.043, h*.12+bench*.55, z*.033);
+  const crest=noise3(x*.008, 4.1, z*.008);
+  const relief=(bench-.5)*14 + Math.max(0, .30-Math.abs(fissure-.45))*16
+               + (strata-.5)*(1.1+3.2*bench);
+  const shape = offset => Math.exp(-Math.pow(offset/26, 4))*(relief-.76*offset);
+  const rn=r+shape(r-69-.26*h)+shape(r-173-.35*h);
+  return [x*rn/r,H.Y_TOP+h*(1.19+.19*crest),z*rn/r];
 }
 
 export function shapeSandstone(geo) {
@@ -56,6 +56,13 @@ export function shapeSandstone(geo) {
     const id=key(x,y,z), block=blocks.get(id);
     const target=block || cliffPosition(x,y,z);
     p.set(target,j);
+    if (!block) {
+      // The packed vertex colours described creases in the former wall.
+      const mineral=noise3(x*.024,y*.055,z*.027);
+      mt[i*4+1]=Math.round(120+11*mineral);
+      mt[i*4+2]=Math.round(117+10*mineral);
+      mt[i*4+3]=Math.round(109+11*mineral);
+    }
     if (!normals.has(id)) normals.set(id,[0,0,0]);
     joins.set(i,normals.get(id));
   }

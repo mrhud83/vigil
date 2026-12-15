@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 
 import { shapeSandstone } from './sandstone.js';
-import { shapeRoof, roofRise } from './roof-profile.js';
+import { shapeRoof, roofRise, unifySoffit } from './roof-profile.js';
 
 const padScale = 0.14 / 1.285;
 
@@ -94,7 +94,10 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
       }
     }
     if (meta.landingDisplay && g.name === 'opaque') shapeSandstone(geo);
-    if (meta.landingDisplay && (g.name === 'opaque' || g.name === 'galleryStone')) shapeRoof(geo);
+    if (meta.landingDisplay && (g.name === 'opaque' || g.name === 'galleryStone')) {
+      unifySoffit(geo,g.name === 'galleryStone');
+      shapeRoof(geo);
+    }
     geo.computeBoundingSphere(); geo.computeBoundingBox();
     groups[g.name] = geo;
   }

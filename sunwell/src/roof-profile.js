@@ -1,4 +1,4 @@
-import { SUN_DIR } from '../world/defs.js';
+import { SUN_DIR, MAT } from '../world/defs.js';
 
 const sx = SUN_DIR[0] / SUN_DIR[1], sz = SUN_DIR[2] / SUN_DIR[1];
 const clamp = v => Math.max(0, Math.min(1, v));
@@ -30,5 +30,38 @@ export function shapeRoof(geometry) {
     const nx=n[j]-dx*dot, ny=n[j+1]-dy*dot, nz=n[j+2]-dz*dot, scale=127/(Math.hypot(nx,ny,nz)||1);
     n[j]=Math.round(nx*scale);n[j+1]=Math.round(ny*scale);n[j+2]=Math.round(nz*scale);
     p[i]+=sx*d;p[i+1]+=d;p[i+2]+=sz*d;
+  }
+}
+
+// Two packed meshes used to supply competing undersides. Keep the gallery
+// span and discard the older stepped cove, including its projecting trim.
+export function unifySoffit(geo, gallery) {
+  const {position, aNrm, aMT, uv} = geo.attributes;
+  const p=position.array, n=aNrm.array, mt=aMT.array, tex=uv.array;
+  const index=geo.index.array, keep=new Uint8Array(position.count);
+  for(let i=0;i<position.count;i++){
+    if(mt[4*i]!==MAT.SMOOTH) continue;
+    const j=3*i, x=p[j], z=p[j+2], r=Math.hypot(x,z);
+    if(!gallery){ if(p[j+1]<28.19 && r>37.6) keep[i]=1; continue; }
+    // Only the continuous span uses this pour's tint; the other smooth
+    // geometry in the gallery pack is the separate row of coping blocks.
+    if(mt[4*i+1]!==126 || mt[4*i+2]!==123 || mt[4*i+3]!==117){keep[i]=1;continue;}
+    const t=clamp((r-38.5)/(89.7-38.5)), radius=38+52*t;
+    const height=28.2-13.8*t-1.25*t*(1-t);
+    const slope=(-15.05+2.5*t)/52, scale=127/Math.hypot(1,slope);
+    p[j]=x*radius/r; p[j+1]=height; p[j+2]=z*radius/r;
+    n[4*i]=Math.round(scale*slope*x/r); n[4*i+1]=Math.round(-scale); n[4*i+2]=Math.round(scale*slope*z/r);
+    tex[i*2]=x;tex[i*2+1]=z;
+  }
+  // Preserve per-zone draw ranges while compacting the index in place.
+  let count=0;
+  for(const range of geo.userData.ranges){
+    const start=count, end=range.start+range.count;
+    for(let j=range.start;j<end;j+=3){
+      const a=index[j],b=index[j+1],c=index[j+2];
+      if(gallery ? keep[a] : (keep[a] || keep[b] || keep[c])) continue;
+      index[count++]=a;index[count++]=b;index[count++]=c;
+    }
+    range.start=start;range.count=count-start;
   }
 }

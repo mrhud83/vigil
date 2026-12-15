@@ -378,7 +378,7 @@ void main(){
   float streak = texture(uNoise, vec2(atan(vP.z, vP.x) * rxz * 0.55, vP.y * 0.035)).r;
   float leak = wallish * smoothstep(0.50, 0.82, streak * 0.75 + m1.g * 0.45) * (jt > 0.5 ? 1.0 : 0.0);
   albedo *= 1.0 - 0.30 * leak;
-  if (!mdl && layer == ${MAT.SMOOTH} && vP.y > 16.0) {
+  if (!mdl && layer == ${MAT.SMOOTH} && Ng.y > -0.55 && vP.y > 16.0) {
     // Follow the curved pours around the opening. Dirt settles at the two
     // existing changes of level and the exposed shoulders bleach in the sun.
     float radius = length(vP.xz);
@@ -572,6 +572,18 @@ void main(){
       float strata = 0.58 * m1.r + 0.42 * m2.b;
       irr *= mix(0.94, 1.06, smoothstep(0.27, 0.73, strata));
     }
+  }
+  // The old light maps contain shadows cast by the deleted stepped ceiling
+  // and the former cliff folds. Evaluate diffuse fill for these changed faces.
+  if (uLandingActive > .5 && layer == ${MAT.SMOOTH} && Ng.y < -.72 && vP.y > 5.) {
+    vec3 toLight = vec3(8.6,0.,4.) - vP;
+    float d2 = dot(toLight,toLight);
+    float disc = 1380.0/(1380.0+d2) * max(0.,dot(Ng,normalize(toLight)));
+    irr = mix(vec3(.012), vec3(.26,.21,.17) + vec3(3.1,2.07,1.28)*disc, uBounce);
+  }
+  if (cliffRock) {
+    float skyView = clamp(.52+.43*Ng.y,.16,.98);
+    irr = mix(vec3(.015),vec3(.76,.69,.59)*skyView + vec3(.23,.17,.11),uBounce);
   }
   col += diffC * irr * aoc;
 #ifndef PASS_PROBE
