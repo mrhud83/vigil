@@ -25,7 +25,7 @@ vec3 skyBase(vec3 d){
 }
 // full sky for display: a pale dust-laden sky and the sun disc
 vec3 skyFull(vec3 d, sampler2D noiseTex){
-  vec3 c = skyBase(d);
+  vec3 c = skyBase(d) * vec3(0.73, 0.85, 1.0);   // as seen: a grey desert sky, darker than sunlit rock (the light it sheds keeps its warmth)
   float mu = dot(d, uSunDir);
   if (d.y > 0.0) {
     vec2 cp = d.xz / (d.y + 0.25);
@@ -284,16 +284,44 @@ void main(){
     ar.rgb *= mix(1.0, gk, 0.42) * mix(1.0, gk2, 0.30 * (1.0 - smoothstep(30.0, 140.0, dist)));
     vec4 gN = texture(uTexN, vec3(mp / 7.0, ${fl(MAT.ROCK)})); nh.rg = clamp(nh.rg + (gN.rg - 0.5) * 0.55, 0.0, 1.0);
     // desert varnish: dark mineral streaks run down the steep faces of the cliff, broad ones and fine ones, never on ledges
-    if (vP.y > ${fl(H.Y_TOP + 2.0)}) { float along = dot(vP.xz, vec2(-Ng.z, Ng.x)) + vP.y * 0.04;
+    if (vP.y > ${fl(H.Y_TOP + 2.0)}) { ar.rgb *= vec3(1.75, 1.85, 2.0);   // out in the sun the rock is the brightest thing in view, and nearly neutral
+      float along = dot(vP.xz, vec2(-Ng.z, Ng.x)) + vP.y * 0.04;
       float v1 = texture(uNoise, vec2(along * 0.011, vP.y * 0.0011 + 0.3)).r, v2 = texture(uNoise, vec2(along * 0.047 + 0.5, vP.y * 0.004)).g, v3 = texture(uNoise, vec2(along * 0.19, vP.y * 0.012 + 0.7)).b;
       float steep = 1.0 - smoothstep(0.35, 0.75, abs(Ng.y)), vs = smoothstep(0.48, 0.80, v1 * 0.5 + v2 * 0.32 + v3 * 0.18 + m1.b * 0.12);
-      ar.rgb *= mix(vec3(1.0), vec3(0.62, 0.56, 0.50), vs * steep * 0.85); ar.rgb *= 1.0 + 0.10 * (v2 - 0.5) * steep; }
+      ar.rgb *= mix(vec3(1.0), vec3(0.72, 0.66, 0.60), vs * steep * 0.5);
+      // bedding: the rock is laid down in beds, some paler, some rustier, that wander a little as they cross the face
+      float bd = texture(uNoise, vec2(vP.y * 0.0105 + (m1.r - 0.5) * 0.05, 0.37)).r, bd2 = texture(uNoise, vec2(vP.y * 0.047 + (m2.g - 0.5) * 0.03, 0.81)).g;
+      ar.rgb *= mix(vec3(0.86, 0.80, 0.72), vec3(1.10, 1.07, 1.02), bd * 0.65 + bd2 * 0.35); ar.rgb *= 1.0 + 0.10 * (v2 - 0.5) * steep; }
   } else {
     ar = textureGrad(uTexA, vec3(uv, fl), gx, gy); nh = textureGrad(uTexN, vec3(uv, fl), gx, gy);
     // ---- break up the tiling: a much larger copy of the same layer drifts the value, world noise drifts the tone
     vec3 big = textureLod(uTexA, vec3(uv * 0.173 + 0.37, fl), 3.0).rgb, mean = textureLod(uTexA, vec3(uv, fl), 9.0).rgb;
     ar.rgb *= mix(vec3(1.0), big / max(mean, vec3(0.02)), 0.30);
     ar.rgb *= 0.84 + 0.32 * (m1.r * 0.6 + m2.g * 0.4);
+  }
+  if (!mdl && layer == ${MAT.CLIFF}) {
+    // the canyon: a real cliff face, photographed and measured by drone. A second, more broken face is mixed in by world
+    // noise and the tone drifts over tens of metres, so no stretch of wall is a copy of another. The scan is a white
+    // marble: drawn toward its own mean and warmed it reads as pale, smooth sandstone, its cracks staying dark.
+    vec3 mean = textureLod(uTexA, vec3(uv, fl), 9.0).rgb;
+    vec3 fine = texture(uTexA, vec3(uv * 4.3 + 0.21, fl)).rgb; ar.rgb *= mix(vec3(1.0), fine / max(mean, vec3(0.02)), 0.30);
+    vec2 uv2 = uv * ${fl(MATS[MAT.CLIFF].rep / MATS[MAT.CLIFF2].rep)} + 0.37; float mixk = smoothstep(0.40, 0.64, m1.g * 0.6 + m2.r * 0.4);
+    ar.rgb = mix(ar.rgb, texture(uTexA, vec3(uv2, ${fl(MAT.CLIFF2)})).rgb, mixk * 0.5); nh.rg = mix(nh.rg, texture(uTexN, vec3(uv2, ${fl(MAT.CLIFF2)})).rg, mixk * 0.5);
+    nh.rg = clamp(0.5 + (nh.rg - 0.5) * 0.85 + (texture(uTexN, vec3(uv * 4.3 + 0.21, fl)).rg - 0.5) * 0.3, 0.0, 1.0);
+    float lum = dot(ar.rgb, vec3(0.3, 0.5, 0.2)), ml = dot(mean, vec3(0.3, 0.5, 0.2));
+    ar.rgb = mix(ar.rgb, mean * (0.66 + 0.34 * lum / max(ml, 0.02)), 0.80) * vec3(1.0, 0.925, 0.80) * (1.0 - 0.38 * smoothstep(ml * 0.85, ml * 1.7, lum));
+    float along = atan(vP.z, vP.x) * 100.0, steep = 1.0 - smoothstep(0.45, 0.85, abs(Ng.y));
+    vec3 big = texture(uNoise, vec2(along * 0.0031, vP.y * 0.0027 + 0.2)).rgb; ar.rgb *= 0.90 + 0.20 * big.r;
+    // fine horizontal bedding: thin beds of slightly different tone, a hair-line of shadow under each, dipping gently and
+    // wandering, thicker courses above them; they fade where the face turns to a ledge
+    float wy = vP.y + along * 0.035 + 1.6 * (big.g - 0.5) + 0.35 * (m1.r - 0.5);
+    float b1 = wy / 0.85, b2 = wy / 3.1, b3 = wy / 11.0, h1 = hash12(vec2(floor(b1), 3.0)), h2 = hash12(vec2(floor(b2), 7.0)), h3 = hash12(vec2(floor(b3), 11.0));
+    float far = 1.0 - smoothstep(160.0, 420.0, dist);
+    ar.rgb *= 1.0 + steep * (0.085 * (h1 - 0.5) * far + 0.10 * (h2 - 0.5) + 0.09 * (h3 - 0.5));
+    ar.rgb *= 1.0 - steep * (0.16 * far * step(0.45, h1) * (1.0 - smoothstep(0.0, 0.16, fract(b1))) + 0.20 * step(0.3, h2) * (1.0 - smoothstep(0.0, 0.07, fract(b2))) + 0.16 * (1.0 - smoothstep(0.0, 0.035, fract(b3))));
+    // desert varnish: long dark streaks drawn down the steep faces by the rare rain
+    float v1 = texture(uNoise, vec2(along * 0.021, vP.y * 0.0012 + 0.3)).r, v2 = texture(uNoise, vec2(along * 0.083 + 0.5, vP.y * 0.004)).g;
+    ar.rgb *= mix(vec3(1.0), vec3(0.70, 0.64, 0.58), smoothstep(0.50, 0.80, v1 * 0.62 + v2 * 0.38 + 0.10 * big.b) * steep * 0.8);
   }
   vec3 albedo = ar.rgb; float rough = ar.a, height = nh.b, cav = nh.a;
   albedo *= vTint;
@@ -389,7 +417,7 @@ void main(){
   if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(vP, Lf); float nl = max(dot(N, Lf), 0.0); col += (diffC / PI + specGGX(N, V, Lf, rough, F0)) * f * nl; }
 #endif
   if (int(vMat + 0.5) == ${MAT.GLOW} && vTint.r > 1.93) col = vec3(1.0, vTint.g * 0.5, vTint.b * 0.5) * 1.6 * (0.55 + 0.45 * abs(normalize(vN).y * 0.5 + 0.5));   // a glowing surface (see GLOW_E)
-  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(1.9, 1.62, 1.22), (1.0 - exp(-dist * 0.0055)) * 0.5);   // open air: sunlit dust between the eye and the cliff
+  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(1.6, 1.6, 1.52), (1.0 - exp(-dist * 0.0038)) * 0.30);   // open air: sunlit dust between the eye and the cliff
   col = min(max(col, vec3(0.0)), vec3(2000.0)); outColor = vec4(col, 1.0);
 }
 `;
@@ -827,17 +855,18 @@ void main(){
   vec4 reading = texture(uExpo, vec2(0.5));
   float ex = exp2(uEV) * uKey * adaptGain(reading.r, uAdapt);
   c += sunFlare(st, texture(uFlare, vec2(0.5)).r, asp) * mix(0.5, 1.3, uLens) / ex * uFlareAmt;
-  c *= ex;
+  c *= ex * 0.60;
+  { float l0 = dot(c, vec3(0.2126, 0.7152, 0.0722)); c *= mix(0.66, 1.0, smoothstep(0.015, 0.30, l0)) * (1.0 + 0.14 * smoothstep(0.45, 1.3, l0)); }   // deeper shade against a brighter pool of sun
   c *= mix(1.0 - 0.16 * r2, 1.0 - 0.26 * r2 - 0.29 * r2 * r2, uLens);
   float l = lum(c);
   // cool white balance at the low end only: shade goes blue-green, the amber light source keeps its colour
   float toe = 1.0 - smoothstep(0.038, 0.43, l);
   // one warm, dusty key: amber through the middle, cream at the top, and shade that stays a soft olive-brown
-  vec3 balance = mix(vec3(1.05, 1.0, 0.90), vec3(1.0, 1.0, 0.99), toe) * mix(vec3(1.0), vec3(1.0, 0.965, 0.875), smoothstep(0.5, 2.2, l));
+  vec3 balance = vec3(0.95, 1.0, 1.10) * mix(vec3(1.0, 1.0, 0.97), vec3(1.0, 1.0, 0.94), toe) * mix(vec3(1.0), vec3(1.0, 0.99, 0.95), smoothstep(0.5, 2.2, l));
   c = max(vec3(0.0), mix(vec3(l), c, mix(0.92, 0.6, toe)) * balance);
   c = film(c);
   c = pow(c, vec3(1.0 / 2.2));
-  c += vec3(0.085, 0.073, 0.058) * (1.0 - c) * (1.0 - c);   // lifted blacks, as in a dusty print
+  c += vec3(0.020, 0.019, 0.014) * (1.0 - c) * (1.0 - c);   // lifted blacks, as in a dusty print
   float noise = rnd(gl_FragCoord.xy + fract(uTime) * 61.0) - rnd(gl_FragCoord.yx - fract(uTime) * 37.0 + 14.0);
   c += noise * 0.030 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
   // soft fall-off at the edge of the image circle and the rounded housing of a small body camera
