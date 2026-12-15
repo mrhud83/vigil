@@ -47,7 +47,7 @@ export class Pipeline {
     const v4s = (n) => Array.from({ length: n }, () => new THREE.Vector4(0, 0, -100, 0));
     // uniforms shared by every world material
     this.U = {
-      uLandingActive: u(0), uHover: u(new THREE.Vector4()), uSunDir: u(new THREE.Vector3(...SUN_DIR)), uSunE: u(new THREE.Vector3(...SUN_E)), uTime: u(0), uJit: u(new THREE.Vector2()),
+      uDustLoad: u(0), uLandingActive: u(0), uHover: u(new THREE.Vector4()), uSunDir: u(new THREE.Vector3(...SUN_DIR)), uSunE: u(new THREE.Vector3(...SUN_E)), uTime: u(0), uJit: u(new THREE.Vector2()),
       uShadow: u(null), uShadowD: u(null), uShadowM: u(new THREE.Matrix4()), uShadowP: u(new THREE.Vector4()), uShadowT: u(new THREE.Vector2()),
       uProbe: u(null), uProbePos: u(new THREE.Vector3(0, 6.5, 1)), uProbeMin: u(new THREE.Vector3(-30, -1.2, -9)), uProbeMax: u(new THREE.Vector3(30, 16, 9)), uProbeLum: u(0.1),
       uFlash: u(new THREE.Vector4(0, Math.cos(0.42), Math.cos(0.20), 0)), uFlashPos: u(new THREE.Vector3()), uFlashDir: u(new THREE.Vector3(0, 0, -1)),
@@ -221,7 +221,7 @@ export class Pipeline {
     this.fx = {
       ssao: fs(S.ssaoFrag, { ...recon, uNormal: u(null), uProj: u(new THREE.Matrix4()), uRes: u(new THREE.Vector2()), uRadius: u(0.75) }, { AO_TAPS: q.aoTaps }),
       aoBlur: fs(S.aoBlurFrag, { uTex: u(null), uDir: u(new THREE.Vector2()) }),
-      vol: fs(S.volFrag, { ...recon, uCam: U.uCam, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNoise: U.uNoise, uFlash: U.uFlash, uFlashPos: U.uFlashPos, uFlashDir: U.uFlashDir, uDensity: u(0.0040) }, { VOL_STEPS: q.volSteps }),
+      vol: fs(S.volFrag, { ...recon, uCam: U.uCam, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNoise: U.uNoise, uFlash: U.uFlash, uFlashPos: U.uFlashPos, uFlashDir: U.uFlashDir, uDustLoad: U.uDustLoad, uDensity: u(0.0040) }, { VOL_STEPS: q.volSteps }),
       volBlur: fs(S.volBlurFrag, { uTex: u(null), uDepth: U.uDepth, uDir: u(new THREE.Vector2()), uNearFar: U.uNearFar }),
       comp: fs(S.compositeFrag, { ...recon, ...light, uScene: u(null), uVol: u(null), uReflWater: u(null), uCam: U.uCam, uRes: U.uRes, uReflOn: U.uReflOn, uVolOn: u(1), uBounce: U.uBounce, uReflIdx: u(-1), uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNearFar: U.uNearFar }),
       taa: fs(S.taaFrag, { uCur: u(null), uHist: u(null), uDepth: U.uDepth, uReproj: u(new THREE.Matrix4()), uTexel: u(new THREE.Vector2()), uBlend: u(0.9) }),

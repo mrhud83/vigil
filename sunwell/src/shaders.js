@@ -559,9 +559,14 @@ void main(){
     irr += vec3(0.52, 0.34, 0.18) * soffit * uBounce;
     float openFace = masonry ? facing * (0.40 + 0.60 * reach) : 0.35;
     irr += uBounce * vec3(1.05, 0.64, 0.32) * openFace;
+    if (masonry) {
+      float reveal = 1.0 - smoothstep(86.0, 97.0, rxz);
+      float arc = 0.55 + 0.45 * dot(rad, normalize(vec3(-uSunDir.x, 0.0, -uSunDir.z)));
+      irr += vec3(0.98, 0.54, 0.25) * facing * reveal * (0.32 + 0.68*arc) * uBounce;
+    }
     if (layer == ${MAT.SMOOTH}) {
       float lip = 1.0 - smoothstep(38.0, 57.0, rxz);
-      irr += uBounce * vec3(0.92, 0.61, 0.35) * lip * facing;
+      irr += uBounce * vec3(1.32, 0.83, 0.43) * lip * facing;
     }
     if (masonry) {
       float strata = 0.58 * m1.r + 0.42 * m2.b;
@@ -848,9 +853,29 @@ void main(){
 export const volFrag = /* glsl */`
 ${COMMON}${RECON}
 in vec2 vUv; uniform vec3 uCam; uniform sampler2DShadow uShadow; uniform mat4 uShadowM; uniform vec4 uShadowP; uniform sampler3D uProbeVol; uniform vec3 uVolMin; uniform vec3 uVolMax;
-uniform sampler2D uNoise; uniform vec4 uFlash; uniform vec3 uFlashPos; uniform vec3 uFlashDir; uniform float uDensity;
+uniform sampler2D uNoise; uniform vec4 uFlash; uniform vec3 uFlashPos; uniform vec3 uFlashDir; uniform float uDensity; uniform float uDustLoad;
 layout(location = 0) out vec4 outColor;
 float hg(float mu, float g){ float g2 = g * g; return (1.0 - g2) / (4.0 * PI * pow(1.0 + g2 - 2.0 * g * mu, 1.5)); }
+// Wing downwash impinges on the deck, spreads as a low jet, then rolls up.
+float sandCloud(vec3 p) {
+  vec2 rel = p.xz - vec2(-3.2,1.4);
+  vec2 local = transpose(mat2(-.461073,.887362,-.887362,-.461073))*rel;
+  float span = abs(local.x), age = clamp((span-2.)/25.,0.,1.);
+  float wind = sin(.41*uTime - .43*span + sign(local.x)*1.7);
+  float lateral = local.y + span*.12 - age*(1.8 + 1.5*wind);
+  float width = 2.1 + 5.8*age;
+  float edge = smoothstep(1.8,5.2,span)*(1.-smoothstep(19.,30.,span))
+             * (1.-smoothstep(.3,1.35,abs(lateral)/width));
+  vec2 advect = vec2(span - uTime*2.5, lateral);
+  vec4 folds = texture(uNoise,advect*vec2(.072,.12)+p.y*vec2(.06,-.09));
+  float detail = texture(uNoise,advect*.26 + folds.gb*.6 - vec2(0.,uTime*.023)).g;
+  float cloud = smoothstep(.23,.72,.64*folds.r+.36*detail);
+  float height = max(0.,p.y-.14);
+  float roll = .35 + age*(2.4+2.2*folds.g) + .48*age*wind;
+  float core = (height-roll)/(.48+age*1.15);
+  float suspended = exp(-core*core)*(.32+.68*cloud);
+  return uDustLoad * edge * cloud * (.15*exp(-height/.48)+.115*suspended);
+}
 void main(){
   float d = texture(uDepth, vUv).r;
   vec3 W = (uInvView * vec4(viewPos(vUv, min(d, 0.99999)), 1.0)).xyz;
@@ -867,13 +892,25 @@ void main(){
     vec3 pv = (p - uVolMin) / (uVolMax - uVolMin);
     vec4 amb4 = texture(uProbeVol, pv);
     float dens = uDensity * amb4.a * (0.45 + 1.0 * dn) * (1.0 + 0.5 * exp(-max(p.y, 0.0) * 0.30)) * exp(-max(p.y - 40.0, 0.0) * 0.03);
+    // Clip each march interval to the shallow sand layer. A glancing ray
+    // retains its full path, and a steep ray cannot skip the plume entirely.
+    if (uDustLoad > .002) {
+      float lo=t0, hi=t1;
+      if (abs(rd.y)>.0001) {
+        vec2 limits=(vec2(.14,6.8)-uCam.y)/rd.y;
+        lo=max(lo,min(limits.x,limits.y)); hi=min(hi,max(limits.x,limits.y));
+      }
+      vec3 dustP=uCam+rd*mix(lo,hi,.35+.3*n);
+      if(hi>lo && dustP.y>=.14 && dustP.y<6.8 && dot(dustP.xz-vec2(-3.2,1.4),dustP.xz-vec2(-3.2,1.4))<1000.)
+        dens+=sandCloud(dustP)*(hi-lo)/ds;
+    }
     vec3 s = (uShadowM * vec4(p, 1.0)).xyz;
     float sh = (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
     float groundDust = (1.0 - smoothstep(0.1, 2.8, p.y)) * smoothstep(0.38, 0.70, dn);
     dens *= 1.0 + sh * groundDust * 0.72;
     vec3 S = (uSunE * sh * ph * 2.3 + amb4.rgb * 0.22) * vec3(1.0, 0.90, 0.74);   // the shaft of sunlit dust is the picture: strong in the sun, thin in the shade
     if (uFlash.x > 0.0) { vec3 Lf = uFlashPos - p; float d2 = dot(Lf, Lf); Lf *= inversesqrt(d2); float c = dot(-Lf, uFlashDir); S += uFlash.x * vec3(1.0, 0.93, 0.8) * smoothstep(uFlash.y, uFlash.z, c) / (d2 + 2.5) * hg(dot(rd, -Lf), 0.6) * 0.2; }
-    float a = dens * ds; Lacc += T * S * a; T *= exp(-a);
+    float through = exp(-dens * ds); Lacc += T * S * (1.0-through); T *= through;
   }
   outColor = vec4(Lacc, T);
 }
@@ -1092,8 +1129,14 @@ void main(){
   c = film(c);
   c = pow(c, vec3(1.0 / 2.2));
   c += vec3(0.020, 0.019, 0.014) * (1.0 - c) * (1.0 - c);   // lifted blacks, as in a dusty print
+  // Print-density trim from the reference's recess, shaded stone and sunlit sand.
+  // Taper the trim to zero at paper white so the shoulder retains headroom.
+  float printY = lum(c);
+  vec3 trim = mix(vec3(.066,.048,.040), vec3(.119,.082,.052), smoothstep(.035,.32,printY));
+  trim = mix(trim, vec3(.138,.139,.154), smoothstep(.36,.75,printY));
+  c += trim * (1.0-smoothstep(.75,1.0,printY));
   float noise = rnd(gl_FragCoord.xy + fract(uTime) * 61.0) - rnd(gl_FragCoord.yx - fract(uTime) * 37.0 + 14.0);
-  c += noise * 0.030 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
+  c += noise * 0.019 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
   // soft fall-off at the edge of the image circle and the rounded housing of a small body camera
   vec2 dq = abs(p * as) - as + 0.158 * min(1.0, asp);
   float edge = min(min(st.x, st.y), min(1.0 - st.x, 1.0 - st.y));

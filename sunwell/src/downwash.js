@@ -37,7 +37,11 @@ export function attachLandingDisplay(scene, U) {
       // Limit the downward stroke to the clearance under a parked wing tip.
       const amplitude=spin*.129;
       const v=U.uHover.value;v.x=(v.x+Math.min(.07,Math.max(0,time-(this.last??time)))*(2+spin*104))%(Math.PI*2);
-      v.y=amplitude;v.z=0;v.w=spin*1.12;this.last=time;
+      v.y=amplitude;v.z=0;v.w=spin*1.12;
+      const dt=Math.max(0,time-(this.last??time));
+      const target=spin*spin, current=U.uDustLoad.value;
+      U.uDustLoad.value=current+(target-current)*(1-Math.exp(-dt/(target>current?1.7:3.8)));
+      this.last=time;
 
     }};
 }
