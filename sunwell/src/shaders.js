@@ -299,29 +299,20 @@ void main(){
     ar.rgb *= mix(vec3(1.0), big / max(mean, vec3(0.02)), 0.30);
     ar.rgb *= 0.84 + 0.32 * (m1.r * 0.6 + m2.g * 0.4);
   }
-  if (!mdl && layer == ${MAT.CLIFF}) {
-    // the canyon: a real cliff face, photographed and measured by drone. A second, more broken face is mixed in by world
-    // noise and the tone drifts over tens of metres, so no stretch of wall is a copy of another. The scan is a white
-    // marble: drawn toward its own mean and warmed it reads as pale, smooth sandstone, its cracks staying dark.
+  bool cliffRock = layer == ${MAT.ROCK} && vP.y > ${fl(H.Y_TOP + 0.4)}, ground = (layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.SAND}) && Ng.y > 0.55;
+  if (!mdl && (cliffRock || ground)) {
+    // one photograph would repeat across a surface this size. Two more copies of it, turned and at other sizes, are mixed
+    // in by world noise that never repeats, and the tone drifts over tens of metres, so no patch can be found again
+    // beside itself: on the cliff, and on the floor, the disc and the drifts.
+    float along = atan(vP.z, vP.x) * 70.0;
+    vec2 nq = cliffRock ? vec2(along * 0.0047, vP.y * 0.0051 + 0.2) : vP.xz * 0.0113 + 0.2;
+    vec3 q1 = texture(uNoise, nq).rgb, q2 = texture(uNoise, nq * 3.7 + 0.4).rgb;
+    vec2 ub = mat2(0.80, -0.60, 0.60, 0.80) * uv * 0.41 + 0.31, uc = mat2(0.55, 0.835, -0.835, 0.55) * uv * 1.73 + 0.67;
     vec3 mean = textureLod(uTexA, vec3(uv, fl), 9.0).rgb;
-    vec3 fine = texture(uTexA, vec3(uv * 4.3 + 0.21, fl)).rgb; ar.rgb *= mix(vec3(1.0), fine / max(mean, vec3(0.02)), 0.30);
-    vec2 uv2 = uv * ${fl(MATS[MAT.CLIFF].rep / MATS[MAT.CLIFF2].rep)} + 0.37; float mixk = smoothstep(0.40, 0.64, m1.g * 0.6 + m2.r * 0.4);
-    ar.rgb = mix(ar.rgb, texture(uTexA, vec3(uv2, ${fl(MAT.CLIFF2)})).rgb, mixk * 0.5); nh.rg = mix(nh.rg, texture(uTexN, vec3(uv2, ${fl(MAT.CLIFF2)})).rg, mixk * 0.5);
-    nh.rg = clamp(0.5 + (nh.rg - 0.5) * 0.85 + (texture(uTexN, vec3(uv * 4.3 + 0.21, fl)).rg - 0.5) * 0.3, 0.0, 1.0);
-    float lum = dot(ar.rgb, vec3(0.3, 0.5, 0.2)), ml = dot(mean, vec3(0.3, 0.5, 0.2));
-    ar.rgb = mix(ar.rgb, mean * (0.66 + 0.34 * lum / max(ml, 0.02)), 0.80) * vec3(1.0, 0.925, 0.80) * (1.0 - 0.38 * smoothstep(ml * 0.85, ml * 1.7, lum));
-    float along = atan(vP.z, vP.x) * 100.0, steep = 1.0 - smoothstep(0.45, 0.85, abs(Ng.y));
-    vec3 big = texture(uNoise, vec2(along * 0.0031, vP.y * 0.0027 + 0.2)).rgb; ar.rgb *= 0.90 + 0.20 * big.r;
-    // fine horizontal bedding: thin beds of slightly different tone, a hair-line of shadow under each, dipping gently and
-    // wandering, thicker courses above them; they fade where the face turns to a ledge
-    float wy = vP.y + along * 0.035 + 1.6 * (big.g - 0.5) + 0.35 * (m1.r - 0.5);
-    float b1 = wy / 0.85, b2 = wy / 3.1, b3 = wy / 11.0, h1 = hash12(vec2(floor(b1), 3.0)), h2 = hash12(vec2(floor(b2), 7.0)), h3 = hash12(vec2(floor(b3), 11.0));
-    float far = 1.0 - smoothstep(160.0, 420.0, dist);
-    ar.rgb *= 1.0 + steep * (0.085 * (h1 - 0.5) * far + 0.10 * (h2 - 0.5) + 0.09 * (h3 - 0.5));
-    ar.rgb *= 1.0 - steep * (0.16 * far * step(0.45, h1) * (1.0 - smoothstep(0.0, 0.16, fract(b1))) + 0.20 * step(0.3, h2) * (1.0 - smoothstep(0.0, 0.07, fract(b2))) + 0.16 * (1.0 - smoothstep(0.0, 0.035, fract(b3))));
-    // desert varnish: long dark streaks drawn down the steep faces by the rare rain
-    float v1 = texture(uNoise, vec2(along * 0.021, vP.y * 0.0012 + 0.3)).r, v2 = texture(uNoise, vec2(along * 0.083 + 0.5, vP.y * 0.004)).g;
-    ar.rgb *= mix(vec3(1.0), vec3(0.70, 0.64, 0.58), smoothstep(0.50, 0.80, v1 * 0.62 + v2 * 0.38 + 0.10 * big.b) * steep * 0.8);
+    float kb = smoothstep(0.38, 0.62, q1.r * 0.65 + q2.g * 0.35), kc = smoothstep(0.42, 0.60, q1.g * 0.55 + q2.b * 0.45);
+    ar = mix(ar, texture(uTexA, vec3(ub, fl)), kb * 0.75); nh = mix(nh, texture(uTexN, vec3(ub, fl)), kb * 0.75);
+    ar = mix(ar, texture(uTexA, vec3(uc, fl)), kc * 0.55); nh = mix(nh, texture(uTexN, vec3(uc, fl)), kc * 0.55);
+    ar.rgb *= mix(vec3(1.0), texture(uTexA, vec3(ub * 0.23 + 0.11, fl)).rgb / max(mean, vec3(0.02)), cliffRock ? 0.35 : 0.45) * (0.90 + 0.20 * q1.b);
   }
   vec3 albedo = ar.rgb; float rough = ar.a, height = nh.b, cav = nh.a;
   albedo *= vTint;
@@ -365,10 +356,26 @@ void main(){
       float pale = smoothstep(0.34, 0.70, cl), sweep = texture(uNoise, q * vec2(0.008, 0.19) + 0.7).b;
       albedo *= mix(0.86, 1.10, pale) * (0.95 + 0.10 * sweep) * mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pale);
       rough = mix(0.96, 0.88, pale);
-      float rp = sin(q.x * 31.0 + texture(uNoise, q * 0.07).r * 16.0) * (1.0 - smoothstep(2.0, 12.0, dist)) * (1.0 - pale) * 0.6;
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10);
+      // where the wind has scoured hardest the old stone shows through: worn, stained, pitted, a shade darker than the sand
+      vec2 su = vP.xz / ${fl(MATS[MAT.FLOOR].rep)}, su2 = mat2(0.80, -0.60, 0.60, 0.80) * su * 0.43 + 0.3; float sk = smoothstep(0.4, 0.6, texture(uNoise, vP.xz * 0.011 + 0.5).g);
+      vec3 stA = mix(texture(uTexA, vec3(su, ${fl(MAT.FLOOR)})).rgb, texture(uTexA, vec3(su2, ${fl(MAT.FLOOR)})).rgb, sk), stM = textureLod(uTexA, vec3(su, ${fl(MAT.FLOOR)}), 9.0).rgb;
+      vec3 stN = mix(texture(uTexN, vec3(su, ${fl(MAT.FLOOR)})).xyz, texture(uTexN, vec3(su2, ${fl(MAT.FLOOR)})).xyz, sk) * 2.0 - 1.0;
+      float bare = smoothstep(0.58, 0.66, cl + 0.16 * (m3.r - 0.5) + 0.10 * (dot(stA, vec3(0.333)) / max(dot(stM, vec3(0.333)), 0.02) - 1.0)) * 0.9;
+      vec3 stone = vec3(0.455, 0.40, 0.315) * mix(vec3(1.0), stA / max(stM, vec3(0.02)), 1.0) * (0.86 + 0.28 * m1.g) * mix(1.0, 0.80, smoothstep(0.55, 0.8, m2.b));
+      // it was laid in great slabs: their joints, long since packed with sand, show as pale lines with a worn dark lip
+      vec2 sl = mat2(0.92, -0.39, 0.39, 0.92) * vP.xz / vec2(4.6, 3.1) + 0.04 * (m2.rg - 0.5), sf = abs(fract(sl) - 0.5), sid = floor(sl);
+      float jd = (0.5 - max(sf.x, sf.y)) * 3.1, jline = 1.0 - smoothstep(0.012, 0.035, jd), jlip = (1.0 - smoothstep(0.035, 0.10, jd)) * (1.0 - jline);
+      stone *= (0.90 + 0.20 * hash12(sid)) * (1.0 - 0.22 * jlip); stone = mix(stone, albedo * 1.04, jline * 0.85);
+      albedo = mix(albedo, stone, bare); rough = mix(rough, 0.72, bare);
+      N = normalize(mix(N, Ng + stN.xzy * vec3(0.55, 0.0, 0.55), bare));
+      // wind ripples in the sand that remains: fine ones underfoot, broad low ones that carry across the disc
+      float sandy = 1.0 - bare, wob = texture(uNoise, q * 0.07).r;
+      float rp = sin(q.x * 31.0 + wob * 16.0) * (1.0 - smoothstep(3.0, 16.0, dist)) * 0.7;
+      float rp2 = sin(q.x * 5.2 + wob * 9.0 + texture(uNoise, q * 0.013).g * 12.0) * (1.0 - smoothstep(30.0, 110.0, dist)) * smoothstep(0.25, 0.6, texture(uNoise, q * vec2(0.006, 0.02) + 0.4).b);
+      N = normalize(N + vec3(wd.x, 0.0, wd.y) * (rp * 0.16 + rp2 * 0.22) * sandy); albedo *= 1.0 + (0.10 * rp2 + 0.07 * rp) * sandy;
     }
-    vec4 sa = texture(uTexA, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}));
+    vec2 sau = vP.xz / ${fl(MATS[MAT.SAND].rep)}, sau2 = mat2(0.80, -0.60, 0.60, 0.80) * sau * 0.47 + 0.3; float sak = smoothstep(0.38, 0.62, texture(uNoise, vP.xz * 0.017 + 0.9).r);
+    vec4 sa = mix(texture(uTexA, vec3(sau, ${fl(MAT.SAND)})), texture(uTexA, vec3(sau2, ${fl(MAT.SAND)})), sak);
     albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
     if (layer == ${MAT.SAND}) {   // wind ripples on the drifts
@@ -650,7 +657,7 @@ void main(){
     float dens = uDensity * amb4.a * (0.45 + 1.0 * dn) * (1.0 + 0.5 * exp(-max(p.y, 0.0) * 0.30)) * exp(-max(p.y - 40.0, 0.0) * 0.03);
     vec3 s = (uShadowM * vec4(p, 1.0)).xyz;
     float sh = (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
-    vec3 S = (uSunE * sh * ph + amb4.rgb * 0.36) * vec3(1.0, 0.90, 0.74);
+    vec3 S = (uSunE * sh * ph * 2.3 + amb4.rgb * 0.22) * vec3(1.0, 0.90, 0.74);   // the shaft of sunlit dust is the picture: strong in the sun, thin in the shade
     if (uFlash.x > 0.0) { vec3 Lf = uFlashPos - p; float d2 = dot(Lf, Lf); Lf *= inversesqrt(d2); float c = dot(-Lf, uFlashDir); S += uFlash.x * vec3(1.0, 0.93, 0.8) * smoothstep(uFlash.y, uFlash.z, c) / (d2 + 2.5) * hg(dot(rd, -Lf), 0.6) * 0.2; }
     float a = dens * ds; Lacc += T * S * a; T *= exp(-a);
   }

@@ -19,11 +19,8 @@ export const MATS = [
   { name: 'BLACK',   albedo: [0.012, 0.011, 0.010], photo: 'blue_metal_plate',   rep: 1.4, relief: 0.0,   metal: 0, joint: 0 },    // voids, rubber, cabin interior
   { name: 'GLOW',    albedo: [0.580, 0.560, 0.520], photo: 'concrete_wall_007',  rep: 2.0, relief: 0.0,   metal: 0, joint: 0 },    // lamps: tint(2, g, b) emits (1, g/2, b/2) * GLOW_E
   { name: 'SMOOTH',  albedo: [0.352, 0.298, 0.226], con: 0.5, photo: 'concrete_wall_007',  rep: 6.5, relief: 0.010, metal: 0, joint: 0 },   // board-cast concrete without joints: the ceiling slab and the cove
-  { name: 'CLIFF',   albedo: [0.640, 0.585, 0.490], con: 1.0, photo: 'marble_cliff_04',    rep: 34.9067, relief: 0.0, metal: 0, joint: 0 },   // the canyon: a real cliff face scanned by drone, set under three times larger
-  { name: 'CLIFF2',  albedo: [0.620, 0.570, 0.480], con: 1.0, photo: 'marble_cliff_06',    rep: 23.0, relief: 0.0, metal: 0, joint: 0 },    // a second, more broken face mixed into it
 ];
 export const MAT = Object.fromEntries(MATS.map((m, i) => [m.name, i]));
-export const CLIFF_REP = 104.72;   // one sixth of the canyon's girth at 100 m, so the scan meets itself round the ring
 export const GLOW_MAT = MAT.GLOW;
 export const GLOW_E = 1.6;
 

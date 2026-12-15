@@ -29,17 +29,8 @@ export function rod(b, p0, p1, r, segs = 8, r2 = r) {
   b.push(); frame(b, p0, ax, ay, az); b.cyl(0, 0, 0, r, L, { segs, r2 }); b.pop();
 }
 
-export function dispSampler(data, w, h, step) {
-  const px = (x, y) => data[(((y % h) + h) % h * w + ((x % w) + w) % w) * step] / 255;
-  return (u, v) => { const x = u * w - 0.5, y = (1 - v) * h - 0.5, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
-    return (px(x0, y0) * (1 - fx) + px(x0 + 1, y0) * fx) * (1 - fy) + (px(x0, y0 + 1) * (1 - fx) + px(x0 + 1, y0 + 1) * fx) * fy; };
-}
 export async function makeLib() {
   let models = null;
   try { models = await import('./models.js'); } catch (e) { console.warn('scanned models not loaded:', e.message); }   // build time only (Node)
-  // the scanned cliff's own relief (0..1, repeating), so the canyon's shape follows the photograph laid on it
-  let cliffDisp = null;
-  if (models) try { const { readImage } = await import('../tools/img.mjs'), { fileURLToPath } = await import('node:url');
-    const im = readImage(fileURLToPath(new URL('../tex/marble_cliff_04/displacement.jpg', import.meta.url)), 512); cliffDisp = dispSampler(im.data, im.w, im.h, 4); } catch (e) { console.warn('cliff relief not loaded:', e.message); }
-  return { GROUP, FLAG, rng, V, MAT, MATS, H, SUN_DIR, noise3, fbm, frame, beam, rod, models, cliffDisp };
+  return { GROUP, FLAG, rng, V, MAT, MATS, H, SUN_DIR, noise3, fbm, frame, beam, rod, models };
 }

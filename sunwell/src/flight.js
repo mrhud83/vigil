@@ -7,13 +7,11 @@ import * as THREE from '../vendor/three.module.min.js';
 import { Builder } from '../world/kit.js';
 import { makeLib } from '../world/lib.js';
 import { thopter } from '../world/thopter.js';
-import { canyon, canyonSurface, canyonEnv } from '../world/canyon.js';
 import { H as HALL, MATS, SUN_DIR as HALL_SUN } from '../world/defs.js';
 
 const TAU = Math.PI * 2, YTOP = HALL.Y_TOP, R_RIM = HALL.R_GROUND;
 // the sun out here stands lower than the hall's noon: long shadows on the dunes
 const SUN = (() => { const az = Math.atan2(HALL_SUN[2], HALL_SUN[0]), el = 33 * Math.PI / 180; return new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)); })();
-const MIDA = Math.atan2(-HALL_SUN[2], -HALL_SUN[0]);
 const MID = (() => { const l = Math.hypot(SUN.x, SUN.z); return [-SUN.x / l, -SUN.z / l]; })();   // the side the cliffs stand on
 const START = { x: -3.2, z: 1.4, yaw: Math.atan2(0.887, 0.461) };
 
@@ -35,7 +33,7 @@ function slow(x, z) {
   // the massif the hall is cut into: a level shelf round the opening, rising behind it where the cliffs stand
   const shelf = sstep(1500, 300, r), cb = (x * MID[0] + z * MID[1]) / (r + 1e-3), back = Math.max(0, cb), q = r * sstep(-0.45, -0.1, cb);
   // the ground steps up behind each bench of the cliff, so the scanned faces are the edges of real terraces
-  const rise = 0.45 * canyonEnv(Math.atan2(z, x), MIDA) * sstep(150, 300, r) + 0 * q;
+  const rise = 150 * sstep(112, 135, q) + 170 * sstep(150, 180, q);
   const home = YTOP + rise * (0.92 + 0.16 * n4(x / 420 + 5, z / 420 + 5)) - sstep(180, 560, r) * (1 - back) * 40;
   h = h + (home - h) * shelf;
   const e = erg * (1 - shelf), amp = 0.35 + 0.65 * n4(x / 2600 + 11, z / 2600 + 11);
@@ -49,8 +47,6 @@ float nzf(ivec2 i){ return texelFetch(uNz, i & 255, 0).r; }
 float n4(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); ivec2 I = ivec2(i);
   float a = nzf(I), b = nzf(I + ivec2(1, 0)), c = nzf(I + ivec2(0, 1)), d = nzf(I + ivec2(1, 1)); return a + (b - a) * f.x + (c - a) * f.y + (a - b - c + d) * f.x * f.y; }
 const vec2 WIND = vec2(${WX}, ${WZ});
-float cEnv(float a){ float c = cos(a - ${MIDA.toFixed(5)}), h = 150.0 + 120.0 * pow(max(0.0, c), 0.8) - 55.0 * pow(max(0.0, -c), 0.7);
-  float d = a - ${(MIDA + 1.72).toFixed(5)}; d = atan(sin(d), cos(d)); h *= 1.0 - 0.74 * exp(-d * d / 0.09); d = a - ${(MIDA - 1.45).toFixed(5)}; d = atan(sin(d), cos(d)); h *= 1.0 - 0.66 * exp(-d * d / 0.0576); return h; }
 float dune(vec2 p, float L){ float ph = dot(p, WIND) / L + (n4(p / (L * 2.3) + vec2(3.7, 1.9)) - 0.5) * 1.7; float f = fract(ph); return f < 0.72 ? sin(1.5708 * f / 0.72) : pow((1.0 - f) / 0.28, 1.35); }
 vec3 skyCol(vec3 d){
   float mu = max(dot(d, uSun), 0.0), h = clamp(d.y, 0.0, 1.0);
@@ -96,7 +92,7 @@ vec4 slow(vec2 p){
   float rock = (90.0 + 430.0 * ter) * (0.22 + 0.78 * canyon), flt = 9.0 * n4(p / 300.0 + 2.0);
   float h = ${BASE.toFixed(1)} + (1.0 - erg) * flt * (1.0 - m) + m * rock;
   float shelf = 1.0 - smoothstep(300.0, 1500.0, r), cb = dot(p, vec2(${MID[0].toFixed(5)}, ${MID[1].toFixed(5)})) / (r + 1e-3), back = max(0.0, cb), q = r * smoothstep(-0.45, -0.1, cb);
-  float rise = 0.45 * cEnv(atan(p.y, p.x)) * smoothstep(150.0, 300.0, r) + 0.0 * q;
+  float rise = 150.0 * smoothstep(112.0, 135.0, q) + 170.0 * smoothstep(150.0, 180.0, q);
   float home = ${YTOP.toFixed(2)} + rise * (0.92 + 0.16 * n4(p / 420.0 + 5.0)) - smoothstep(180.0, 560.0, r) * (1.0 - back) * 40.0;
   h = mix(h, home, shelf);
   float e = erg * (1.0 - shelf), amp = 0.35 + 0.65 * n4(p / 2600.0 + 11.0);
@@ -173,14 +169,19 @@ async function rocks(scene, U, mobile, rnd) {
   const list = ids.map(() => []), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
   const put = (k, x, y, z, yaw, sx, sy = sx, sz = sx, tilt = 0) => { E.set(tilt, yaw, 0, 'YXZ'); Q.setFromEuler(E); list[k].push(M.clone().compose(new THREE.Vector3(x, y, z), Q, new THREE.Vector3(sx, sy, sz))); };
   // the walls that stand over the opening (as world/exterior.js sets them)
+  // the sheer wall over the opening, exactly as world/exterior.js sets it
+  const slab = (k, a, rFace, y, sx, sy, sz, slide, flip) => { const r = rFace + (k === 4 ? 24.2 : 10.9) * sz / 2; put(k, Math.cos(a) * r - Math.sin(a) * slide, y, Math.sin(a) * r + Math.cos(a) * slide, face(a), sx * (flip ? -1 : 1), sy, sz); };
+  slab(5, mid, 100, YTOP - 12, 5.5, 17, 4, 30, false); slab(5, mid + 0.04, 116, YTOP + 150, 6.5, 18, 5, -110, true); slab(5, mid - 0.1, 138, YTOP + 90, 9, 24, 5, 60, false);
+  for (const s of [1, -1]) { slab(5, mid + 1.5 * s, 100, YTOP - 12, 5, 17, 4, -150 * s, s > 0); slab(5, mid + 1.5 * s, 118, YTOP + 150, 6, 18, 5, -90 * s, s < 0); }
+  slab(4, mid - 0.8, 78, YTOP - 6, 2.6, 5.5, 2.6, 0, false); { const a = mid - 0.42; put(0, Math.cos(a) * 84, YTOP - 4, Math.sin(a) * 84, face(a) + 0.3, 5.5, 6.5, 5.5); }
   for (let i = 0; i < 12; i++) { const a = mid + (rnd() - 0.5) * 3.2, r = R_RIM + 12 + rnd() * 30; put(2 + (i & 1), Math.cos(a) * r, YTOP - 0.4, Math.sin(a) * r, rnd() * TAU, 1.6 + rnd() * 4); }
   // out in the desert: cliffs where the rock breaks, boulders shed below them, none two alike in size or turn
   const want = mobile ? [10, 6, 24, 24] : [22, 12, 46, 46], span = 9000;
-  for (let tries = 0; tries < 6000 && (list[4].length < want[0] || list[5].length < want[1]); tries++) {
+  for (let tries = 0; tries < 6000 && (list[4].length < want[0] + 1 || list[5].length < want[1] + 7); tries++) {
     const x = (rnd() - 0.5) * 2 * span, z = (rnd() - 0.5) * 2 * span; if (Math.hypot(x, z) < 700) continue;
     const e = 30, h = slow(x, z), gx = (slow(x + e, z)[0] - h[0]) / e, gz = (slow(x, z + e)[0] - h[0]) / e, sl = Math.hypot(gx, gz);
     if (sl < 0.35 || h[1] > 0.3) continue;
-    const k = rnd() < 0.62 ? 4 : 5; if (list[k].length >= want[k - 4] + 0) continue;
+    const k = rnd() < 0.62 ? 4 : 5; if (list[k].length >= want[k - 4] + (k === 5 ? 7 : 1)) continue;
     const sc = 5 + rnd() * 9; put(k, x, h[0] - sc * 2.5, z, Math.atan2(-gx, -gz) + (rnd() - 0.5) * 0.7, sc, sc * (0.8 + rnd() * 0.5), sc);
     for (let j = 0; j < 3 && list[2].length + list[3].length < want[2] + want[3]; j++) { const bx = x - gx / sl * (40 + rnd() * 160) + (rnd() - 0.5) * 120, bz = z - gz / sl * (40 + rnd() * 160) + (rnd() - 0.5) * 120, bs = 3 + rnd() * rnd() * 16; put(2 + (j & 1), bx, ground(bx, bz) - bs * 0.25, bz, rnd() * TAU, bs, bs * (0.7 + rnd() * 0.6), bs, (rnd() - 0.5) * 0.5); }
   }
@@ -229,31 +230,6 @@ void main(){
   gl_FragColor = vec4(col, 1.0);
 }`, side: THREE.DoubleSide });
   return new THREE.Mesh(g, m);
-}
-
-// ---------------------------------------------------------------------------------------------- the canyon round the hall
-// The same rock the hall shows through its opening (world/canyon.js), with its bedding drawn the same way.
-async function canyonMesh(U) {
-  const lib = await makeLib(), b = new Builder(); canyon(b, lib);
-  const v = b.groups[lib.GROUP.OPAQUE].v, n = v.length / 12, pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { const o = i * 12; for (let k = 0; k < 3; k++) { pos[i * 3 + k] = v[o + k]; nrm[i * 3 + k] = v[o + 3 + k]; col[i * 3 + k] = v[o + 9 + k]; } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, vertexColors: true, vertexShader: /* glsl */`
-varying vec3 vP; varying vec3 vN; varying vec3 vC; void main(){ vP = position; vN = normal; vC = color; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`, fragmentShader: /* glsl */`
-${GLSL_COMMON}
-varying vec3 vP; varying vec3 vN; varying vec3 vC;
-float hsh(float k, float s){ return fract(sin(k * 127.1 + s * 311.7) * 43758.5453); }
-void main(){
-  vec3 N = normalize(vN); float steep = 1.0 - smoothstep(0.45, 0.85, abs(N.y));
-  float wy = vP.y + 2.4 * (n4(vP.xz * 0.021) - 0.5) + 0.5 * (n4(vP.xz * 0.137) - 0.5);
-  float b1 = wy / 3.1, f1 = fract(b1), b2 = wy / 0.62, f2 = fract(b2), b3 = wy / 17.0;
-  vec3 alb = vec3(0.70, 0.66, 0.58) * vC * (0.88 + 0.24 * n4(vP.xz * 0.05 + vP.y * 0.03));
-  alb *= (0.80 + 0.32 * hsh(floor(b1), 3.0)) * (0.94 + 0.10 * hsh(floor(b2), 7.0)) * mix(vec3(0.84, 0.80, 0.74), vec3(1.06, 1.05, 1.03), hsh(floor(b3), 11.0));
-  alb *= 1.0 - steep * (0.38 * (1.0 - smoothstep(0.0, 0.26, f1)) + 0.14 * (1.0 - smoothstep(0.0, 0.3, f2)) + 0.30 * (1.0 - smoothstep(0.0, 0.07, fract(b3))));
-  float along = atan(vP.z, vP.x) * 100.0 + vP.y * 0.03; alb *= mix(vec3(1.0), vec3(0.74, 0.69, 0.62), smoothstep(0.50, 0.80, n4(vec2(along * 0.12, vP.y * 0.012))) * steep * 0.6);
-  gl_FragColor = vec4(fogged(lit(alb, N, 1.0) + alb * vec3(0.30, 0.26, 0.20), vP), 1.0);
-}` }));
-  m.frustumCulled = false; return m;
 }
 
 // ---------------------------------------------------------------------------------------------- the flyer
@@ -389,8 +365,7 @@ export async function createFlight({ canvas, mobile, onProgress = () => {} }) {
   world.add(terrainMesh(U, mobile ? 9 : 11, mobile)); world.add(hallShell(U));
   const dust = dustSystem(U, mobile ? 2500 : 7000); world.add(dust.pts);
   onProgress(0.3, 'Setting the rock');
-  await rocks(world, U, mobile, rnd); world.add(await canyonMesh(U));
-  const cSurf = canyonSurface(await makeLib());
+  await rocks(world, U, mobile, rnd);
   onProgress(0.7, 'Waking the flyer');
   const C = await craft(U); near.add(C.root);
   // one pass to finish the picture: exposure, film curve, the hall's warm key, grain
@@ -451,10 +426,6 @@ void main(){
       const top = HALL.Y_LIP - 5.5, rShaft = HALL.R_OC - 13;
       if (S.pos.y > top && r > rShaft) { if (S.pos.y - top < r - rShaft && S.pos.y < HALL.Y_FOOT) { S.pos.y = top; S.vel.y = Math.min(0, S.vel.y); } else { const k = rShaft / r; S.pos.x *= k; S.pos.z *= k; S.vel.x *= 0.5; S.vel.z *= 0.5; } }
       const rw = HALL.R_HALL - 14; if (r > rw && S.pos.y <= top) { const k = rw / r; S.pos.x *= k; S.pos.z *= k; }
-    }
-    if (r > 55 && r < 340 && S.pos.y < YTOP + 300) {                              // the canyon's rock: it cannot be flown through from within
-      const a = Math.atan2(S.pos.z, S.pos.x), Hh = cSurf(a, 0.5).h * 2, t = (S.pos.y - YTOP + 9) / Hh;
-      if (t < 1) { const rq = cSurf(a, Math.max(0, t)).r - 5; if (r > rq && r < rq + 70) { const k = rq / r, nx = S.pos.x / r, nz = S.pos.z / r, vn = S.vel.x * nx + S.vel.z * nz; S.pos.x *= k; S.pos.z *= k; if (vn > 0) { S.vel.x -= nx * vn * 1.3; S.vel.z -= nz * vn * 1.3; } } }
     }
     const fl = floorAt(S.pos);
     if (S.pos.y <= fl) { S.pos.y = fl; if (S.vel.y < 0) S.vel.y = 0; S.vel.x *= Math.exp(-dt * 4); S.vel.z *= Math.exp(-dt * 4); S.air = false; } else if (S.pos.y > fl + 0.15) S.air = true;
