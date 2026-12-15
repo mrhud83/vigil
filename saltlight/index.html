@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Saltlight</title>
+<meta name="claude:search" content="Saltlight is a calm 3D sailing game. You steer a small wooden boat with a rust-orange sail and a black cat on the bow through a flooded city of carved sandstone, finding eight hidden places. Photoreal water, light shafts and mist; three camera views; keyboard, mouse and touch controls.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#0b0d0c;overflow:hidden;color:#f3ead9;font-family:'Cormorant Garamond',Georgia,serif;-webkit-user-select:none;user-select:none}
+canvas#world{display:block;width:100vw;height:100vh;touch-action:none;outline:none}
+#veil{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 40%,rgba(18,22,20,.55),rgba(6,8,7,.93));transition:opacity 1.6s ease;z-index:5;text-align:center;padding:24px;box-sizing:border-box}
+#veil.gone{opacity:0;pointer-events:none}
+h1{font-weight:400;font-size:clamp(44px,9vw,104px);letter-spacing:.22em;margin:0 0 0 .22em;text-shadow:0 2px 30px rgba(0,0,0,.6)}
+#tag{font-style:italic;font-size:clamp(16px,2.2vw,22px);opacity:.8;margin:10px 0 34px}
+#bar{width:min(320px,60vw);height:1px;background:rgba(243,234,217,.2);margin-bottom:30px}#bar i{display:block;height:100%;width:0;background:#f3ead9;transition:width .3s}
+#go{font:inherit;font-size:20px;letter-spacing:.2em;text-transform:uppercase;color:#f3ead9;background:none;border:1px solid rgba(243,234,217,.5);padding:14px 34px;cursor:pointer;opacity:.35;transition:all .3s}
+#go.ready{opacity:1}#go.ready:hover{background:rgba(243,234,217,.12)}
+#keys{margin-top:34px;font-size:16px;line-height:1.7;opacity:.72;max-width:560px}
+#keys b{font-weight:500;border:1px solid rgba(243,234,217,.35);padding:0 7px;border-radius:3px;margin:0 2px;font-family:system-ui,sans-serif;font-size:12px}
+#toast{position:fixed;left:0;right:0;bottom:16vh;text-align:center;pointer-events:none;opacity:0;transition:opacity 1.8s ease;text-shadow:0 1px 18px rgba(0,0,0,.75);z-index:3}
+#toast.on{opacity:1}#toast .n{font-size:clamp(30px,4.6vw,56px);letter-spacing:.12em}#toast .s{font-style:italic;font-size:clamp(16px,2vw,22px);opacity:.85;margin-top:4px}
+#hud{position:fixed;left:20px;bottom:18px;display:flex;align-items:flex-end;gap:14px;opacity:.78;z-index:3;transition:opacity .6s;pointer-events:none}
+#hud.off,#dots.off,#pad.off{opacity:0}
+#rose{width:64px;height:64px}#info{font-size:15px;line-height:1.35;text-shadow:0 1px 8px rgba(0,0,0,.8)}
+#dots{position:fixed;right:22px;bottom:22px;display:flex;gap:7px;z-index:3;transition:opacity .6s}#dots i{width:7px;height:7px;border-radius:50%;border:1px solid rgba(243,234,217,.7);box-sizing:border-box;transition:background 1.5s}#dots i.f{background:#ffd98a;border-color:#ffd98a;box-shadow:0 0 8px #ffb84a}
+#pad{position:fixed;inset:auto 0 0 0;height:42vh;z-index:2;display:none;transition:opacity .6s}
+#pad button{position:absolute;bottom:26px;width:62px;height:62px;border-radius:50%;border:1px solid rgba(243,234,217,.45);background:rgba(10,14,12,.28);color:#f3ead9;font:16px 'Cormorant Garamond',serif;touch-action:none}
+#bL{left:22px}#bR{left:98px}#bO{right:98px}#bC{right:22px}
+body.touch #pad{display:block}body.touch #hud{bottom:100px}body.touch #dots{bottom:104px}
+</style></head><body>
+<canvas id="world" tabindex="0" aria-label="Sail through the drowned city"></canvas>
+<div id="veil"><h1>SALTLIGHT</h1><div id="tag">a small boat, a black cat, a drowned city</div><div id="bar"><i></i></div>
+<button id="go">Raising the sail</button>
+<div id="keys"><b>A</b><b>D</b> or <b>←</b><b>→</b> steer &nbsp;·&nbsp; <b>W</b> scull with the oar &nbsp;·&nbsp; <b>S</b> back water<br><b>C</b> or <b>1</b><b>2</b><b>3</b> view: on board, astern, above &nbsp;·&nbsp; drag to look &nbsp;·&nbsp; <b>Space</b> lower or raise sail<br><b>M</b> sound &nbsp;·&nbsp; <b>H</b> hide markers &nbsp;·&nbsp; the wind does the rest</div></div>
+<div id="toast"><div class="n"></div><div class="s"></div></div>
+<div id="hud" class="off"><svg id="rose" viewBox="-32 -32 64 64"><circle r="29" fill="rgba(8,12,10,.25)" stroke="rgba(243,234,217,.5)" stroke-width=".8"/><path d="M0-22 L3.2 8 L0 5 L-3.2 8Z" fill="rgba(243,234,217,.85)"/><g id="wnd"><path d="M0-27 L4-18 L0-20.5 L-4-18Z" fill="#ffcf7a"/></g></svg><div id="info"></div></div>
+<div id="dots" class="off"></div>
+<div id="pad"><button id="bL">◀</button><button id="bR">▶</button><button id="bO">oar</button><button id="bC">view</button></div>
+<script type="module" src="./dist/app.js"></script></body></html>

@@ -1,0 +1,18 @@
+{
+  "note": "The boat uses only assets already in the project (all CC0, Poly Haven) plus textures generated in code (sail cloth with seams/tears, rope, cat eyes). No extra downloads were needed, so tools/fetch-boat.mjs was not created.",
+  "surfaces": [
+    {"id": "blue_painted_planks", "use": "all painted wood (hull strakes, decks, ribs, mast); each strake/board is mapped to one scanned plank", "source": "polyhaven.com", "licence": "CC0"},
+    {"id": "wood_peeling_paint_weathered", "use": "paint peel masks and bare-wood colour in the hull shader", "source": "polyhaven.com", "licence": "CC0"},
+    {"id": "rough_wood", "use": "yard, boom, tiller", "source": "polyhaven.com", "licence": "CC0"},
+    {"id": "rusty_metal_02", "use": "iron fittings, turnbuckle, rings, straps", "source": "polyhaven.com", "licence": "CC0"},
+    {"id": "fabric_pattern_07", "use": "sail cloth weave (normal map)", "source": "polyhaven.com", "licence": "CC0"}
+  ],
+  "models": [
+    {"id": "concrete_cat_statue", "file": "cat.glb", "use": "the cat (re-materialed black, eyes/tail added)", "source": "polyhaven.com", "licence": "CC0"},
+    {"id": "wooden_bucket_01", "source": "polyhaven.com", "licence": "CC0"},
+    {"id": "wooden_crate_01", "source": "polyhaven.com", "licence": "CC0"},
+    {"id": "wooden_lantern_01", "source": "polyhaven.com", "licence": "CC0"},
+    {"id": "Lantern_01", "file": "lantern_brass.glb", "source": "polyhaven.com", "licence": "CC0"},
+    {"id": "brass_pot_01", "source": "polyhaven.com", "licence": "CC0"}
+  ]
+}

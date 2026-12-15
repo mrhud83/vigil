@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Saltlight audio test</title>
+<style>
+body{font:14px/1.4 system-ui,sans-serif;background:#14181c;color:#d8d4c8;margin:16px;max-width:980px}
+button{font:inherit;margin:2px;padding:6px 10px;background:#2b3238;color:inherit;border:1px solid #47515a;border-radius:4px;cursor:pointer}
+label{display:inline-block;width:300px;margin:2px 8px 2px 0}label span{display:inline-block;width:110px}
+input[type=range]{width:150px;vertical-align:middle}
+pre{background:#0c0f12;padding:10px;overflow:auto;font-size:12px}
+</style></head><body>
+<h3>Saltlight soundscape test bench</h3>
+<p><button id="start">Start audio</button> <button id="offline">Run offline measurements</button> <span id="status"></span></p>
+<div id="sliders"></div><div id="events" style="margin:8px 0"></div>
+<pre id="out">Tap "Start audio", move the sliders, fire events. "Run offline measurements" renders the scenarios and prints the numbers.</pre>
+<script type="module" src="dist/audiotest.js"></script>
+</body></html>
