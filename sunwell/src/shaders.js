@@ -383,17 +383,16 @@ void main(){
       N = normalize(mix(N, Ng + stN.xzy * vec3(0.55, 0.0, 0.55), bare));
       // wind ripples in the sand that remains: fine ones underfoot, broad low ones that carry across the disc
       float sandy = 1.0 - bare, wob = texture(uNoise, q * 0.07).r;
-      float rp = sin(q.x * 31.0 + wob * 16.0) * (1.0 - smoothstep(3.0, 16.0, dist)) * 0.7;
-      float rp2 = sin(q.x * 5.2 + wob * 9.0 + texture(uNoise, q * 0.013).g * 12.0) * (1.0 - smoothstep(30.0, 110.0, dist)) * smoothstep(0.25, 0.6, texture(uNoise, q * vec2(0.006, 0.02) + 0.4).b);
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * (rp * 0.16 + rp2 * 0.22) * sandy); albedo *= 1.0 + (0.10 * rp2 + 0.07 * rp) * sandy;
+      float rp = sin(q.x * 31.0 + wob * 16.0) * (1.0 - smoothstep(1.5, 5.0, dist)) * 0.5;   // only underfoot: seen from further off, regular ripples read as a printed pattern
+      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10 * sandy);
     }
     vec2 sau = vP.xz / ${fl(MATS[MAT.SAND].rep)}, sau2 = mat2(0.80, -0.60, 0.60, 0.80) * sau * 0.47 + 0.3; float sak = smoothstep(0.38, 0.62, texture(uNoise, vP.xz * 0.017 + 0.9).r);
     vec4 sa = mix(texture(uTexA, vec3(sau, ${fl(MAT.SAND)})), texture(uTexA, vec3(sau2, ${fl(MAT.SAND)})), sak);
     albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
     if (layer == ${MAT.SAND}) {   // wind ripples on the drifts
-      float rp = sin(q.x * 38.0 + texture(uNoise, q * 0.09).r * 14.0) * (1.0 - smoothstep(3.0, 16.0, dist));
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10); albedo *= 1.0 + 0.05 * rp;
+      float rp = sin(q.x * 38.0 + texture(uNoise, q * 0.09).r * 14.0) * (1.0 - smoothstep(1.5, 5.0, dist));
+      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.07);
     }
   }
   float NdV = max(dot(N, V), 1e-3);
