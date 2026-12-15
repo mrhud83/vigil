@@ -56,22 +56,26 @@ export function exterior(b, lib) {
   // size, turn or height.
   {
     b.tess(1);
-    const M = lib.models, Rr = lib.rng(31), TINT = [1.0, 0.92, 0.78];
+    const M = lib.models, Rr = lib.rng(31), TINT = [1.0, 0.9, 0.72];
     const face = (a) => Math.atan2(-Math.cos(a), -Math.sin(a));                                  // turn a model's front (+z) to the centre
     const set = (id, a, r, y, sc, turn = 0, tone = 1) => M.place(b, id, { at: P(r, a, y), yaw: face(a) + turn, scale: sc, tint: TINT.map((v) => Math.min(2, v * tone)), collide: false });
     // The canyon wall is one real cliff: a sea cliff scanned in an 87 m strip, set nine and more times larger and stepped
     // back in three benches so that it stands 250 m over the opening. Each bench is slid along its length and turned end
     // for end, so no feature stands above itself. Lower strips of a second scan close the canyon round to either side.
     const tang = (a, r, s) => { const p = P(r, a, 0); return [p[0] - Math.sin(a) * s, p[2] + Math.cos(a) * s]; };
-    const bench = (id, a, rFace, y, sc, slide, flip, tone, sy = 1) => { const depth = (id === 'coastal_cliff_04' ? 24.2 : 10.9) * sc, [x, z] = tang(a, rFace + depth / 2, slide);
-      M.place(b, id, { at: [x, y, z], yaw: face(a), scale: [sc * (flip ? -1 : 1), sc * sy, sc], tint: TINT.map((v) => Math.min(2, v * tone)), collide: false }); };
-    bench('coastal_cliff_04', mid, 96, YT - 9, 9.5, -40, false, 1.0, 1.1);
-    bench('coastal_cliff_04', mid + 0.06, 150, YT + 84, 10.5, 210, true, 1.05, 1.15);
-    bench('coastal_cliff_04', mid - 0.05, 214, YT + 186, 12, -260, false, 1.1, 1.1);
-    bench('coastal_cliff_01', mid + 1.75, 104, YT - 8, 10, 60, false, 1.0);
-    bench('coastal_cliff_01', mid - 1.75, 108, YT - 8, 11, -90, true, 1.0);
-    bench('coastal_cliff_01', mid + 1.8, 170, YT + 80, 12, -150, true, 1.06);
-    bench('coastal_cliff_01', mid - 1.8, 176, YT + 90, 12.5, 180, false, 1.06);
+    // A sheer wall, as in the reference: the scanned cliff strip is drawn out tall (three times more in height than in
+    // length), which turns its bedding and joints into the long vertical flutes and stains of a big sandstone face, and is
+    // kept shallow so the face stays near vertical. Two lifts make 330 m; wings carry it round to either side.
+    const slab = (id, a, rFace, y, sx, sy, sz, slide, flip, tone = 1) => { const depth = (id === 'coastal_cliff_04' ? 24.2 : 10.9) * sz, [x, z] = tang(a, rFace + depth / 2, slide);
+      M.place(b, id, { at: [x, y, z], yaw: face(a), scale: [sx * (flip ? -1 : 1), sy, sz], tint: TINT.map((v) => Math.min(2, v * tone)), collide: false }); };
+    slab('coastal_cliff_01', mid, 100, YT - 12, 5.5, 17, 4, 30, false, 1.25);
+    slab('coastal_cliff_01', mid + 0.04, 116, YT + 150, 6.5, 18, 5, -110, true, 1.3);
+    slab('coastal_cliff_01', mid - 0.1, 138, YT + 90, 9, 24, 5, 60, false, 1.3);                // a further face behind, so no sky shows between the lifts
+    for (const s of [1, -1]) { slab('coastal_cliff_01', mid + 1.5 * s, 100, YT - 12, 5, 17, 4, -150 * s, s > 0, 1.25);
+      slab('coastal_cliff_01', mid + 1.5 * s, 118, YT + 150, 6, 18, 5, -90 * s, s < 0, 1.3); }
+    // rounded, bedded rock banked against its foot on one side
+    slab('coastal_cliff_04', mid - 0.8, 78, YT - 6, 2.6, 5.5, 2.6, 0, false, 1.03);
+    M.place(b, 'namaqualand_cliff_01', { at: P(84, mid - 0.42, YT - 4), yaw: face(mid - 0.42) + 0.3, scale: [5.5, 6.5, 5.5], tint: TINT, collide: false });
     // boulders shed onto the ground above the rim
     for (let i = 0; i < 12; i++) { const a = mid + (Rr() - 0.5) * 3.2, r = R0 + 12 + Rr() * 30, big = Rr() < 0.25, id = i % 3 === 0 ? 'namaqualand_boulder_06' : i % 3 === 1 ? 'namaqualand_boulder_03' : 'namaqualand_boulder_02';
       M.place(b, id, { at: P(r, a, YT - 0.3), yaw: Rr() * TAU, scale: (big ? 4.5 : 1.6) + Rr() * 2.2, tint: TINT, sink: 0.2, collide: false }); }

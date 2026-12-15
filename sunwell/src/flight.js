@@ -33,7 +33,7 @@ function slow(x, z) {
   // the massif the hall is cut into: a level shelf round the opening, rising behind it where the cliffs stand
   const shelf = sstep(1500, 300, r), cb = (x * MID[0] + z * MID[1]) / (r + 1e-3), back = Math.max(0, cb), q = r * sstep(-0.45, -0.1, cb);
   // the ground steps up behind each bench of the cliff, so the scanned faces are the edges of real terraces
-  const rise = 92 * sstep(108, 150, q) + 96 * sstep(165, 205, q) + 100 * sstep(232, 275, q);
+  const rise = 150 * sstep(112, 135, q) + 170 * sstep(150, 180, q);
   const home = YTOP + rise * (0.92 + 0.16 * n4(x / 420 + 5, z / 420 + 5)) - sstep(180, 560, r) * (1 - back) * 40;
   h = h + (home - h) * shelf;
   const e = erg * (1 - shelf), amp = 0.35 + 0.65 * n4(x / 2600 + 11, z / 2600 + 11);
@@ -92,7 +92,7 @@ vec4 slow(vec2 p){
   float rock = (90.0 + 430.0 * ter) * (0.22 + 0.78 * canyon), flt = 9.0 * n4(p / 300.0 + 2.0);
   float h = ${BASE.toFixed(1)} + (1.0 - erg) * flt * (1.0 - m) + m * rock;
   float shelf = 1.0 - smoothstep(300.0, 1500.0, r), cb = dot(p, vec2(${MID[0].toFixed(5)}, ${MID[1].toFixed(5)})) / (r + 1e-3), back = max(0.0, cb), q = r * smoothstep(-0.45, -0.1, cb);
-  float rise = 92.0 * smoothstep(108.0, 150.0, q) + 96.0 * smoothstep(165.0, 205.0, q) + 100.0 * smoothstep(232.0, 275.0, q);
+  float rise = 150.0 * smoothstep(112.0, 135.0, q) + 170.0 * smoothstep(150.0, 180.0, q);
   float home = ${YTOP.toFixed(2)} + rise * (0.92 + 0.16 * n4(p / 420.0 + 5.0)) - smoothstep(180.0, 560.0, r) * (1.0 - back) * 40.0;
   h = mix(h, home, shelf);
   float e = erg * (1.0 - shelf), amp = 0.35 + 0.65 * n4(p / 2600.0 + 11.0);
@@ -169,16 +169,19 @@ async function rocks(scene, U, mobile, rnd) {
   const list = ids.map(() => []), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler();
   const put = (k, x, y, z, yaw, sx, sy = sx, sz = sx, tilt = 0) => { E.set(tilt, yaw, 0, 'YXZ'); Q.setFromEuler(E); list[k].push(M.clone().compose(new THREE.Vector3(x, y, z), Q, new THREE.Vector3(sx, sy, sz))); };
   // the walls that stand over the opening (as world/exterior.js sets them)
-  const bench = (k, a, rFace, y, sc, slide, flip, sy = 1) => { const r = rFace + (k === 4 ? 24.2 : 10.9) * sc / 2; put(k, Math.cos(a) * r - Math.sin(a) * slide, y, Math.sin(a) * r + Math.cos(a) * slide, face(a), sc * (flip ? -1 : 1), sc * sy, sc); };
-  bench(4, mid, 96, YTOP - 9, 9.5, -40, false, 1.1); bench(4, mid + 0.06, 150, YTOP + 84, 10.5, 210, true, 1.15); bench(4, mid - 0.05, 214, YTOP + 186, 12, -260, false, 1.1);
+  // the sheer wall over the opening, exactly as world/exterior.js sets it
+  const slab = (k, a, rFace, y, sx, sy, sz, slide, flip) => { const r = rFace + (k === 4 ? 24.2 : 10.9) * sz / 2; put(k, Math.cos(a) * r - Math.sin(a) * slide, y, Math.sin(a) * r + Math.cos(a) * slide, face(a), sx * (flip ? -1 : 1), sy, sz); };
+  slab(5, mid, 100, YTOP - 12, 5.5, 17, 4, 30, false); slab(5, mid + 0.04, 116, YTOP + 150, 6.5, 18, 5, -110, true); slab(5, mid - 0.1, 138, YTOP + 90, 9, 24, 5, 60, false);
+  for (const s of [1, -1]) { slab(5, mid + 1.5 * s, 100, YTOP - 12, 5, 17, 4, -150 * s, s > 0); slab(5, mid + 1.5 * s, 118, YTOP + 150, 6, 18, 5, -90 * s, s < 0); }
+  slab(4, mid - 0.8, 78, YTOP - 6, 2.6, 5.5, 2.6, 0, false); { const a = mid - 0.42; put(0, Math.cos(a) * 84, YTOP - 4, Math.sin(a) * 84, face(a) + 0.3, 5.5, 6.5, 5.5); }
   for (let i = 0; i < 12; i++) { const a = mid + (rnd() - 0.5) * 3.2, r = R_RIM + 12 + rnd() * 30; put(2 + (i & 1), Math.cos(a) * r, YTOP - 0.4, Math.sin(a) * r, rnd() * TAU, 1.6 + rnd() * 4); }
   // out in the desert: cliffs where the rock breaks, boulders shed below them, none two alike in size or turn
   const want = mobile ? [10, 6, 24, 24] : [22, 12, 46, 46], span = 9000;
-  for (let tries = 0; tries < 6000 && (list[4].length < want[0] + 3 || list[5].length < want[1] + 4); tries++) {
+  for (let tries = 0; tries < 6000 && (list[4].length < want[0] + 1 || list[5].length < want[1] + 7); tries++) {
     const x = (rnd() - 0.5) * 2 * span, z = (rnd() - 0.5) * 2 * span; if (Math.hypot(x, z) < 700) continue;
     const e = 30, h = slow(x, z), gx = (slow(x + e, z)[0] - h[0]) / e, gz = (slow(x, z + e)[0] - h[0]) / e, sl = Math.hypot(gx, gz);
     if (sl < 0.35 || h[1] > 0.3) continue;
-    const k = rnd() < 0.62 ? 4 : 5; if (list[k].length >= want[k - 4] + (k === 5 ? 4 : 3)) continue;
+    const k = rnd() < 0.62 ? 4 : 5; if (list[k].length >= want[k - 4] + (k === 5 ? 7 : 1)) continue;
     const sc = 5 + rnd() * 9; put(k, x, h[0] - sc * 2.5, z, Math.atan2(-gx, -gz) + (rnd() - 0.5) * 0.7, sc, sc * (0.8 + rnd() * 0.5), sc);
     for (let j = 0; j < 3 && list[2].length + list[3].length < want[2] + want[3]; j++) { const bx = x - gx / sl * (40 + rnd() * 160) + (rnd() - 0.5) * 120, bz = z - gz / sl * (40 + rnd() * 160) + (rnd() - 0.5) * 120, bs = 3 + rnd() * rnd() * 16; put(2 + (j & 1), bx, ground(bx, bz) - bs * 0.25, bz, rnd() * TAU, bs, bs * (0.7 + rnd() * 0.6), bs, (rnd() - 0.5) * 0.5); }
   }
