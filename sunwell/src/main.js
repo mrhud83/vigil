@@ -24,7 +24,7 @@ async function boot() {
   camera = new THREE.PerspectiveCamera(64, 1, 0.08, 900); camera.rotation.order = 'YXZ';
   setLoad(0.02, 'Finding the light');
   world = await loadWorld(params.get('data') || 'data', (f) => setLoad(0.02 + f * 0.4, 'Raising the walls'));
-  places = [...(world.meta.places || []), { name: 'Above the landing', at: [18, -52], look: [-3.2, 1.4, 1.4], eyeHeight: 11 }];
+  places = [...(world.meta.places || []), { name: 'Above the landing', at: [-9, 47], look: [-3.2, 1.6, 1.4], eyeHeight: 6.7 }];
   const gallery = places.length - 1;
   places.push({ name: 'Beside the flyer', at: [-1.8, -15.5], look: [-1.2, 1.95, 2.0] });
   const besideFlyer = places.length - 1;
@@ -73,8 +73,8 @@ function goto(i) {
     if (p.centered) {
       player.sPitch = player.pitch = Math.atan2(p.look[1] - p.eyeHeight, Math.hypot(p.look[0] - p.at[0], p.look[2] - p.at[1]));
     } else {
-      player.sYaw = player.yaw -= Math.atan(0.44 * aspect * halfHeight);
-      player.sPitch = player.pitch = 0.022;
+      player.sYaw = player.yaw -= Math.atan(0.85 * aspect * halfHeight);
+      player.sPitch = player.pitch = 0.060;
     }
     fly = { p: new THREE.Vector3(p.at[0], p.eyeHeight, p.at[1]), v: new THREE.Vector3() };
   }
@@ -151,7 +151,7 @@ async function board() {
 }
 function alight() { if (!flight) return; flight.dispose(); flight = null; $('air').hidden = true; document.body.classList.remove('flying'); $('fhud').textContent = ''; resize(); }
 // lenses, as focal lengths on a full 35 mm frame
-const LENSES = [14, 18, 24, 35, 50, 85, 135]; let lens = params.has('profile') ? 2 : 1;
+const LENSES = [14, 18, 24, 35, 50, 85, 135]; let lens = params.has('cockpit') || params.has('flyer') || params.has('loc') || params.has('view') ? 1 : 2;
 const lensFov = (aspect) => 2 * Math.atan(12 / LENSES[lens] * (aspect < 1 ? 1.45 : 1)) * 180 / Math.PI;
 function setLens(i) { lens = (i + LENSES.length) % LENSES.length; for (const bt of document.querySelectorAll('button[data-lens]')) bt.classList.toggle('on', +bt.dataset.lens === lens); const r = $('lensread'); r.textContent = LENSES[lens] + ' mm'; r.classList.remove('show'); void r.offsetWidth; r.classList.add('show'); resize(); }
 function setMode(m) {

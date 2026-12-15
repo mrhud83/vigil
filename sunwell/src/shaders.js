@@ -374,6 +374,16 @@ void main(){
   float streak = texture(uNoise, vec2(atan(vP.z, vP.x) * rxz * 0.55, vP.y * 0.035)).r;
   float leak = wallish * smoothstep(0.50, 0.82, streak * 0.75 + m1.g * 0.45) * (jt > 0.5 ? 1.0 : 0.0);
   albedo *= 1.0 - 0.30 * leak;
+  if (!mdl && layer == ${MAT.SMOOTH} && vP.y > 16.0) {
+    // Follow the curved pours around the opening. Dirt settles at the two
+    // existing changes of level and the exposed shoulders bleach in the sun.
+    float radius = length(vP.xz);
+    float joint = min(abs(radius - 49.2), abs(radius - 41.8));
+    float dirt = 1.0 - smoothstep(0.03, 0.32 + 0.17 * m2.r, joint);
+    float patina = smoothstep(0.22, 0.77, 0.64 * m1.b + 0.36 * m2.g);
+    albedo *= mix(vec3(0.76, 0.67, 0.58), vec3(1.13, 1.08, 0.99), patina)
+              * (1.0 - dirt * 0.30);
+  }
   float foot = wallish * (1.0 - smoothstep(0.0, 1.5, vP.y - ${fl(H.Y_FLOOR)})) * (0.35 + 0.9 * m2.b) * step(vP.y, 6.0) * step(0.5, jt);
   albedo = mix(albedo, vec3(0.50, 0.42, 0.30) * (0.8 + 0.4 * m3.g), min(0.55, foot * 0.6));
   albedo *= 1.0 - 0.55 * jm * (1.0 - upf);  rough = mix(rough, 0.95, jm);
@@ -416,8 +426,9 @@ void main(){
     if (landingStone) {
       float hollow = (0.5 - height) * 0.16;
       float deposit = 0.58 * tongues + 0.25 * m1.g + 0.17 * m2.r + hollow;
-      float cover = smoothstep(0.32, 0.65, deposit);
-      sand = mix(0.24, 0.94, cover);
+      float cover = smoothstep(0.39, 0.64, deposit);
+      sand = mix(0.10, 0.89, cover);
+      albedo *= mix(vec3(0.76, 0.70, 0.62), vec3(1.05, 1.01, 0.96), smoothstep(0.28, 0.70, m1.b * 0.72 + m2.g * 0.28));
       N = normalize(mix(Ng, N, 0.35 + 0.20 * near));
       rough = clamp(rough, 0.76, 0.95);
       pshadow = mix(pshadow, 1.0, sand);
@@ -425,9 +436,16 @@ void main(){
     vec2 sau = vP.xz / ${fl(MATS[MAT.SAND].rep)}, sau2 = mat2(0.80, -0.60, 0.60, 0.80) * sau * 0.47 + 0.3; float sak = smoothstep(0.38, 0.62, texture(uNoise, vP.xz * 0.017 + 0.9).r);
     vec4 sa = mix(texture(uTexA, vec3(sau, ${fl(MAT.SAND)})), texture(uTexA, vec3(sau2, ${fl(MAT.SAND)})), sak);
     vec3 sandColor = landingStone
-      ? mix(vec3(0.59, 0.518, 0.393), sa.rgb, 0.24 + near * 0.18) * (0.96 + 0.08 * m2.r)
+      ? mix(vec3(0.62, 0.518, 0.374), sa.rgb, 0.31 + near * 0.17) * (0.96 + 0.08 * m2.r)
       : sa.rgb * (0.86 + 0.28 * m2.r);
     albedo = mix(albedo, sandColor, sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
+    if (landingStone) {
+      float radius = length(vP.xz);
+      float groove = min(abs(radius - 46.8), min(abs(radius - 50.0), abs(radius - 53.2)));
+      float aa = max(fwidth(radius), 0.015);
+      float seam = (1.0 - smoothstep(0.025, 0.055 + aa, groove)) * min(1.0, 0.10 / aa);
+      albedo *= 1.0 - seam * (0.52 - 0.36 * sand);
+    }
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
     if (layer == ${MAT.SAND}) {   // ridges survive only in deeper deposits
 
@@ -488,6 +506,24 @@ void main(){
   vec3 bIrr, bLd; baked(bIrr, bLd);
   float dk = max(0.15, 1.0 + 2.4 * dot(N - Ng, bLd));
   vec3 irr = mix(vec3(0.010, 0.012, 0.016), bIrr * dk * vec3(0.88, 0.84, 0.79), uBounce);
+  bool masonry = !mdl && (layer == ${MAT.SMOOTH} || layer == ${MAT.WALL} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK});
+  if (masonry || landingStone) {
+    // Sand bounce falls away into the side halls. A face looking out of a recess
+    // sees more of the sunlit disc than its reveals and underside.
+    vec3 toPad = vec3(8.6, 0.0, 4.0) - vP;
+    float facing = max(0.0, dot(Ng, normalize(toPad + vec3(0.0, -0.1, 0.0))));
+    float reach = 1.0 - smoothstep(38.0, 107.0, length(toPad));
+    float openFace = masonry ? facing * (0.25 + 0.75 * reach) : 0.14;
+    irr += uBounce * vec3(0.62, 0.385, 0.206) * openFace;
+    if (layer == ${MAT.SMOOTH}) {
+      float lip = 1.0 - smoothstep(38.0, 57.0, rxz);
+      irr += uBounce * vec3(0.92, 0.61, 0.35) * lip * facing;
+    }
+    if (masonry) {
+      float strata = 0.58 * m1.r + 0.42 * m2.b;
+      irr *= mix(0.80, 1.20, smoothstep(0.27, 0.73, strata));
+    }
+  }
   col += diffC * irr * aoc;
 #ifndef PASS_PROBE
   // ---- indirect specular
@@ -506,7 +542,7 @@ void main(){
   if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(vP, Lf); float nl = max(dot(N, Lf), 0.0); col += (diffC / PI + specGGX(N, V, Lf, rough, F0)) * f * nl; }
 #endif
   if (int(vMat + 0.5) == ${MAT.GLOW} && vTint.r > 1.93) col = vec3(1.0, vTint.g * 0.5, vTint.b * 0.5) * 1.6 * (0.55 + 0.45 * abs(normalize(vN).y * 0.5 + 0.5));   // a glowing surface (see GLOW_E)
-  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(1.6, 1.6, 1.52), (1.0 - exp(-dist * 0.0038)) * 0.30);   // open air: sunlit dust between the eye and the cliff
+  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(2.85, 2.13, 1.31), (1.0 - exp(-dist * 0.009)) * 0.60);   // open air: sunlit dust between the eye and the cliff
   col = min(max(col, vec3(0.0)), vec3(2000.0)); outColor = vec4(col, 1.0);
 }
 `;

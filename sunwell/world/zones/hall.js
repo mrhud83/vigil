@@ -2,6 +2,7 @@
 // Everything is in metres. Angles: a point at angle a and radius r is (r cos a, y, r sin a).
 import { thopter } from '../thopter.js';
 import { dressing } from '../dressing.js';
+import { galleryStone } from '../gallery.js';
 import { exterior } from '../exterior.js';
 
 export const zone = { name: 'hall', bounds: [-107, -0.45, -107, 107, 37.3, 107], probe: [3, 4.2, 9], fog: 1 };
@@ -167,6 +168,7 @@ export function build(b, lib) {
   b.tint(1);
 
   // ---- what stands in it ------------------------------------------------------------------------
+  galleryStone(b, lib);
   exterior(b, lib);
   dressing(b, lib);
   thopter(b, lib);
@@ -177,3 +179,4 @@ export function build(b, lib) {
   b.place('West bay', -(RH + 3), 4, 0, 6, 0, YF + 0.3);
   b.place('By the wall', 34, 78, -6, 9, -10, YF + 0.3);
 }
+
