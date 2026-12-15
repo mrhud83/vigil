@@ -25,10 +25,9 @@ for (let i = 0; i < KEY.length - 1; i++) for (let k = 0; k < SUB; k++) {
 }
 ST.push(KEY[KEY.length - 1]);
 
-// opt.origin: build it about its own origin, nose to +z (for the flight scene); opt.noBlades: leave the eight blades off
-export function thopter(b, lib, opt = {}) {
+export function thopter(b, lib) {
   const { MAT, GROUP, FLAG, rng, V } = lib, R = rng(77);
-  b.push(); if (!opt.origin) b.translate(-3.2, 0, 1.4).rotY(-2.05);
+  b.push().translate(-3.2, 0, 1.4).rotY(-2.05);
   b.lm(0).group(GROUP.OPAQUE).flags(0);
   const mir = (p) => [-p[0], p[1], p[2]];
   const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
@@ -159,7 +158,6 @@ export function thopter(b, lib, opt = {}) {
     { const pr = [[0.085, 0.12]]; for (let j = 0; j < 16; j++) { const t = 0.3 + j * 0.085; pr.push([0.098, t], [0.128, t + 0.018], [0.128, t + 0.05], [0.098, t + 0.068]); } pr.push([0.085, 1.72]); b.tint(0.72); turn(hub, dir, pr, 18); }
     b.tint(1.25); turn(at(1.68), dir, [[0.1, 0], [0.135, 0.03], [0.135, 0.2], [0.1, 0.26], [0.07, 0.42]], 18);                                           // blade clamp
     b.tint(1.9); rod(b, at(0.22, 0.17, 0.03), at(1.72, 0.15, 0.0), 0.02, 8); b.tint(1.0); rod(b, at(0.22, 0.17, 0.03), at(0.95, 0.16, 0.015), 0.034, 10);   // push rod in its cylinder
-    if (opt.noBlades) continue;
     // the blade: 12 m, a thin lens in section, tapered, feathered a little, sagging towards its tip under its own weight
     const L = 12.4 - k * 0.5, c0 = 0.36, c1 = 0.15, th0 = 0.034, NSPAN = 18, NSEC = 12, ph = (0.22 + 0.06 * k) * s, cph = Math.cos(ph), sph = Math.sin(ph), t0 = 1.9;
     const ring = (m) => {

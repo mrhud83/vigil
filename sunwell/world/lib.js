@@ -30,7 +30,5 @@ export function rod(b, p0, p1, r, segs = 8, r2 = r) {
 }
 
 export async function makeLib() {
-  let models = null;
-  try { models = await import('./models.js'); } catch (e) { console.warn('scanned models not loaded:', e.message); }   // build time only (Node)
-  return { GROUP, FLAG, rng, V, MAT, MATS, H, SUN_DIR, noise3, fbm, frame, beam, rod, models };
+  return { GROUP, FLAG, rng, V, MAT, MATS, H, SUN_DIR, noise3, fbm, frame, beam, rod };
 }

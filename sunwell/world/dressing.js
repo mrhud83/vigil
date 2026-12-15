@@ -49,4 +49,15 @@ export function dressing(b, lib) {
   for (let i = 0; i < 420; i++) { const a = R() * TAU, r = H.R_HALL - 0.9 - R() * R() * 5, px = Math.cos(a) * r, pz = Math.sin(a) * r; stone(px, YF, pz, R() < 0.15 ? 0.05 + R() * 0.07 : 0.02 + R() * 0.03); }
   b.flags(0);
 
+  // ---- in the bays: a line of small lamps along the back wall ----
+  for (let q = 0; q < 4; q++) {
+    const a = q * TAU / 4;
+    b.push().rotY(-a);
+    for (let i = 0; i < 7; i++) {
+      const z = -9.6 + i * 3.2;
+      b.mat(MAT.MACH).tint(0.8).boxC(75.42, 3.1, z, 0.14, 0.5, 0.28);
+      b.mat(MAT.GLOW).tint(2, 1.26, 0.62).boxC(75.33, 3.1, z, 0.04, 0.34, 0.14);
+    }
+    b.pop();
+  }
 }

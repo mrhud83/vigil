@@ -1,10 +1,10 @@
-// world/zones/hall.js — the hangar: a round hall cut into rock under a 76 m opening.
+// world/zones/hall.js — the hangar: a round hall cut into rock under a 52 m opening.
 // Everything is in metres. Angles: a point at angle a and radius r is (r cos a, y, r sin a).
 import { thopter } from '../thopter.js';
 import { dressing } from '../dressing.js';
 import { exterior } from '../exterior.js';
 
-export const zone = { name: 'hall', bounds: [-107, -0.45, -107, 107, 37.3, 107], probe: [3, 4.2, 9], fog: 1 };
+export const zone = { name: 'hall', bounds: [-77, -0.45, -77, 77, 23.8, 77], probe: [3, 4.2, 9], fog: 1 };
 
 const TAU = Math.PI * 2;
 const P = (r, a, y) => [r * Math.cos(a), y, r * Math.sin(a)];
@@ -32,7 +32,7 @@ export function build(b, lib) {
   const axisBay = (i) => { const k = ((i % NF) + NF) % NF, m = k % (NF / 4); return m < 4 || m >= NF / 4 - 4; };   // facets inside one of the four dark bays
 
   // ---- floor ---------------------------------------------------------------------------------
-  { const E = RH + 17; b.mat(MAT.FLOOR).lm(4).quad([-E, YF, -E], [-E, YF, E], [E, YF, E], [E, YF, -E]); }
+  b.mat(MAT.FLOOR).lm(6).quad([-77, YF, -77], [-77, YF, 77], [77, YF, 77], [77, YF, -77]);
   b.floors.push({ disc: true, x0: 0, z0: 0, x1: RH - 0.95, z1: 0, ya: YF, yb: YF, ax: 3, surf: 'stone' });
   // the landing disc and its three low rings
   {
@@ -62,21 +62,22 @@ export function build(b, lib) {
     b.mat(MAT.CAST); annulus(b, RH - 0.5, RH, 12.6, a0, a1, 1, false); ringWall(b, RH - 0.5, 12.6, 13.5, a0, a1, 1); annulus(b, RH - 0.5, RH, 13.5, a0, a1, 1, true);
     b.mat(MAT.WALL); ringWall(b, RH, 13.5, H.Y_T2, a0, a1, 1);
   }
-  // pilasters on every bay line, each with a plain capital under the ceiling
+  // pilasters on every bay line, each carrying a ceiling rib
   for (let k = 0; k < NB; k++) {
     const a = k * TAU / NB, axis = k % (NB / 4) === 0, jamb = (k % (NB / 4) === 1) || (k % (NB / 4) === NB / 4 - 1);
     b.push().rotY(-a);
     b.mat(MAT.BLOCK).lm(5);
-    const deep = axis || jamb ? RH + 2.2 : RH + 0.4;
-    b.box(RH - 1.15, YF, -0.95, deep, H.Y_T2, 0.95, '-y+y');
+    const deep = axis || jamb ? 62.2 : RH + 0.4;
+    b.box(RH - 1.15, YF, -0.95, deep, H.Y_T1, 0.95, '-y+y');
     b.box(RH - 1.35, YF, -1.15, RH + 0.4, 0.75, 1.15, '-y');                // base block
-    b.mat(MAT.CAST).box(RH - 1.5, H.Y_T2 - 0.7, -1.2, RH + 0.4, H.Y_T2, 1.2, '+y');   // capital
+    b.mat(MAT.CAST).box(RH - 1.5, H.Y_T1 - 0.7, -1.2, RH + 0.4, H.Y_T1, 1.2, '+y');   // capital
+    b.mat(MAT.CAST).lm(4).box(H.R_T2 - 0.2, H.Y_T1, -0.7, RH + 0.4, H.Y_T2 + 0.1, 0.7, '+y');   // rib
     b.pop();
     b.collide(Math.cos(a) * (RH - 0.35) - 1.2, YF, Math.sin(a) * (RH - 0.35) - 1.2, Math.cos(a) * (RH - 0.35) + 1.2, 8, Math.sin(a) * (RH - 0.35) + 1.2);
   }
 
   // ---- the four bays (dark side halls on the axes) ---------------------------------------------
-  const BW = H.BAY.w, BD = H.BAY.d, X0 = RH + 1.0, X1 = X0 + BD, YC = LINT + 1.4;
+  const BW = H.BAY.w, BD = H.BAY.d, X0 = 61.0, X1 = X0 + BD, YC = LINT + 1.4;
   for (let q = 0; q < 4; q++) {
     const a = q * TAU / 4;
     b.push().rotY(-a);
@@ -102,69 +103,46 @@ export function build(b, lib) {
     b.pop();
     // walkable: the room and the passage through the wall
     const c = Math.round(Math.cos(a)), s = Math.round(Math.sin(a));
-    const RI = RH - 2, rx0 = c ? Math.min(c * RI, c * (X1 - 0.6)) : -BW + 0.1, rx1 = c ? Math.max(c * RI, c * (X1 - 0.6)) : BW - 0.1, rz0 = s ? Math.min(s * RI, s * (X1 - 0.6)) : -BW + 0.1, rz1 = s ? Math.max(s * RI, s * (X1 - 0.6)) : BW - 0.1;
+    const rx0 = c ? Math.min(c * 58, c * (X1 - 0.6)) : -BW + 0.1, rx1 = c ? Math.max(c * 58, c * (X1 - 0.6)) : BW - 0.1, rz0 = s ? Math.min(s * 58, s * (X1 - 0.6)) : -BW + 0.1, rz1 = s ? Math.max(s * 58, s * (X1 - 0.6)) : BW - 0.1;
     b.floor(rx0, rz0, rx1, rz1, YF, { surf: 'stone' });
     // the central pier
-    const px = c * (RH + 0.6), pz = s * (RH + 0.6); b.collide(px - (c ? 1.7 : 1.0), YF, pz - (s ? 1.7 : 1.0), px + (c ? 1.7 : 1.0), 8, pz + (s ? 1.7 : 1.0));
+    const px = c * 60.6, pz = s * 60.6; b.collide(px - (c ? 1.7 : 1.0), YF, pz - (s ? 1.7 : 1.0), px + (c ? 1.7 : 1.0), 8, pz + (s ? 1.7 : 1.0));
   }
 
   // ---- ceiling ---------------------------------------------------------------------------------
-  // A flat slab, its outer ring a little higher, and round the opening a broad slope that climbs to a sharp rim.
-  const ND = 320, dd = TAU / ND;
-  b.mat(MAT.SMOOTH).lm(3);
-  annulus(b, H.R_T2, RH, H.Y_T2, 0, TAU, NF, false);
-  ringWall(b, H.R_T2, H.Y_LIP, H.Y_T2, 0, TAU, NF, false);
-  annulus(b, H.R_T1 + 0.5, H.R_T2, H.Y_LIP, 0, TAU, NF, false);
+  b.mat(MAT.CAST).lm(4);
+  annulus(b, H.R_T2, RH, H.Y_T2, 0, TAU, NF, false);                         // outer tier, between the ribs
+  ringWall(b, H.R_T2, H.Y_T1, H.Y_T2, 0, TAU, NF, false);                    // ring beam, outer face
+  annulus(b, H.R_T1, H.R_T2, H.Y_T1, 0, TAU, NF, false);                     // first tier
+  ringWall(b, H.R_T1, H.Y_LIP, H.Y_T1, 0, TAU, NF, false);                   // collar, outer face
 
-  // One course of stone round the opening: long panels let into the face between piers, and blocks that stand proud of it.
-  // Returns how far each facet stands forward of the course's own radius.
-  const course = (r, y0, y1, o) => {
-    const lean = o.lean || 0, Q = (rr, a, y) => P(rr + lean * (y - y0), a, y), wallQ = (rr, ya, yc, a0, a1) => b.quad(Q(rr, a0, ya), Q(rr, a1, ya), Q(rr, a1, yc), Q(rr, a0, yc), [[a0 * rr, ya], [a1 * rr, ya], [a1 * rr, yc], [a0 * rr, yc]]);
-    const off = new Float32Array(ND), panel = new Uint8Array(ND);
-    { let n = Math.floor(R() * 6); const end = n + ND;
-      while (n < end) { n += o.gap; const len = o.len[0] + Math.floor(R() * o.len[1]), t = R(), pr = t < o.proud ? -(o.depth[0] + R() * o.depth[1]) : 0, pn = t >= o.proud && t < o.proud + o.panels ? 1 : 0;
-        for (let j = 0; j < len && n < end; j++, n++) { off[n % ND] = pr; panel[n % ND] = pn; } } }
-    const REC = o.rec, yb = y0 + o.fb, yt = y1 - o.ft, bands = [[y0, yb], [yb, yt], [yt, y1]];
-    const rad = (f, bd) => { const g = ((f % ND) + ND) % ND; return r + off[g] + (panel[g] && bd === 1 ? REC : 0); };
-    for (let f = 0; f < ND; f++) {
-      const a0 = f * dd, a1 = a0 + dd, rf = r + off[f];
-      b.mat(o.mat ?? MAT.SMOOTH).lm(5);
-      if (panel[f]) {
-        wallQ(rf, y0, yb, a0, a1); wallQ(rf + REC, yb, yt, a0, a1); wallQ(rf, yt, y1, a0, a1);
-        b.lm(0);
-        if (REC > 0) { b.quad(Q(rf, a0, yb), Q(rf, a1, yb), Q(rf + REC, a1, yb), Q(rf + REC, a0, yb)); b.quad(Q(rf, a0, yt), Q(rf + REC, a0, yt), Q(rf + REC, a1, yt), Q(rf, a1, yt)); }   // let in: sill and head
-        else { b.quad(Q(rf, a0, yb), Q(rf + REC, a0, yb), Q(rf + REC, a1, yb), Q(rf, a1, yb)); b.quad(Q(rf, a0, yt), Q(rf, a1, yt), Q(rf + REC, a1, yt), Q(rf + REC, a0, yt)); }          // standing proud: underside and top
-      } else wallQ(rf, y0, y1, a0, a1);
-      if (o.ledge) { b.lm(4); b.quad(Q(rf, a0, y1), Q(rf, a1, y1), P(o.ledge, a1, y1), P(o.ledge, a0, y1)); }          // ledge on top
-      if (o.under && off[f] < 0) { b.lm(0); b.quad(Q(rf, a0, y0), Q(r + 0.05, a0, y0), Q(r + 0.05, a1, y0), Q(rf, a1, y0)); }   // underside of a proud block
-      b.lm(0);                                                 // return faces where this facet and the one before stand at different depths
-      bands.forEach(([ya, yc], bd) => { const prev = rad(f - 1, bd), cur = rad(f, bd); if (Math.abs(prev - cur) < 0.01) return; const lo = Math.min(prev, cur), hi = Math.max(prev, cur);
-        if (prev > cur) b.quad(Q(hi, a0, ya), Q(lo, a0, ya), Q(lo, a0, yc), Q(hi, a0, yc)); else b.quad(Q(lo, a0, ya), Q(hi, a0, ya), Q(hi, a0, yc), Q(lo, a0, yc)); });
-    }
-    return off;
-  };
-
-  // the low fascia at the foot of the cove, a band of long panels facing the centre
-  course(H.R_T1, H.Y_LIP, H.Y_FOOT, { gap: 1, len: [10, 12], proud: 0, panels: 0.8, depth: [0, 0], rec: 0.4, fb: 0.7, ft: 0.75, ledge: 0, under: false });
-  b.mat(MAT.SMOOTH).lm(0); annulus(b, H.R_T1, H.R_T1 + 0.5, H.Y_LIP, 0, TAU, ND, false);
-  // the cove: flat where it leaves the fascia, steepening to the rim
-  {
-    const NC = 14, TH = 0.8, W = H.R_T1 - H.R_OC, HC = H.Y_RIM - H.Y_FOOT, sn = Math.sin(TH), cs = 1 - Math.cos(TH);
-    const RISE = 0.32, HS = HC - 2 * RISE, prof = [];                    // two shallow rings step the slope, as cast in three pours
-    for (let k = 0; k <= NC; k++) { const th = TH * k / NC, up = RISE * ((k > 5 ? 1 : 0) + (k > 10 ? 1 : 0)), pt = [H.R_T1 - W * Math.sin(th) / sn, H.Y_FOOT + HS * (1 - Math.cos(th)) / cs + up]; if (k === 6 || k === 11) prof.push([pt[0], pt[1] - RISE]); prof.push(pt); }
-    b.mat(MAT.SMOOTH).lm(3);
-    for (let k = 0; k + 1 < prof.length; k++) { const [ro, yo] = prof[k], [ri, yi] = prof[k + 1];
-      for (let f = 0; f < ND; f += 2) { const a0 = f * dd, a1 = a0 + 2 * dd; b.quad(P(ri, a1, yi), P(ri, a0, yi), P(ro, a0, yo), P(ro, a1, yo), [[a1 * ri, k + 1], [a0 * ri, k + 1], [a0 * ro, k], [a1 * ro, k]]); } }
-  }
-  // ---- the shaft above the rim ------------------------------------------------------------------
-  // A plain sunlit band at the rim, then two courses set back, each with long bars standing proud, up to the ground.
+  // ---- the shaft of the opening: courses stepping outwards as they rise, each broken into blocks ----
+  const ND = 144, dd = TAU / ND;
+  let lipR = null;
   H.TIERS.forEach(([r, y0, y1], k) => {
-    b.tint(1.3, 1.28, 1.24);                                // the stone out in the weather is bleached paler than the hall
-    const last = k + 1 === H.TIERS.length, ledge = (last ? H.R_GROUND : H.TIERS[k + 1][0]) + 0.05, lean = H.LEAN;
-    if (k === 0) course(r, y0, y1, { gap: 0, len: [14, 20], proud: 0.14, panels: 0, depth: [0.25, 0.15], rec: 0.3, fb: 1, ft: 1, ledge, lean, under: true });          // the plain band at the rim
-    else course(r, y0, y1, { gap: 1, len: [10, 16], proud: 0.16, panels: 0.72, depth: [0.35, 0.5], rec: -0.32, fb: k === 1 ? 1.55 : 1.15, ft: k === 1 ? 1.3 : 1.3, ledge, lean, under: false });   // long bars standing proud of the face
+    // block layout of this course: runs of facets, each run set forward by 0, 0.38 or 0.76 m
+    const off = new Float32Array(ND); let i = Math.floor(R() * 5);
+    const first = i; let n = 0;
+    while (n < ND) { const run = 3 + Math.floor(R() * 7), o = [0, 0, 0.38, 0.38, 0.76][Math.floor(R() * 5)] * (k === 0 ? 0.8 : 1); for (let j = 0; j < run && n < ND; j++, n++) off[(first + n) % ND] = o; }
+    void i;
+    const rNext = k + 1 < H.TIERS.length ? H.TIERS[k + 1][0] : r + 1.3;
+    for (let f = 0; f < ND; f++) {
+      const a0 = f * dd, a1 = a0 + dd, rr = r - off[f], prev = r - off[(f + ND - 1) % ND];
+      b.mat(MAT.CAST).lm(5); ringWall(b, rr, y0, y1, a0, a1, 1);
+      // split course line: a shallow reveal two thirds of the way up the taller courses
+      b.lm(4); b.quad(P(rr, a0, y1), P(rr, a1, y1), P(rNext + 0.05, a1, y1), P(rNext + 0.05, a0, y1));           // ledge on top
+      if (r - rr > 0.01) b.quad(P(rr, a0, y0), P(r + 0.05, a0, y0), P(r + 0.05, a1, y0), P(rr, a1, y0));          // underside of a block set forward
+      if (Math.abs(prev - rr) > 0.01) {        // return face between two blocks
+        const lo = Math.min(prev, rr), hi = Math.max(prev, rr);
+        b.lm(5);
+        if (prev > rr) b.quad(P(hi, a0, y0), P(lo, a0, y0), P(lo, a0, y1), P(hi, a0, y1)); else b.quad(P(lo, a0, y0), P(hi, a0, y0), P(hi, a0, y1), P(lo, a0, y1));
+      }
+    }
+    if (k === 0) lipR = off;
   });
-  b.tint(1);
+  // collar soffit: from the lip (following the blocks of the first course) out to the first tier
+  b.mat(MAT.CAST).lm(5);
+  for (let f = 0; f < ND; f++) { const a0 = f * dd, a1 = a0 + dd, rr = H.R_OC - lipR[f]; b.quad(P(rr, a1, H.Y_LIP), P(rr, a0, H.Y_LIP), P(H.R_T1, a0, H.Y_LIP), P(H.R_T1, a1, H.Y_LIP)); }
 
   // ---- what stands in it ------------------------------------------------------------------------
   exterior(b, lib);
@@ -172,8 +150,8 @@ export function build(b, lib) {
   thopter(b, lib);
 
   // ---- places -------------------------------------------------------------------------------------
-  b.place('The floor', -56, 44, 0, 3.0, 0, YF + 0.3);
+  b.place('The floor', -38, 30, 0, 3.0, 0, YF + 0.3);
   b.place('Under the opening', 13, -15, -2, 2.2, 3, 0.3);
-  b.place('West bay', -(RH + 3), 4, 0, 6, 0, YF + 0.3);
-  b.place('By the wall', 34, 78, -6, 9, -10, YF + 0.3);
+  b.place('West bay', -63, 4, 0, 6, 0, YF + 0.3);
+  b.place('By the wall', 22, 52, -6, 9, -10, YF + 0.3);
 }

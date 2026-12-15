@@ -25,7 +25,7 @@ vec3 skyBase(vec3 d){
 }
 // full sky for display: a pale dust-laden sky and the sun disc
 vec3 skyFull(vec3 d, sampler2D noiseTex){
-  vec3 c = skyBase(d) * vec3(0.73, 0.85, 1.0);   // as seen: a grey desert sky, darker than sunlit rock (the light it sheds keeps its warmth)
+  vec3 c = skyBase(d);
   float mu = dot(d, uSunDir);
   if (d.y > 0.0) {
     vec2 cp = d.xz / (d.y + 0.25);
@@ -65,9 +65,10 @@ float shadow1(vec3 P){
 }
 float sunShadow(vec3 P, vec3 N, float noise){
   float ndl = sat(dot(N, uSunDir));
-  vec3 s = (uShadowM * vec4(P + N * (0.018 + 0.05 * (1.0 - ndl)), 1.0)).xyz;
+  float texel = uShadowP.x * uShadowT.x;   // one shadow texel in metres: a coarse map (phones) needs its offsets scaled up or flat ground stripes itself
+  vec3 s = (uShadowM * vec4(P + N * (max(0.018, texel * 0.9) + 0.05 * (1.0 - ndl)), 1.0)).xyz;
   if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) return 1.0;
-  float phi = noise * 6.2831853, bias = 0.022 / uShadowP.z;
+  float phi = noise * 6.2831853, bias = max(0.022, texel * 0.8) / uShadowP.z;
 #ifdef SHADOW_TAPS
   vec2 inv = 1.0 / uShadowP.xy; float srm = uShadowP.w * 26.0, bd = 0.0, bn = 0.0;   // search radius in metres
   for (int i = 0; i < 8; i++) { float d = texture(uShadowD, s.xy + vogel(i, 8, phi) * srm * inv).r; if (d < s.z - bias) { bd += d; bn += 1.0; } }
@@ -75,7 +76,8 @@ float sunShadow(vec3 P, vec3 N, float noise){
   float dist = (s.z - bd / bn) * uShadowP.z;
   vec2 r = clamp(dist * uShadowP.w * inv, uShadowT * 1.2, srm * inv);
   float sum = 0.0;
-  for (int i = 0; i < SHADOW_TAPS; i++) sum += texture(uShadow, vec3(s.xy + vogel(i, SHADOW_TAPS, phi + 1.7) * r, s.z - bias));
+  float slope = sqrt(max(0.0, 1.0 - ndl * ndl)) / max(ndl, 0.25), wide = bias + max(r.x, r.y) * uShadowP.x * slope * 0.9 / uShadowP.z;   // a wide tap reaches further across the map: ground tilted to the sun needs that much more bias
+  for (int i = 0; i < SHADOW_TAPS; i++) sum += texture(uShadow, vec3(s.xy + vogel(i, SHADOW_TAPS, phi + 1.7) * r, s.z - wide));
   return sum / float(SHADOW_TAPS);
 #else
   return texture(uShadow, vec3(s.xy, s.z - bias));
@@ -233,7 +235,7 @@ void main(){
   vec3 Vv = cameraPosition - vP; float dist = length(Vv); vec3 V = Vv / dist;
   vec2 uv = mdl ? vUv : vUv / uRep[layer];
   // ---- masonry: every block and slab is its own piece (own stretch of the photograph, own tone), with a real joint between
-  float jt = mdl ? 0.0 : uJoint[layer], jm = 0.0, jtone = 0.5, jdist = 1.0; vec3 jtilt = vec3(0.0); vec2 jid = vec2(0.0), joff = vec2(0.0);
+  float jt = uJoint[layer], jm = 0.0, jtone = 0.5, jdist = 1.0; vec3 jtilt = vec3(0.0); vec2 jid = vec2(0.0), joff = vec2(0.0);
   float rxz = length(vP.xz); vec3 rad = vec3(vP.x, 0.0, vP.z) / max(rxz, 1e-3), tan_ = vec3(-rad.z, 0.0, rad.x);
   if (jt > 0.5) {
     vec4 jb; vec3 Tu, Tv; float hw = 0.008;
@@ -278,20 +280,6 @@ void main(){
     ar = textureGrad(uModelA, mu, mgx, mgy); vec4 mn = textureGrad(uModelN, mu, mgx, mgy);
     nh = vec4(mn.rg, 0.5, mn.a); mMetal = mn.b;
     ar.rgb *= 0.88 + 0.24 * (m1.r * 0.6 + m2.g * 0.4);   // a whisper of world tone so it sits in the same weather
-    // a scan set many times larger than life runs out of texels: real rock grain in world space carries the surface between them
-    vec3 gA = texture(uTexA, vec3(mp / 7.0, ${fl(MAT.ROCK)})).rgb, gB = texture(uTexA, vec3(mp / 1.9 + 0.43, ${fl(MAT.ROCK)})).rgb, gM = textureLod(uTexA, vec3(mp / 7.0, ${fl(MAT.ROCK)}), 9.0).rgb;
-    float gk = dot(gA, vec3(0.333)) / max(dot(gM, vec3(0.333)), 0.02), gk2 = dot(gB, vec3(0.333)) / max(dot(gM, vec3(0.333)), 0.02);
-    ar.rgb *= mix(1.0, gk, 0.42) * mix(1.0, gk2, 0.30 * (1.0 - smoothstep(30.0, 140.0, dist)));
-    vec4 gN = texture(uTexN, vec3(mp / 7.0, ${fl(MAT.ROCK)})); nh.rg = clamp(nh.rg + (gN.rg - 0.5) * 0.55, 0.0, 1.0);
-    // desert varnish: dark mineral streaks run down the steep faces of the cliff, broad ones and fine ones, never on ledges
-    if (vP.y > ${fl(H.Y_TOP + 2.0)}) { ar.rgb *= vec3(1.75, 1.85, 2.0);   // out in the sun the rock is the brightest thing in view, and nearly neutral
-      float along = dot(vP.xz, vec2(-Ng.z, Ng.x)) + vP.y * 0.04;
-      float v1 = texture(uNoise, vec2(along * 0.011, vP.y * 0.0011 + 0.3)).r, v2 = texture(uNoise, vec2(along * 0.047 + 0.5, vP.y * 0.004)).g, v3 = texture(uNoise, vec2(along * 0.19, vP.y * 0.012 + 0.7)).b;
-      float steep = 1.0 - smoothstep(0.35, 0.75, abs(Ng.y)), vs = smoothstep(0.48, 0.80, v1 * 0.5 + v2 * 0.32 + v3 * 0.18 + m1.b * 0.12);
-      ar.rgb *= mix(vec3(1.0), vec3(0.72, 0.66, 0.60), vs * steep * 0.5);
-      // bedding: the rock is laid down in beds, some paler, some rustier, that wander a little as they cross the face
-      float bd = texture(uNoise, vec2(vP.y * 0.0105 + (m1.r - 0.5) * 0.05, 0.37)).r, bd2 = texture(uNoise, vec2(vP.y * 0.047 + (m2.g - 0.5) * 0.03, 0.81)).g;
-      ar.rgb *= mix(vec3(0.86, 0.80, 0.72), vec3(1.10, 1.07, 1.02), bd * 0.65 + bd2 * 0.35); ar.rgb *= 1.0 + 0.10 * (v2 - 0.5) * steep; }
   } else {
     ar = textureGrad(uTexA, vec3(uv, fl), gx, gy); nh = textureGrad(uTexN, vec3(uv, fl), gx, gy);
     // ---- break up the tiling: a much larger copy of the same layer drifts the value, world noise drifts the tone
@@ -299,20 +287,18 @@ void main(){
     ar.rgb *= mix(vec3(1.0), big / max(mean, vec3(0.02)), 0.30);
     ar.rgb *= 0.84 + 0.32 * (m1.r * 0.6 + m2.g * 0.4);
   }
-  bool cliffRock = layer == ${MAT.ROCK} && vP.y > ${fl(H.Y_TOP + 0.4)}, ground = (layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.SAND}) && Ng.y > 0.55;
-  if (!mdl && (cliffRock || ground)) {
-    // one photograph would repeat across a surface this size. Two more copies of it, turned and at other sizes, are mixed
-    // in by world noise that never repeats, and the tone drifts over tens of metres, so no patch can be found again
-    // beside itself: on the cliff, and on the floor, the disc and the drifts.
-    float along = atan(vP.z, vP.x) * 70.0;
-    vec2 nq = cliffRock ? vec2(along * 0.0047, vP.y * 0.0051 + 0.2) : vP.xz * 0.0113 + 0.2;
-    vec3 q1 = texture(uNoise, nq).rgb, q2 = texture(uNoise, nq * 3.7 + 0.4).rgb;
+  if (!mdl && layer == ${MAT.ROCK} && vP.y > ${fl(H.Y_TOP + 0.4)}) {
+    // the cliff: one photograph of rock would repeat across a face this size. Two more copies of it, turned and at other
+    // sizes, are mixed in by world noise that never repeats, and the tone drifts over tens of metres, so no patch of the
+    // wall can be found again beside itself.
+    float along = atan(vP.z, vP.x) * 48.0;
+    vec3 q1 = texture(uNoise, vec2(along * 0.0047, vP.y * 0.0051 + 0.2)).rgb, q2 = texture(uNoise, vec2(along * 0.0173 + 0.4, vP.y * 0.0191)).rgb;
     vec2 ub = mat2(0.80, -0.60, 0.60, 0.80) * uv * 0.41 + 0.31, uc = mat2(0.55, 0.835, -0.835, 0.55) * uv * 1.73 + 0.67;
     vec3 mean = textureLod(uTexA, vec3(uv, fl), 9.0).rgb;
     float kb = smoothstep(0.38, 0.62, q1.r * 0.65 + q2.g * 0.35), kc = smoothstep(0.42, 0.60, q1.g * 0.55 + q2.b * 0.45);
     ar = mix(ar, texture(uTexA, vec3(ub, fl)), kb * 0.75); nh = mix(nh, texture(uTexN, vec3(ub, fl)), kb * 0.75);
     ar = mix(ar, texture(uTexA, vec3(uc, fl)), kc * 0.55); nh = mix(nh, texture(uTexN, vec3(uc, fl)), kc * 0.55);
-    ar.rgb *= mix(vec3(1.0), texture(uTexA, vec3(ub * 0.23 + 0.11, fl)).rgb / max(mean, vec3(0.02)), cliffRock ? 0.35 : 0.45) * (0.90 + 0.20 * q1.b);
+    ar.rgb *= mix(vec3(1.0), texture(uTexA, vec3(ub * 0.23 + 0.11, fl)).rgb / max(mean, vec3(0.02)), 0.35) * (0.90 + 0.20 * q1.b);
   }
   vec3 albedo = ar.rgb; float rough = ar.a, height = nh.b, cav = nh.a;
   albedo *= vTint;
@@ -322,9 +308,9 @@ void main(){
   // ---- weathering in world space: scour streaks down the walls, pale dust thrown up at their foot
   float wallish = step(abs(Ng.y), 0.5), upf = smoothstep(0.6, 0.95, Ng.y);
   float streak = texture(uNoise, vec2(atan(vP.z, vP.x) * rxz * 0.55, vP.y * 0.035)).r;
-  float leak = wallish * smoothstep(0.50, 0.82, streak * 0.75 + m1.g * 0.45) * (jt > 0.5 ? 1.0 : 0.0);
+  float leak = wallish * smoothstep(0.50, 0.82, streak * 0.75 + m1.g * 0.45) * (uJoint[layer] > 0.5 ? 1.0 : 0.0);
   albedo *= 1.0 - 0.30 * leak;
-  float foot = wallish * (1.0 - smoothstep(0.0, 1.5, vP.y - ${fl(H.Y_FLOOR)})) * (0.35 + 0.9 * m2.b) * step(vP.y, 6.0) * step(0.5, jt);
+  float foot = wallish * (1.0 - smoothstep(0.0, 1.5, vP.y - ${fl(H.Y_FLOOR)})) * (0.35 + 0.9 * m2.b) * step(vP.y, 6.0) * step(0.5, uJoint[layer]);
   albedo = mix(albedo, vec3(0.50, 0.42, 0.30) * (0.8 + 0.4 * m3.g), min(0.55, foot * 0.6));
   albedo *= 1.0 - 0.55 * jm * (1.0 - upf);  rough = mix(rough, 0.95, jm);
   // ---- close-up detail: the layer's own relief again at a finer scale
@@ -356,26 +342,10 @@ void main(){
       float pale = smoothstep(0.34, 0.70, cl), sweep = texture(uNoise, q * vec2(0.008, 0.19) + 0.7).b;
       albedo *= mix(0.86, 1.10, pale) * (0.95 + 0.10 * sweep) * mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pale);
       rough = mix(0.96, 0.88, pale);
-      // where the wind has scoured hardest the old stone shows through: worn, stained, pitted, a shade darker than the sand
-      vec2 su = vP.xz / ${fl(MATS[MAT.FLOOR].rep)}, su2 = mat2(0.80, -0.60, 0.60, 0.80) * su * 0.43 + 0.3; float sk = smoothstep(0.4, 0.6, texture(uNoise, vP.xz * 0.011 + 0.5).g);
-      vec3 stA = mix(texture(uTexA, vec3(su, ${fl(MAT.FLOOR)})).rgb, texture(uTexA, vec3(su2, ${fl(MAT.FLOOR)})).rgb, sk), stM = textureLod(uTexA, vec3(su, ${fl(MAT.FLOOR)}), 9.0).rgb;
-      vec3 stN = mix(texture(uTexN, vec3(su, ${fl(MAT.FLOOR)})).xyz, texture(uTexN, vec3(su2, ${fl(MAT.FLOOR)})).xyz, sk) * 2.0 - 1.0;
-      float bare = smoothstep(0.58, 0.66, cl + 0.16 * (m3.r - 0.5) + 0.10 * (dot(stA, vec3(0.333)) / max(dot(stM, vec3(0.333)), 0.02) - 1.0)) * 0.9;
-      vec3 stone = vec3(0.455, 0.40, 0.315) * mix(vec3(1.0), stA / max(stM, vec3(0.02)), 1.0) * (0.86 + 0.28 * m1.g) * mix(1.0, 0.80, smoothstep(0.55, 0.8, m2.b));
-      // it was laid in great slabs: their joints, long since packed with sand, show as pale lines with a worn dark lip
-      vec2 sl = mat2(0.92, -0.39, 0.39, 0.92) * vP.xz / vec2(4.6, 3.1) + 0.04 * (m2.rg - 0.5), sf = abs(fract(sl) - 0.5), sid = floor(sl);
-      float jd = (0.5 - max(sf.x, sf.y)) * 3.1, jline = 1.0 - smoothstep(0.012, 0.035, jd), jlip = (1.0 - smoothstep(0.035, 0.10, jd)) * (1.0 - jline);
-      stone *= (0.90 + 0.20 * hash12(sid)) * (1.0 - 0.22 * jlip); stone = mix(stone, albedo * 1.04, jline * 0.85);
-      albedo = mix(albedo, stone, bare); rough = mix(rough, 0.72, bare);
-      N = normalize(mix(N, Ng + stN.xzy * vec3(0.55, 0.0, 0.55), bare));
-      // wind ripples in the sand that remains: fine ones underfoot, broad low ones that carry across the disc
-      float sandy = 1.0 - bare, wob = texture(uNoise, q * 0.07).r;
-      float rp = sin(q.x * 31.0 + wob * 16.0) * (1.0 - smoothstep(3.0, 16.0, dist)) * 0.7;
-      float rp2 = sin(q.x * 5.2 + wob * 9.0 + texture(uNoise, q * 0.013).g * 12.0) * (1.0 - smoothstep(30.0, 110.0, dist)) * smoothstep(0.25, 0.6, texture(uNoise, q * vec2(0.006, 0.02) + 0.4).b);
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * (rp * 0.16 + rp2 * 0.22) * sandy); albedo *= 1.0 + (0.10 * rp2 + 0.07 * rp) * sandy;
+      float rp = sin(q.x * 31.0 + texture(uNoise, q * 0.07).r * 16.0) * (1.0 - smoothstep(2.0, 12.0, dist)) * (1.0 - pale) * 0.6;
+      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10);
     }
-    vec2 sau = vP.xz / ${fl(MATS[MAT.SAND].rep)}, sau2 = mat2(0.80, -0.60, 0.60, 0.80) * sau * 0.47 + 0.3; float sak = smoothstep(0.38, 0.62, texture(uNoise, vP.xz * 0.017 + 0.9).r);
-    vec4 sa = mix(texture(uTexA, vec3(sau, ${fl(MAT.SAND)})), texture(uTexA, vec3(sau2, ${fl(MAT.SAND)})), sak);
+    vec4 sa = texture(uTexA, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}));
     albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
     if (layer == ${MAT.SAND}) {   // wind ripples on the drifts
@@ -424,7 +394,7 @@ void main(){
   if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(vP, Lf); float nl = max(dot(N, Lf), 0.0); col += (diffC / PI + specGGX(N, V, Lf, rough, F0)) * f * nl; }
 #endif
   if (int(vMat + 0.5) == ${MAT.GLOW} && vTint.r > 1.93) col = vec3(1.0, vTint.g * 0.5, vTint.b * 0.5) * 1.6 * (0.55 + 0.45 * abs(normalize(vN).y * 0.5 + 0.5));   // a glowing surface (see GLOW_E)
-  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(1.6, 1.6, 1.52), (1.0 - exp(-dist * 0.0038)) * 0.30);   // open air: sunlit dust between the eye and the cliff
+  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(1.9, 1.62, 1.22), (1.0 - exp(-dist * 0.0062)) * 0.62);   // open air: sunlit dust between the eye and the cliff
   col = min(max(col, vec3(0.0)), vec3(2000.0)); outColor = vec4(col, 1.0);
 }
 `;
@@ -657,7 +627,7 @@ void main(){
     float dens = uDensity * amb4.a * (0.45 + 1.0 * dn) * (1.0 + 0.5 * exp(-max(p.y, 0.0) * 0.30)) * exp(-max(p.y - 40.0, 0.0) * 0.03);
     vec3 s = (uShadowM * vec4(p, 1.0)).xyz;
     float sh = (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
-    vec3 S = (uSunE * sh * ph * 2.3 + amb4.rgb * 0.22) * vec3(1.0, 0.90, 0.74);   // the shaft of sunlit dust is the picture: strong in the sun, thin in the shade
+    vec3 S = (uSunE * sh * ph + amb4.rgb * 0.36) * vec3(1.0, 0.90, 0.74);
     if (uFlash.x > 0.0) { vec3 Lf = uFlashPos - p; float d2 = dot(Lf, Lf); Lf *= inversesqrt(d2); float c = dot(-Lf, uFlashDir); S += uFlash.x * vec3(1.0, 0.93, 0.8) * smoothstep(uFlash.y, uFlash.z, c) / (d2 + 2.5) * hg(dot(rd, -Lf), 0.6) * 0.2; }
     float a = dens * ds; Lacc += T * S * a; T *= exp(-a);
   }
@@ -809,7 +779,7 @@ void main(){
     float s = 0.0, w = 0.0, pk = 0.0;
     for (int j = 0; j < 6; j++) for (int i = 0; i < 8; i++) { vec2 u = (vec2(float(i), float(j)) + 0.5) / vec2(8.0, 6.0); float wt = 1.0 - 0.7 * length(u - 0.5), l = max(texture(uTex, u).a, 1e-4); s += log(l) * wt; w += wt; pk += l * l * l * l; }
     // the sunlit floor must keep its colour: the brightest part of the frame holds the exposure down
-    v = max(exp(s / w), pow(pk / 48.0, 0.25) * 0.20);
+    v = max(exp(s / w), pow(pk / 48.0, 0.25) * 0.105);
   } else if (uSunUV.z > 0.5) {
     for (int i = 0; i < 32; i++) { float r = sqrt((float(i) + 0.5) / 32.0) * 0.011, a = float(i) * 2.39996323; vec2 u = uSunUV.xy + r * vec2(cos(a) / uAspect, sin(a)); if (u.x > 0.0 && u.y > 0.0 && u.x < 1.0 && u.y < 1.0 && texture(uDepth, u).r >= 0.9999999) v += 1.0 / 32.0; }
   }
@@ -862,18 +832,16 @@ void main(){
   vec4 reading = texture(uExpo, vec2(0.5));
   float ex = exp2(uEV) * uKey * adaptGain(reading.r, uAdapt);
   c += sunFlare(st, texture(uFlare, vec2(0.5)).r, asp) * mix(0.5, 1.3, uLens) / ex * uFlareAmt;
-  c *= ex * 0.60;
-  { float l0 = dot(c, vec3(0.2126, 0.7152, 0.0722)); c *= mix(0.66, 1.0, smoothstep(0.015, 0.30, l0)) * (1.0 + 0.14 * smoothstep(0.45, 1.3, l0)); }   // deeper shade against a brighter pool of sun
+  c *= ex;
   c *= mix(1.0 - 0.16 * r2, 1.0 - 0.26 * r2 - 0.29 * r2 * r2, uLens);
   float l = lum(c);
   // cool white balance at the low end only: shade goes blue-green, the amber light source keeps its colour
   float toe = 1.0 - smoothstep(0.038, 0.43, l);
-  // one warm, dusty key: amber through the middle, cream at the top, and shade that stays a soft olive-brown
-  vec3 balance = vec3(0.95, 1.0, 1.10) * mix(vec3(1.0, 1.0, 0.97), vec3(1.0, 1.0, 0.94), toe) * mix(vec3(1.0), vec3(1.0, 0.99, 0.95), smoothstep(0.5, 2.2, l));
-  c = max(vec3(0.0), mix(vec3(l), c, mix(0.92, 0.6, toe)) * balance);
+  vec3 balance = mix(vec3(1.015, 1.0, 0.975), vec3(1.04, 1.0, 0.925), toe);   // the whole picture sits in one warm, dusty key
+  c = max(vec3(0.0), mix(vec3(l), c, 0.72) * balance);
   c = film(c);
   c = pow(c, vec3(1.0 / 2.2));
-  c += vec3(0.020, 0.019, 0.014) * (1.0 - c) * (1.0 - c);   // lifted blacks, as in a dusty print
+  c += vec3(0.012, 0.007, -0.002) * toe;
   float noise = rnd(gl_FragCoord.xy + fract(uTime) * 61.0) - rnd(gl_FragCoord.yx - fract(uTime) * 37.0 + 14.0);
   c += noise * 0.030 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
   // soft fall-off at the edge of the image circle and the rounded housing of a small body camera
@@ -908,7 +876,7 @@ void main(){
   gl_PointSize = clamp(px, 1.0, 6.0);
   float tw = 0.65 + 0.35 * sin(uTime * (1.5 + 3.0 * k) + position.y * 400.0);
   vCol = (uSunE * sh * ph * 0.020 + vec3(0.0016, 0.0014, 0.0011)) * fade * tw * min(1.0, px * px) * vec3(1.0, 0.92, 0.78);
-  if (w.y > 38.5 || w.y < -0.4 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (w.y > 24.5 || w.y < -0.4 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;
 export const moteFrag = /* glsl */`

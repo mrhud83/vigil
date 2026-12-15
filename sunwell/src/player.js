@@ -17,7 +17,7 @@ export class Player {
     this.yaw = 0; this.pitch = 0; this.sYaw = 0; this.sPitch = 0; this.roll = 0; this.nod = 0; this.lean = 0;
     this.eye = EYE; this.stride = 0; this.steps = 0; this.heel = 9; this.heelAmp = 0; this.breath = 0; this.exert = 0; this.t = 0; this.acc = 0;
     this.gait = 0; this.speed = 0; this.grounded = true; this.surf = 'stone'; this.levelY = 0; this.wade = 0; this.fwdSpeed = 0;
-    this.motion = 0.7;      // "body movement" amount 0..1
+    this.motion = 1;      // "body movement" amount 0..1
     this.onStep = null;   // (x, z, speed, side, crouch, surface, groundY)
     this.in = { f: 0, s: 0, run: false, crouch: false };
   }
@@ -119,9 +119,9 @@ export class Player {
     this.sync(dt);
   }
   sync() {
-    const m = this.motion, run = Math.min(1, Math.max(0, this.gait - 1) * 2), a = Math.min(1, this.gait) * m * (1 - 0.55 * run), c = this.stride, t = this.t;   // a runner's head is held steadier than a walker's
-    const lat = (0.021 * Math.sin(c + 0.36) + 0.0027 * Math.sin(3 * c)) * a;
-    let vert = -0.021 * Math.cos(2 * c - 0.65) * a;
+    const m = this.motion, a = this.gait * m, c = this.stride, t = this.t, run = Math.max(0, this.gait - 1) * 2;
+    const lat = (0.021 * Math.sin(c + 0.36) + 0.0027 * Math.sin(3 * c)) * a * (1 + 0.5 * run);
+    let vert = -0.021 * Math.cos(2 * c - 0.65) * a * (1 + 0.9 * run);
     vert += -0.0075 * this.heelAmp * m * Math.sin(this.heel * (41 + 4 * this.heelAmp)) * Math.exp(-this.heel * 19);
     const br = Math.sin(this.breath), ex = 1 + 1.6 * this.exert;
     vert += 0.0042 * br * ex * m;
@@ -129,7 +129,7 @@ export class Player {
     const dYaw = (Math.sin(t * 0.61) * 0.6 + Math.sin(t * 1.27 + 1.3) * 0.4) * 0.0042 * m + 0.0016 * Math.sin(c + 1.2) * a;
     const dPitch = (Math.sin(t * 0.47 + 0.7) * 0.6 + Math.sin(t * 1.03) * 0.4) * 0.0036 * m + 0.0022 * Math.sin(2 * c + 0.4) * a + 0.0026 * Math.sin(this.breath - 0.6) * ex * m + this.nod * m;
     let dRoll = 0.0045 * Math.sin(c + 0.2) * a + (Math.sin(t * 0.38 + 2.1)) * 0.0016 * m;
-    const tr = (0.00042 + 0.0006 * Math.min(1, this.gait) + 0.0022 * this.heelAmp * Math.exp(-this.heel * 14)) * m;
+    const tr = (0.00042 + 0.0011 * Math.min(1.6, this.gait) + 0.0022 * this.heelAmp * Math.exp(-this.heel * 14)) * m;
     const tY = (Math.sin(t * 53.1) * 0.5 + Math.sin(t * 71.7 + 1.9) * 0.3 + Math.sin(t * 29.3 + 0.4) * 0.6) * tr;
     const tP = (Math.sin(t * 47.3 + 2.2) * 0.5 + Math.sin(t * 83.9) * 0.3 + Math.sin(t * 33.1 + 4.1) * 0.6) * tr;
     dRoll += Math.sin(t * 41.9 + 0.8) * 0.5 * tr;
