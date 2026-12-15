@@ -4,13 +4,13 @@
 // ---- material layers (index = layer in the GPU texture arrays) --------------------------
 // albedo: mean linear-RGB reflectance (the bake uses it; the photo set is colour-matched to it at load).
 // photo: folder under tex/ (Poly Haven, CC0). rep: metres per repeat. relief: metres of parallax depth.
-// joint: which procedural joint pattern the shader lays over the layer (0 none, 1 coursed blocks, 2 floor slabs, 3 cast panels, 4 staggered landing slabs)
+// joint: which procedural joint pattern the shader lays over the layer (0 none, 1 coursed blocks, 2 floor slabs, 3 cast panels)
 export const MATS = [
   { name: 'WALL',    albedo: [0.300, 0.252, 0.190], con: 0.5, photo: 'concrete_layers', rep: 5.5, relief: 0.020, metal: 0, joint: 1 }, // the drum wall of the hall: coursed, strata-cast
   { name: 'CAST',    albedo: [0.345, 0.292, 0.222], con: 0.55, photo: 'concrete_wall_007',  rep: 3.6, relief: 0.014, metal: 0, joint: 3 }, // cast panels: ceiling, collar, ribs, oculus tiers
   { name: 'BLOCK',   albedo: [0.262, 0.218, 0.164], con: 0.45, photo: 'concrete_layers',    rep: 3.4, relief: 0.022, metal: 0, joint: 1 }, // darker stone of the bays, piers and plinths
-  { name: 'FLOOR',   albedo: [0.385, 0.335, 0.262], con: 0.68, photo: 'rock_face_03',       rep: 3.2, relief: 0.009, metal: 0, joint: 2 }, // hall floor: laid in rings round the disc
-  { name: 'PAD',     albedo: [0.395, 0.352, 0.284], con: 0.72, photo: 'rock_face_03',       rep: 3.6, relief: 0.010, metal: 0, joint: 4 }, // the landing disc: stone under a skin of packed, wind-swept sand
+  { name: 'FLOOR',   albedo: [0.385, 0.335, 0.262], con: 0.34, photo: 'rock_face_03',       rep: 3.2, relief: 0.006, metal: 0, joint: 0 }, // continuous worn stone beyond the disc
+  { name: 'PAD',     albedo: [0.51, 0.458, 0.365], con: 0.26, photo: 'rock_face_03',       rep: 3.6, relief: 0.004, metal: 0, joint: 0 }, // the landing disc: stone under a skin of packed, wind-swept sand
   { name: 'SAND',    albedo: [0.560, 0.468, 0.330], photo: 'dense_sand',         rep: 2.2, relief: 0.016, metal: 0, joint: 0 }, // blown sand
   { name: 'ROCK',    albedo: [0.610, 0.545, 0.440], con: 0.32, photo: 'rock_face_03',       rep: 11.0, relief: 0.0,  metal: 0, joint: 0 }, // weathered sandstone above the opening
   { name: 'HULL',    albedo: [0.400, 0.372, 0.318], con: 0.7, photo: 'metal_plate_02',     rep: 2.6, relief: 0.003, metal: 0.55, joint: 0 }, // the flyer's skin: sand-scoured plate
@@ -47,7 +47,7 @@ export const H = {
 // ---- sun and sky -------------------------------------------------------------------------
 const el = 72 * Math.PI / 180, az = 205 * Math.PI / 180;      // high desert sun, a little west of the meridian
 export const SUN_DIR = [Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)];   // towards the sun
-export const SUN_E = [10.6, 8.9, 6.5];       // sun irradiance on a perpendicular surface (linear RGB), through dust
+export const SUN_E = [12.4, 10.45, 7.65];       // sun irradiance on a perpendicular surface (linear RGB), through dust
 export const SKY = { zenith: [0.78, 0.66, 0.50], horizon: [1.30, 1.06, 0.76], ground: [0.30, 0.24, 0.17], glow: [1.5, 1.2, 0.8] };
 export const SKY_FILL = 1.0;
 // sky radiance for direction d (no sun disc). Mirrored in GLSL (src/shaders) — keep in sync.

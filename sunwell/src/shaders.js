@@ -69,6 +69,13 @@ float sunShadow(vec3 P, vec3 N, float noise){
   if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) return 1.0;
   float phi = noise * 6.2831853, bias = 0.022 / uShadowP.z;
 #ifdef SHADOW_TAPS
+  // On broad horizontal receivers, depth varies across a shadow texel.
+  // Include its footprint in the bias so the floor cannot stripe itself at mobile resolution.
+  if (N.y > 0.95) {
+    float texelMetres = length(uShadowT * uShadowP.xy);
+    float slope = sqrt(max(0.0, 1.0 - ndl * ndl)) / max(ndl, 0.2);
+    bias += texelMetres * slope / uShadowP.z;
+  }
   vec2 inv = 1.0 / uShadowP.xy; float srm = uShadowP.w * 26.0, bd = 0.0, bn = 0.0;   // search radius in metres
   for (int i = 0; i < 8; i++) { float d = texture(uShadowD, s.xy + vogel(i, 8, phi) * srm * inv).r; if (d < s.z - bias) { bd += d; bn += 1.0; } }
   if (bn < 0.5) return texture(uShadow, vec3(s.xy, s.z - bias));
@@ -178,13 +185,20 @@ const CONTACT = /* glsl */`
 #ifdef PASS_MAIN
 uniform sampler2D uDepth; uniform mat4 uInvProj; uniform mat4 uProj;
 // short screen-space ray towards the sun: grounds pebbles, leaves and other detail the shadow map cannot resolve
-float contactShadow(vec3 P, float noise, float dist){
+float contactShadow(vec3 P, vec3 Ng, float noise, float dist){
   float reach = min(0.22, 0.04 + dist * 0.03); if (dist > 22.0) return 1.0;
   vec3 a = (viewMatrix * vec4(P, 1.0)).xyz, dv = mat3(viewMatrix) * uSunDir * reach; float occ = 0.0;
   for (int i = 0; i < 8; i++) {
     vec3 q = a + dv * ((float(i) + 0.35 + noise) / 8.0);
     vec4 c = uProj * vec4(q, 1.0); vec2 u = c.xy / c.w * 0.5 + 0.5; if (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) break;
-    float d = texture(uDepth, u).r; vec4 s = uInvProj * vec4(u * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); float sz = s.z / s.w;
+    ivec2 size = textureSize(uDepth, 0);
+    ivec2 pixel = clamp(ivec2(u * vec2(size)), ivec2(0), size - 1);
+    float d = texelFetch(uDepth, pixel, 0).r;
+    vec2 center = (vec2(pixel) + 0.5) / vec2(size);
+    vec4 s = uInvProj * vec4(center * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+    vec3 hit = s.xyz / s.w;
+    if (dot(hit - a, mat3(viewMatrix) * Ng) < 0.004) continue;
+    float sz = hit.z;
     float dz = sz - q.z;                           // > 0: something is in front of the ray point
     if (dz > 0.006 + 0.0015 * dist && dz < 0.10 + 0.02 * dist) occ = max(occ, 1.0 - float(i) / 10.0);
   }
@@ -232,17 +246,18 @@ void main(){
   vec3 Ng = normalize(vN);
   vec3 Vv = cameraPosition - vP; float dist = length(Vv); vec3 V = Vv / dist;
   vec2 uv = mdl ? vUv : vUv / uRep[layer];
+  bool landingStone = !mdl && (layer == ${MAT.PAD} || layer == ${MAT.FLOOR}) && Ng.y > 0.55;
+  if (landingStone) {
+    // A shared, gently warped world projection continues across every fan triangle and step.
+    vec2 warp = texture(uNoise, vP.xz * 0.0081).rg - 0.5;
+    uv = (vP.xz + warp * 0.85) / uRep[layer];
+  }
   // ---- masonry: every block and slab is its own piece (own stretch of the photograph, own tone), with a real joint between
   float jt = mdl ? 0.0 : uJoint[layer], jm = 0.0, jtone = 0.5, jdist = 1.0; vec3 jtilt = vec3(0.0); vec2 jid = vec2(0.0), joff = vec2(0.0);
   float rxz = length(vP.xz); vec3 rad = vec3(vP.x, 0.0, vP.z) / max(rxz, 1e-3), tan_ = vec3(-rad.z, 0.0, rad.x);
   if (jt > 0.5) {
     vec4 jb; vec3 Tu, Tv; float hw = 0.008;
-    if (jt > 3.5 && Ng.y > 0.55) {
-      mat2 lay = mat2(0.9239, -0.3827, 0.3827, 0.9239);
-      vec2 edgeWear = texture(uNoise, vP.xz * 0.18).rg - 0.5;
-      jb = blocksAt(lay * vP.xz + edgeWear * 0.055, vec2(4.8, 2.9), 1.0);
-      Tu = vec3(lay[0].x, 0.0, lay[1].x); Tv = vec3(lay[0].y, 0.0, lay[1].y);
-    } else if (abs(Ng.y) > 0.5) { jb = ringsAt(vP.xz, jt > 2.5 ? vec2(4.4, 4.4) : jt > 1.5 ? vec2(3.1, 3.1) : vec2(3.2, 3.2)); Tu = tan_; Tv = rad;
+    if (abs(Ng.y) > 0.5) { jb = ringsAt(vP.xz, jt > 2.5 ? vec2(4.4, 4.4) : jt > 1.5 ? vec2(3.1, 3.1) : vec2(3.2, 3.2)); Tu = tan_; Tv = rad;
       if (jt > 1.5 && jt < 2.5) { jb.x = 9.0; jb.z = jb.w; } }   // the hall floor is laid in unbroken rings: no radial joints
     else {
       float across = abs(dot(Ng, rad)); vec2 sz = jt > 2.5 ? vec2(4.3, 2.12) : vec2(3.3, 1.56);
@@ -362,24 +377,26 @@ void main(){
     bool floorish = layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK};
     lvl += 0.22 * (1.0 - smoothstep(0.0, 7.0, abs(rxz - ${fl(H.STEPS[0][0] + 2.0)})));                                   // sand carried off the disc lies thick round its edge
     sand = floorish ? smoothstep(0.44, 0.86, lvl + jm * 0.30) * 0.94 : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
-    if (layer == ${MAT.PAD} || layer == ${MAT.FLOOR}) {
-      // A shallow bed covers low grains first. Wind stretches the deposit;
-      // joints trap a wider fringe where the approaching drift is thick.
-      float fringe = (1.0 - smoothstep(0.008, 0.05 + 0.16 * tongues, jdist));
-      float fill = lvl + fringe * (0.13 + 0.16 * m2.r) + (0.5 - cav) * 0.10;
-      sand = smoothstep(0.52, 0.69, fill + (m3.r - 0.5) * 0.045);
-      rough = clamp(rough, 0.58, 0.94);
+    if (landingStone) {
+      float hollow = (0.5 - height) * 0.16;
+      float deposit = 0.58 * tongues + 0.25 * m1.g + 0.17 * m2.r + hollow;
+      float cover = smoothstep(0.32, 0.65, deposit);
+      sand = mix(0.24, 0.94, cover);
+      N = normalize(mix(Ng, N, 0.35 + 0.20 * near));
+      rough = clamp(rough, 0.76, 0.95);
       pshadow = mix(pshadow, 1.0, sand);
     }
     vec2 sau = vP.xz / ${fl(MATS[MAT.SAND].rep)}, sau2 = mat2(0.80, -0.60, 0.60, 0.80) * sau * 0.47 + 0.3; float sak = smoothstep(0.38, 0.62, texture(uNoise, vP.xz * 0.017 + 0.9).r);
     vec4 sa = mix(texture(uTexA, vec3(sau, ${fl(MAT.SAND)})), texture(uTexA, vec3(sau2, ${fl(MAT.SAND)})), sak);
-    albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
+    vec3 sandColor = landingStone
+      ? mix(vec3(0.59, 0.518, 0.393), sa.rgb, 0.24 + near * 0.18) * (0.96 + 0.08 * m2.r)
+      : sa.rgb * (0.86 + 0.28 * m2.r);
+    albedo = mix(albedo, sandColor, sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
-    if (layer == ${MAT.SAND} || ground) {   // ridges survive only in deeper deposits
-      float deposit = layer == ${MAT.SAND} ? 1.0 : smoothstep(0.65, 1.0, sand);
+    if (layer == ${MAT.SAND}) {   // ridges survive only in deeper deposits
 
       float rp = sin(q.x * 38.0 + texture(uNoise, q * 0.09).r * 14.0) * (1.0 - smoothstep(3.0, 16.0, dist));
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10 * deposit); albedo *= 1.0 + 0.025 * rp * deposit;
+      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10); albedo *= 1.0 + 0.025 * rp;
     }
   }
   float NdV = max(dot(N, V), 1e-3);
@@ -396,7 +413,7 @@ void main(){
   if (NdL > 0.0 && dot(Ng, uSunDir) > -0.08) {
     sh = sunShadow(vP, Ng, noise);
 #ifdef PASS_MAIN
-    if (sh > 0.01) sh *= contactShadow(vP + Ng * 0.004, noise, dist);
+    if (sh > 0.01) sh *= contactShadow(vP + Ng * 0.004, Ng, noise, dist);
 #endif
   }
   vec3 sunL = uSunE * sh * mix(1.0, cav, 0.5) * pshadow;
@@ -404,7 +421,7 @@ void main(){
   // ---- baked indirect (multi-bounce GI), tilted by the dominant direction so relief reads in the shade
   vec3 bIrr, bLd; baked(bIrr, bLd);
   float dk = max(0.15, 1.0 + 2.4 * dot(N - Ng, bLd));
-  vec3 irr = mix(vec3(0.010, 0.012, 0.016), bIrr * dk, uBounce);
+  vec3 irr = mix(vec3(0.010, 0.012, 0.016), bIrr * dk * vec3(0.88, 0.84, 0.79), uBounce);
   col += diffC * irr * aoc;
 #ifndef PASS_PROBE
   // ---- indirect specular

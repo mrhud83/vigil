@@ -256,7 +256,7 @@ export class Pipeline {
     r.setRenderTarget(null);
     U.uShadow.value = this.shadowRT.depthTexture; U.uShadowD.value = this.shadowDRT.depthTexture;
     U.uShadowM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
-    U.uShadowP.value.set(mx[0] - mn[0], mx[1] - mn[1], cam.far - cam.near, 0.0085); U.uShadowT.value.set(1 / SZ, 1 / SZ);
+    U.uShadowP.value.set(mx[0] - mn[0], mx[1] - mn[1], cam.far - cam.near, 0.0047); U.uShadowT.value.set(1 / SZ, 1 / SZ);
     this.shadowInfo = { size: SZ, texel: [(mx[0] - mn[0]) / SZ, (mx[1] - mn[1]) / SZ] };
   }
 

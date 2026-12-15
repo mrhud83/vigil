@@ -24,7 +24,8 @@ async function boot() {
   camera = new THREE.PerspectiveCamera(64, 1, 0.08, 900); camera.rotation.order = 'YXZ';
   setLoad(0.02, 'Finding the light');
   world = await loadWorld(params.get('data') || 'data', (f) => setLoad(0.02 + f * 0.4, 'Raising the walls'));
-  places = world.meta.places || [];
+  places = [...(world.meta.places || []), { name: 'Above the landing', at: [18, -52], look: [-3.2, 1.4, 1.4], eyeHeight: 11 }];
+  if (!params.has('loc')) state.place = places.length - 1;
   setLoad(0.44, 'Sweeping the sand'); await tick();
   const Q = QUALITY[state.quality] || QUALITY.balanced;
   const { createMaterialTextures } = await import('./materials.js');
@@ -50,7 +51,23 @@ async function boot() {
   window.__sunwell = { pipe, player, camera, state, goto, view, world, THREE, free: () => { freeCam = null; }, walk, setShot, toggleFly, board, alight, air: () => flight };
 }
 function fail(msg) { window.__swLog?.('FAIL ' + msg); $('loading').textContent = msg; }
-function goto(i) { const p = places[i] || places[0]; if (!p) return; state.place = i; freeCam = null; shot = null; fly = null; document.body.classList.remove('cine'); player.place(p.at[0], p.at[1], ...p.look, p.y ?? 0.3); $('place').textContent = p.name; }
+function goto(i) {
+  const p = places[i] || places[0];
+  if (!p) return;
+  state.place = i;
+  freeCam = null; shot = null; fly = null;
+  document.body.classList.remove('cine');
+  player.place(p.at[0], p.at[1], ...p.look, p.y ?? 0.3);
+  if (p.eyeHeight) {
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    const halfHeight = Math.tan(THREE.MathUtils.degToRad(lensFov(aspect) / 2));
+    // Frame the cabin to the left, leaving the curved edge of the light visible on the right.
+    player.sYaw = player.yaw -= Math.atan(0.44 * aspect * halfHeight);
+    player.sPitch = player.pitch = 0.022;
+    fly = { p: new THREE.Vector3(p.at[0], p.eyeHeight, p.at[1]), v: new THREE.Vector3() };
+  }
+  $('place').textContent = p.name;
+}
 // walk test: follow straight legs between [x, z] waypoints from feet height y; reports where the walker gets stuck (or the end point)
 function walk(points, y = null) {
   let [x, z] = points[0]; const g0 = player.support(x, z, y ?? 0.3); if (!g0) return { ok: false, stuck: [x, z], why: 'no floor at start' }; let fy = g0.y;
