@@ -27,6 +27,12 @@ const outcrops = [
   [1,-50,51,-180, 4.8,3.8,4,.29],
   [0,49,62,-213, 11,9.4,10,-1.4],
   [1,64,60,-203, 5.7,5.4,6,.69],
+  // Talus fans extend down the apron in uneven clusters around the largest blocks.
+  [1,-111,49,-150, 7,6,5,-1.15], [0,-104,48,-142, 2.6,2.1,2.4,.85],
+  [1,-118,51,-150, 2.7,2,2.2,.10], [0,-85,47,-138, 4,3.1,3.4,1.78],
+  [1,-68,46,-143, 1.9,1.4,1.7,-.39], [0,-39,48,-165, 4.9,3.7,4.2,2.23],
+  [0,29,55,-187, 8.1,5.8,7.1,.84], [1,18,54,-186, 4.3,3.1,4.1,-1.21],
+  [1,11,53,-174, 2.3,2,2.6,.15], [0,65,56,-174, 2.8,1.9,2.3,2.8],
   // East and west shoulders seen while moving under the opening.
   [1,207,31,-135, 52,65,59, 1.42],
   [3,298,20,48, 14,19,16,-1.69],
@@ -42,6 +48,50 @@ const outcrops = [
   [0,89,73,-461, 62,87,65,2.64],
   [3,28,24,360, 19,20,23,2.83],
 ];
+
+// Coarse height field of the actual scanned surfaces. Each vertex looks
+// towards eight horizons once at load time. Only indirect light is occluded.
+function measureSky(mesh) {
+  const cell=3, size=512, origin=-size*cell/2;
+  const heights=new Float32Array(size*size).fill(-1000);
+  const {position,aLight,aNrm}=mesh.attributes, p=position.array, index=mesh.index.array;
+  for (let i=0;i<index.length;i+=3) {
+    const a=index[i]*3,b=index[i+1]*3,c=index[i+2]*3;
+    const ax=(p[a]-origin)/cell, az=(p[a+2]-origin)/cell;
+    const bx=(p[b]-p[a])/cell, bz=(p[b+2]-p[a+2])/cell;
+    const cx=(p[c]-p[a])/cell, cz=(p[c+2]-p[a+2])/cell;
+    const det=bx*cz-bz*cx;
+    if(Math.abs(det)<1e-6) continue;
+    const x0=Math.max(0,Math.ceil(ax+Math.min(0,bx,cx))), x1=Math.min(size-1,Math.floor(ax+Math.max(0,bx,cx)));
+    const z0=Math.max(0,Math.ceil(az+Math.min(0,bz,cz))), z1=Math.min(size-1,Math.floor(az+Math.max(0,bz,cz)));
+    for(let z=z0;z<=z1;z++) for(let x=x0;x<=x1;x++){
+      const u=((x-ax)*cz-(z-az)*cx)/det, v=(bx*(z-az)-bz*(x-ax))/det;
+      if(u<0 || v<0 || u+v>1) continue;
+      const h=p[a+1]+u*(p[b+1]-p[a+1])+v*(p[c+1]-p[a+1]);
+      const k=z*size+x; if(h>heights[k]) heights[k]=h;
+    }
+  }
+  const rays=Array.from({length:8},(_,i)=>[Math.cos(i*Math.PI/4),Math.sin(i*Math.PI/4)]);
+  const samples=[6,12,24,48,96];
+  for(let i=0;i<position.count;i++){
+    const nx=aNrm.getX(i), nz=aNrm.getZ(i), ny=aNrm.getY(i);
+    const x=(p[i*3]+4*nx-origin)/cell, z=(p[i*3+2]+4*nz-origin)/cell, y=p[i*3+1]+4;
+    let sum=0, weights=0;
+    for(const [dx,dz] of rays){
+      const weight=Math.max(0,.48+.52*ny+.85*(nx*dx+nz*dz));
+      if(weight===0) continue;
+      let slope=0;
+      for(const d of samples){
+        const ix=Math.round(x+dx*d/cell), iz=Math.round(z+dz*d/cell);
+        if(ix<0||ix>=size||iz<0||iz>=size) break;
+        slope=Math.max(slope,(heights[iz*size+ix]-y)/d);
+      }
+      sum+=weight/(1+slope*slope);weights+=weight;
+    }
+    const visibility=.18+.82*sum/Math.max(.001,weights);
+    aLight.setXYZ(i,.82*visibility,.75*visibility,.63*visibility);
+  }
+}
 
 export async function buildEscarpment() {
   const meshes = await Promise.all(scans.map(async id => {
@@ -66,12 +116,15 @@ export async function buildEscarpment() {
   }
   // One continuous apron runs from the coping to the foot of the distant
   // range. Its rising grade buries the scans' cut bases when seen from above.
-  const radii=[46.3,51,60,72,86,102,122,146,172,205,244,289,341,400,474,563,675,815];
-  const sectors=144, first=positions.length/3;
+  const radii=[46.3,51,60,72,86,102,...Array.from({length:37},(_,i)=>110+8*i),425,474,563,675,815];
+  const sectors=256, first=positions.length/3;
   const elevation=(x,z)=>{
     const r=Math.hypot(x,z), t=Math.max(0,Math.min(1,(r-46.3)/65));
     const shelf=Math.max(0,Math.min(56,(r-70)*.145));
-    return H.Y_TOP + shelf + t*(9*noise3(x*.014,2.5,z*.014)-3);
+    // Wind piles sand unevenly against the north footwall.
+    const lee=(x+55)*.0045, toe=(z+197+.14*x)*.032;
+    const bank=8*Math.exp(-lee*lee-toe*toe)*(0.4+noise3(x*.027,7,z*.018));
+    return H.Y_TOP + shelf + t*(bank+9*noise3(x*.014,2.5,z*.014)-3);
   };
   for (const r of radii) {
     for (let j=0; j<=sectors; j++) {
@@ -94,5 +147,7 @@ export async function buildEscarpment() {
       indices.push(a,a+1,b+1,a,b+1,b);
     }
   }
-  return stoneMesh(positions,normals,uvs,materials,indices,[.82,.75,.63,1]);
+  const mesh=stoneMesh(positions,normals,uvs,materials,indices,[.82,.75,.63,1]);
+  measureSky(mesh);
+  return mesh;
 }

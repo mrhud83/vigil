@@ -326,22 +326,12 @@ void main(){
     vec2 mgx, mgy; vec3 mu = modelUV(slot, uv, mgx, mgy);
     ar = textureGrad(uModelA, mu, mgx, mgy); vec4 mn = textureGrad(uModelN, mu, mgx, mgy);
     nh = vec4(mn.rg, 0.5, mn.a); mMetal = mn.b;
-    ar.rgb *= 0.88 + 0.24 * (m1.r * 0.6 + m2.g * 0.4);   // a whisper of world tone so it sits in the same weather
-    // a scan set many times larger than life runs out of texels: real rock grain in world space carries the surface between them
-    vec3 gA = texture(uTexA, vec3(mp / 7.0, ${fl(MAT.ROCK)})).rgb, gB = texture(uTexA, vec3(mp / 1.9 + 0.43, ${fl(MAT.ROCK)})).rgb, gM = textureLod(uTexA, vec3(mp / 7.0, ${fl(MAT.ROCK)}), 9.0).rgb;
-    float gk = dot(gA, vec3(0.333)) / max(dot(gM, vec3(0.333)), 0.02), gk2 = dot(gB, vec3(0.333)) / max(dot(gM, vec3(0.333)), 0.02);
-    ar.rgb *= mix(1.0, gk, 0.42) * mix(1.0, gk2, 0.30 * (1.0 - smoothstep(30.0, 140.0, dist)));
-    vec4 gN = texture(uTexN, vec3(mp / 7.0, ${fl(MAT.ROCK)})); nh.rg = clamp(nh.rg + (gN.rg - 0.5) * 0.55, 0.0, 1.0);
-    // desert varnish: dark mineral streaks run down the steep faces of the cliff, broad ones and fine ones, never on ledges
-    if (vP.y > ${fl(H.Y_TOP + 2.0)}) {
-      ar.rgb = mix(vec3(lum(ar.rgb)), ar.rgb, .62) * vec3(1.16,1.06,.93);
-      float along = dot(vP.xz, vec2(-Ng.z, Ng.x)) + vP.y * 0.04;
-      float v1 = texture(uNoise, vec2(along * 0.011, vP.y * 0.0011 + 0.3)).r, v2 = texture(uNoise, vec2(along * 0.047 + 0.5, vP.y * 0.004)).g, v3 = texture(uNoise, vec2(along * 0.19, vP.y * 0.012 + 0.7)).b;
-      float steep = 1.0 - smoothstep(0.35, 0.75, abs(Ng.y)), vs = smoothstep(0.48, 0.80, v1 * 0.5 + v2 * 0.32 + v3 * 0.18 + m1.b * 0.12);
-      ar.rgb *= mix(vec3(1.0), vec3(0.72, 0.66, 0.60), vs * steep * 0.5);
-      // bedding: the rock is laid down in beds, some paler, some rustier, that wander a little as they cross the face
-      float bd = texture(uNoise, vec2(vP.y * 0.0105 + (m1.r - 0.5) * 0.05, 0.37)).r, bd2 = texture(uNoise, vec2(vP.y * 0.047 + (m2.g - 0.5) * 0.03, 0.81)).g;
-      ar.rgb *= mix(vec3(0.86, 0.80, 0.72), vec3(1.10, 1.07, 1.02), bd * 0.65 + bd2 * 0.35); ar.rgb *= 1.0 + 0.10 * (v2 - 0.5) * steep; }
+    // Preserve the scan's spatially registered albedo, normals and roughness.
+    // At close range a small high-pass luminance term supplies mineral grain.
+    float grain=lum(texture(uTexA,vec3(mp/3.7,${fl(MAT.ROCK)})).rgb);
+    float meanGrain=lum(textureLod(uTexA,vec3(mp/3.7,${fl(MAT.ROCK)}),8.).rgb);
+    ar.rgb *= 1.+.15*(clamp(grain/max(meanGrain,.02),.55,1.65)-1.)*(1.-smoothstep(45.,150.,dist));
+    ar.rgb = mix(vec3(lum(ar.rgb)),ar.rgb,.81)*vec3(1.09,1.03,.95);
   } else {
     ar = textureGrad(uTexA, vec3(uv, fl), gx, gy); nh = textureGrad(uTexN, vec3(uv, fl), gx, gy);
     // ---- break up the tiling: a much larger copy of the same layer drifts the value, world noise drifts the tone
@@ -425,6 +415,7 @@ void main(){
     bool floorish = layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK};
     lvl += 0.22 * (1.0 - smoothstep(0.0, 7.0, abs(rxz - ${fl(H.STEPS[0][0] + 2.0)})));                                   // sand carried off the disc lies thick round its edge
     sand = floorish ? smoothstep(0.44, 0.86, lvl + jm * 0.30) * 0.94 : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
+    if (mdl) sand *= .36*smoothstep(.67,.97,Ng.y);
     if (layer == ${MAT.HULL} || layer == ${MAT.MACH}) {
       // Wind cleans the broad panels; the shoulder casting shelters a band of fine dirt.
       vec2 rel = vP.xz - vec2(-3.2, 1.4);
@@ -633,7 +624,8 @@ void main(){
   }
   if (cliffRock) {
     float skyView = clamp(.52+.43*Ng.y,.16,.98);
-    irr = mix(vec3(.015),vec3(.76,.69,.59)*skyView + vec3(.23,.17,.11),uBounce);
+    float openness = mdl ? clamp(vIrr.r/.82,.18,1.) : 1.;
+    irr = mix(vec3(.015), (vec3(.83,.81,.77)*skyView + vec3(.22,.16,.10))*openness,uBounce);
   }
   col += diffC * irr * aoc;
 #ifndef PASS_PROBE
@@ -656,7 +648,7 @@ void main(){
   if (cliffRock) {
     // Extinction grows with the actual path through dust. Each ridge keeps
     // its photographed relief while progressively approaching the air colour.
-    float air = 1.0-exp(-max(dist-35.0,0.0)*.00165);
+    float air = 1.0-exp(-max(dist-35.,0.)*.00090-max(dist-250.,0.)*.0013);
     float forwardScatter = pow(max(dot(-V,uSunDir),0.0),4.0);
     vec3 airLight = mix(vec3(1.70,1.26,.75),vec3(2.6,1.96,1.14),forwardScatter);
     col = mix(col*vec3(1.05,.95,.78),airLight,air);
