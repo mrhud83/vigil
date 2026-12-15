@@ -1,6 +1,7 @@
 // src/world.js — fetch + unpack <dir>/world.bin.gz into BufferGeometries, the light map and the walkable-floor description
 import * as THREE from '../vendor/three.module.min.js';
 
+import { shapeSandstone } from './sandstone.js';
 import { shapeRoof, roofRise } from './roof-profile.js';
 
 const padScale = 0.14 / 1.285;
@@ -92,6 +93,7 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
         normals[k] = Math.round(x*scale); normals[k+1] = Math.round(y*scale); normals[k+2] = Math.round(z*scale);
       }
     }
+    if (meta.landingDisplay && g.name === 'opaque') shapeSandstone(geo);
     if (meta.landingDisplay && (g.name === 'opaque' || g.name === 'galleryStone')) shapeRoof(geo);
     geo.computeBoundingSphere(); geo.computeBoundingBox();
     groups[g.name] = geo;

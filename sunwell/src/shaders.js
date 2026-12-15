@@ -388,6 +388,19 @@ void main(){
     albedo *= mix(vec3(0.92, 0.86, 0.76), vec3(1.05, 1.02, 0.98), patina)
               * (1.0 - dirt * 0.30);
   }
+  if (!mdl && layer == ${MAT.ROCK}) {
+    // Warped beds remain continuous through adjoining faces. Varnish survives
+    // on steep sheltered surfaces while exposed shoulders catch pale dust.
+    float bedY = vP.y + 0.065*vP.x - 0.035*vP.z;
+    float drift = texture(uNoise, vP.xz*0.021).g;
+    vec2 bedUV = vec2(dot(vP.xz,vec2(.034,.022)), bedY*.18 + drift*.47);
+    vec4 beds = texture(uNoise,bedUV);
+    float seam = (1.0-smoothstep(.045,.15,abs(beds.r-.48))) * smoothstep(.32,.68,beds.b);
+    float varnish = (1.-smoothstep(.15,.75,Ng.y))*smoothstep(.32,.72,.66*m1.b+.34*beds.g);
+    albedo *= mix(vec3(1.0),vec3(.76,.61,.49),varnish*.76);
+    albedo *= 1.-.22*seam;
+    rough = mix(rough,.92,.66);
+  }
   float foot = wallish * (1.0 - smoothstep(0.0, 1.5, vP.y - ${fl(H.Y_FLOOR)})) * (0.35 + 0.9 * m2.b) * step(vP.y, 6.0) * step(0.5, jt);
   albedo = mix(albedo, vec3(0.50, 0.42, 0.30) * (0.8 + 0.4 * m3.g), min(0.55, foot * 0.6));
   albedo *= 1.0 - 0.55 * jm * (1.0 - upf);  rough = mix(rough, 0.95, jm);
