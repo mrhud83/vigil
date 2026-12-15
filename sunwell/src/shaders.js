@@ -66,9 +66,10 @@ float shadow1(vec3 P){
 }
 float sunShadow(vec3 P, vec3 N, float noise){
   float ndl = sat(dot(N, uSunDir));
-  vec3 s = (uShadowM * vec4(P + N * (0.018 + 0.05 * (1.0 - ndl)), 1.0)).xyz;
+  float texel = uShadowP.x * uShadowT.x;   // one shadow texel in metres: a coarse map (phones) needs its offsets scaled up or flat ground stripes itself
+  vec3 s = (uShadowM * vec4(P + N * (max(0.018, texel * 0.9) + 0.05 * (1.0 - ndl)), 1.0)).xyz;
   if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) return 1.0;
-  float phi = noise * 6.2831853, bias = 0.022 / uShadowP.z;
+  float phi = noise * 6.2831853, bias = max(0.022, texel * 0.8) / uShadowP.z;
 #ifdef SHADOW_TAPS
   vec2 inv = 1.0 / uShadowP.xy; float srm = uShadowP.w * 26.0, bd = 0.0, bn = 0.0;   // search radius in metres
   for (int i = 0; i < 8; i++) { float d = texture(uShadowD, s.xy + vogel(i, 8, phi) * srm * inv).r; if (d < s.z - bias) { bd += d; bn += 1.0; } }
@@ -357,16 +358,11 @@ void main(){
       float pale = smoothstep(0.34, 0.70, cl), sweep = texture(uNoise, q * vec2(0.008, 0.19) + 0.7).b;
       albedo *= mix(0.86, 1.10, pale) * (0.95 + 0.10 * sweep) * mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pale);
       rough = mix(0.96, 0.88, pale);
-      float rp = sin(q.x * 31.0 + texture(uNoise, q * 0.07).r * 16.0) * (1.0 - smoothstep(2.0, 12.0, dist)) * (1.0 - pale) * 0.6;
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10);
+      // no drawn ripples: at a phone's resolution a regular ripple turns into ruled lines across the whole disc
     }
     vec4 sa = texture(uTexA, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}));
     albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
-    if (layer == ${MAT.SAND}) {   // wind ripples on the drifts
-      float rp = sin(q.x * 38.0 + texture(uNoise, q * 0.09).r * 14.0) * (1.0 - smoothstep(3.0, 16.0, dist));
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10); albedo *= 1.0 + 0.05 * rp;
-    }
   }
   float NdV = max(dot(N, V), 1e-3);
   float metal = mdl ? mMetal : uMetal[layer];
