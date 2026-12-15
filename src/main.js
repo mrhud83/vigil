@@ -23,7 +23,7 @@ async function boot() {
   try { pipe = new Pipeline(canvas); } catch (e) { return fail('This browser could not start WebGL 2.'); }
   if (!/[?&]pano=0/.test(location.search)) pipe.loadPano(MOBILE ? 'sky/pano_s.jpg' : 'sky/pano.jpg');
   camera = new THREE.PerspectiveCamera(64, 1, 0.08, 600); camera.rotation.order = 'YXZ';
-  setLoad(0.02, 'Opening the temple');
+  setLoad(0.02, 'Opening the nave');
   world = await loadWorld(params.get('data') || 'data', (f) => setLoad(0.02 + f * 0.4, 'Loading stone and baked light'));
   places = world.meta.places || [];
   setLoad(0.44, 'Weathering the surfaces'); await tick();
@@ -63,6 +63,7 @@ async function boot() {
   pipe.setQuality(Q);
   pipe.setWorld(world, { albedoRough: mt.albedoRough, normalHeight: mt.normalHeight, decal, cutout });
   player = new Player(camera, world.meta);
+  player.motion = +$('motion').value;
   player.onStep = (x, z, speed, side, crouch, surface, gy, strength) => {
     if (audio) audio.footstep(surface === 'water' ? 'water' : surface === 'rubble' || surface === 'gravel' || surface === 'soil' ? 'rubble' : surface === 'metal' ? 'metal' : 'stone', strength);
     const sn = Math.sin(player.yaw), cs = Math.cos(player.yaw), o = side ? 0.09 : -0.09;

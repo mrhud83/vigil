@@ -255,21 +255,40 @@ void main(){
   vec3 albedo = ar.rgb; float rough = ar.a, height = nh.b, cav = nh.a;
   albedo *= vTint;
   // ---- weathering in world space
-  float wallish = step(abs(Ng.y), 0.5), upf = smoothstep(0.6, 0.95, Ng.y);
+  float wallish = 1.0 - smoothstep(0.3, 0.75, abs(Ng.y)), upf = smoothstep(0.6, 0.95, Ng.y);
   float streak = texture(uNoise, vec2((abs(Ng.x) > 0.5 ? vP.z : vP.x) * 0.9, vP.y * 0.045)).r;                  // rain / leak streaks run down walls
-  float leak = wallish * smoothstep(0.52, 0.80, streak * 0.75 + m1.g * 0.45) * (mdl ? 0.4 : 1.0);
-  albedo *= 1.0 - 0.45 * leak; rough = mix(rough, rough * 0.72, leak * 0.5);
-  albedo *= 1.0 - 0.50 * wallish * (1.0 - smoothstep(0.0, 1.3, vP.y)) * (0.35 + m2.b) * step(-0.02, vP.y);   // splash-back grime at the foot of walls
-  albedo = mix(albedo, albedo * vec3(0.62, 0.70, 0.50), wallish * 0.55 * smoothstep(0.60, 0.85, m1.b * 0.7 + m3.r * 0.3) * smoothstep(3.5, 0.0, vP.y));   // green damp low down
+  // Keep weathering on porous surfaces. This leaves the photographed patina on props intact.
+  bool masonry = !mdl && (layer <= 4 || layer == 8 || layer == 9 ||
+                         (layer >= 18 && layer <= 23) || layer == 25 || layer == 26);
+  float porous = masonry ? 1.0 : 0.0;
+  float seep = smoothstep(0.48, 0.79, streak * 0.67 + m1.g * 0.33);
+  float leak = porous * wallish * seep;
+  float splash = porous * wallish * (1.0 - smoothstep(0.0, 1.3, vP.y)) *
+                 (0.35 + m2.b) * smoothstep(-0.08, 0.05, vP.y);
+  float mineral = leak * smoothstep(0.53, 0.80, m3.r) * (1.0 - 0.6 * splash);
+  albedo *= mix(vec3(1.0), vec3(0.58, 0.56, 0.48), leak * 0.72 + splash * 0.32);
+  albedo = mix(albedo, albedo * 0.72 + vec3(0.14, 0.13, 0.11), mineral * 0.62);
+  rough = mix(rough, min(rough, 0.41), leak * 0.58);
+  rough = mix(rough, 0.88, mineral * 0.54);
+  float damp = 1.0 - smoothstep(-2.0, 3.5, vP.y);
+  float growth = porous * wallish * damp * smoothstep(0.57, 0.78, m1.b * 0.7 + m3.r * 0.3);
+  albedo *= mix(vec3(1.0), vec3(0.52, 0.67, 0.45), growth * 0.60);
   // ---- close-up detail: the layer's own relief again at a finer scale
-  float near = 1.0 - smoothstep(1.5, 7.0, dist);
-  vec4 nd = mdl ? vec4(0.5, 0.5, 0.5, 0.72) : texture(uTexN, vec3(uv * 4.3 + 0.17, fl));
+  float near = 1.0 - smoothstep(2.0, 9.0, dist);
+  vec4 nd = mdl ? vec4(0.5, 0.5, 0.5, 0.72) : textureGrad(uTexN, vec3(uv * 4.3 + 0.17, fl), gx * 4.3, gy * 4.3);
 #ifdef PASS_REFL
   vec3 N = Ng;
 #else
-  vec3 nt = vec3((nh.rg * 2.0 - 1.0) * (mdl ? 1.0 : 1.3), 0.0);
-  nt.xy += (nd.rg * 2.0 - 1.0) * 0.55 * near;
-  nt.z = sqrt(max(0.0, 1.0 - min(1.0, dot(nt.xy, nt.xy))));
+  vec2 slope = nh.rg * 2.0 - 1.0;
+  vec2 detail = nd.rg * 2.0 - 1.0;
+  float slopeLen = min(dot(slope, slope), 0.99);
+  vec3 nt = normalize(vec3(slope * (1.0 + 0.22 * porous) + detail * 0.50 * near,
+                           sqrt(1.0 - slopeLen)));
+  // Filter the tightest highlights as normal detail approaches pixel size.
+  vec2 footprint = max(abs(gx), abs(gy)) * vec2(textureSize(uTexN, 0).xy);
+  float specAA = min(0.12, (slopeLen + dot(detail, detail) * near) *
+                     smoothstep(0.8, 4.0, max(footprint.x, footprint.y)) * 0.36);
+  if (!mdl) rough = sqrt(rough * rough + specAA);
   vec3 N = normalize(TB * nt);
 #endif
   albedo *= 1.0 + (nd.a - 0.72) * 0.55 * near; cav *= mix(1.0, nd.a, 0.5 * near);
@@ -285,7 +304,7 @@ void main(){
     puddle = smoothstep(0.715, 0.745, lvl);
     if (wi >= 0 && uWaterInfo[wi].y > 1.5) { float depth = uWaterInfo[wi].x - vP.y + (height - 0.5) * 0.025; puddle = max(puddle, smoothstep(-0.004, 0.006, depth)); wet = max(wet, puddle); }
   }
-  if (wi >= 0 && uWaterInfo[wi].y < 1.5) { float wy = uWaterInfo[wi].x; if (vP.y < wy + 0.45) wet = max(wet, smoothstep(wy + 0.45, wy + 0.05, vP.y)); }
+  if (wi >= 0 && uWaterInfo[wi].y < 1.5) { float wy = uWaterInfo[wi].x; if (vP.y < wy + 0.45) wet = max(wet, 1.0 - smoothstep(wy + 0.05, wy + 0.45, vP.y)); }
   albedo = mix(albedo, albedo * 0.72 + vec3(0.085, 0.075, 0.060), dust * (1.0 - wet));
   rough = mix(rough, 0.92, dust * 0.6 * (1.0 - wet));
   albedo *= mix(1.0, 0.50, wet); rough = mix(rough, min(rough, 0.20), wet * 0.85);
@@ -300,7 +319,7 @@ void main(){
 #ifdef PASS_MAIN
   ao = texture(uAO, gl_FragCoord.xy / uRes).r;
 #endif
-  float aoc = ao * mix(1.0, cav, 0.8);
+  float aoc = ao * mix(1.0, cav, 0.85);
   // ---- direct sun
   float noise = ign(gl_FragCoord.xy), NdL = dot(N, uSunDir), sh = 0.0;
   if (NdL > 0.0 && dot(Ng, uSunDir) > -0.08) {
@@ -314,7 +333,7 @@ void main(){
   vec3 col = (diffC / PI + specGGX(N, V, uSunDir, rough, F0)) * sunL * max(NdL, 0.0);
   // ---- baked indirect (multi-bounce GI), tilted by the dominant direction so relief reads in the shade
   vec3 bIrr, bLd; baked(bIrr, bLd);
-  float dk = max(0.15, 1.0 + 2.4 * dot(N - Ng, bLd));
+  float dk = clamp(1.0 + 1.65 * dot(N - Ng, bLd), 0.24, 1.65);
   vec3 irr = mix(vec3(0.010, 0.012, 0.016), bIrr * dk, uBounce);
   col += diffC * irr * aoc;
 #ifndef PASS_PROBE
@@ -443,7 +462,7 @@ void main(){
   vec3 V = normalize(cameraPosition - vP); float NdV = max(dot(N, V), 0.0);
   vec2 mp = abs(N.x) > 0.5 ? vP.zy : vP.xy;
   float dirt = sat(texture(uNoise, mp * 0.35).r * 0.9 + texture(uNoise, mp * 1.7).g * 0.5 - 0.35) * 0.75 + 0.10;
-  dirt = max(dirt, smoothstep(0.35, 0.0, fract(mp.y * 0.8) ) * 0.25);
+  dirt = max(dirt, (1.0 - smoothstep(0.0, 0.35, fract(mp.y * 0.8))) * 0.25);
   float F = 0.04 + 0.96 * pow(1.0 - NdV, 5.0);
   vec3 bIrr, bLd; baked(bIrr, bLd);
   float sh = sunShadow(vP, vec3(0.0), ign(gl_FragCoord.xy));
@@ -583,13 +602,71 @@ void main(){
 }
 `;
 
+// Five screen-space patches represent lit surfaces inside the moving flashlight cone.
+// Store position, normal and outgoing diffuse radiance in a 5 by 3 floating-point target.
+export const NFLASH_PATCHES = 5;
+export const flashPatchFrag = /* glsl */`
+${COMMON}${RECON}${LIGHTFN}
+in vec2 vUv; uniform sampler2D uScene; uniform sampler2D uNormal;
+layout(location = 0) out vec4 outColor;
+void main(){
+  int sampleIndex = int(gl_FragCoord.x), row = int(gl_FragCoord.y);
+  float angle = float(sampleIndex) * PI * 0.5 + 0.785398;
+  vec2 offset = sampleIndex == 0 ? vec2(0.0) : vec2(cos(angle), sin(angle)) * 0.105;
+  vec2 uv = vec2(0.5) + offset * vec2(uInvProj[1][1] / uInvProj[0][0], 1.0);
+  float d = texture(uDepth, uv).r;
+  outColor = vec4(0.0);
+  if (d >= 1.0) return;
+  vec3 p = viewPos(uv, d);
+  vec3 n = normalize(texture(uNormal, uv).xyz * 2.0 - 1.0);
+  vec3 toLight;
+  vec3 incident = flashLight((uInvView * vec4(p, 1.0)).xyz, toLight);
+  float incoming = lum(incident) * max(dot(mat3(uInvView) * n, toLight), 0.0);
+  if (incoming < 0.035 || p.z < -16.0) return;
+  float radius = clamp(-p.z * 0.12, 0.12, 1.15);
+  vec3 outgoing = min(texture(uScene, uv).rgb, vec3(incoming * 0.30));
+  if (row == 0) outColor = vec4(p, radius);
+  else if (row == 1) outColor = vec4(n, 1.0);
+  else outColor = vec4(outgoing, 1.0);
+}
+`;
+
 // pools (analytic planes) + fog composite, HDR -> HDR
 export const compositeFrag = /* glsl */`
 ${COMMON}${RECON}${LIGHTFN}${WAKEFN}
 in vec2 vUv; uniform sampler2D uScene; uniform sampler2D uVol; uniform sampler2D uReflWater; uniform vec3 uCam; uniform vec2 uRes; uniform float uReflOn; uniform float uVolOn; uniform float uBounce; uniform int uReflIdx;
+uniform sampler2D uNormal; uniform sampler2D uFlashPatches; uniform mat4 uProj;
+uniform float uFlashBounce;
 uniform sampler3D uProbeVol; uniform vec3 uVolMin; uniform vec3 uVolMax; uniform vec2 uNearFar;
 layout(location = 0) out vec4 outColor;
 float lin(float d){ return uNearFar.x * uNearFar.y / (uNearFar.y - d * (uNearFar.y - uNearFar.x)); }
+vec3 bouncedFlash(vec3 p){
+  vec3 n = normalize(texture(uNormal, vUv).xyz * 2.0 - 1.0);
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < ${NFLASH_PATCHES}; i++) {
+    vec4 source = texelFetch(uFlashPatches, ivec2(i, 0), 0);
+    if (source.w <= 0.0) continue;
+    vec3 gap = source.xyz - p;
+    float d2 = dot(gap, gap);
+    if (d2 > 36.0 || d2 < 0.018) continue;
+    vec3 direction = gap * inversesqrt(d2);
+    float toReceiver = max(dot(-direction, texelFetch(uFlashPatches, ivec2(i, 1), 0).xyz), 0.0);
+    float facing = max(dot(direction, n), 0.0) * toReceiver;
+    if (facing < 0.015) continue;
+    // Reject paths behind a foreground surface at two points along the segment.
+    float visibility = 1.0;
+    for (int j = 1; j <= 2; j++) {
+      vec3 q = mix(p, source.xyz, float(j) / 3.0);
+      vec4 clip = uProj * vec4(q, 1.0);
+      vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+      float depth = lin(texture(uDepth, uv).r);
+      visibility *= smoothstep(-0.23, 0.02, depth + q.z);
+    }
+    float area = source.w * source.w;
+    sum += texelFetch(uFlashPatches, ivec2(i, 2), 0).rgb * (area / (area + d2)) * facing * visibility;
+  }
+  return min(sum * 0.44, vec3(0.65));
+}
 vec3 waterH(vec2 p, vec4 rect){   // height + slope: slow swell, falling drips, wakes
   vec2 e = vec2(0.03, 0.0);
   #define SW(q) ((texture(uNoise, (q) * 0.05 + uTime * vec2(0.004, 0.003)).r + texture(uNoise, (q) * 0.13 - uTime * vec2(0.006, 0.002)).g) * 0.012 + texture(uNoise, (q) * 0.61 + uTime * vec2(0.011, -0.008)).b * 0.0016)
@@ -606,6 +683,7 @@ void main(){
   float d = texture(uDepth, vUv).r;
   vec3 col = texture(uScene, vUv).rgb;
   vec3 Wv = viewPos(vUv, min(d, 0.99999)); vec3 W = (uInvView * vec4(Wv, 1.0)).xyz;
+  if (uFlashBounce > 0.5 && d < 1.0 && Wv.z > -18.0) col += bouncedFlash(Wv);
   vec3 rd = normalize(W - uCam); float tScene = d >= 1.0 ? 1e5 : length(W - uCam);
   if (rd.y < -1e-4) {
     for (int wi = 0; wi < ${NWATER}; wi++) {
@@ -624,7 +702,7 @@ void main(){
       if (Wr.y > wy - 0.005) { ru = vUv; Wr = W; }
       vec3 under = texture(uScene, ru).rgb;
       float path = length(Wr - Q);
-      vec3 trans = exp(-path * vec3(1.55, 0.80, 1.15));
+      vec3 trans = exp(-path * vec3(1.70, 0.82, 0.64));
       float sunQ = shadow1(Q + vec3(0.0, 0.02, 0.0));
       vec3 amb = texture(uProbeVol, (Q - uVolMin) / (uVolMax - uVolMin)).rgb * mix(0.2, 1.0, uBounce);
       vec3 turb = vec3(0.060, 0.075, 0.040) * (amb * 2.2 + uSunE * sunQ * 0.05);
@@ -635,7 +713,7 @@ void main(){
       float cosT = max(dot(N, -rd), 0.0), F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
       vec3 refl = (uReflOn > 0.5 && wi == uReflIdx) ? min(texture(uReflWater, vUv + off).rgb, vec3(48.0)) : amb * 1.5;
       vec3 w = mix(body, filmC, film) * (1.0 - F) + refl * F * (1.0 - film * 0.5);
-      w += specGGX(N, -rd, uSunDir, 0.06, vec3(0.02)) * uSunE * sunQ * uSunDir.y;
+      w += specGGX(N, -rd, uSunDir, mix(0.065, 0.15, film * 8.0), vec3(0.02)) * uSunE * sunQ * max(dot(N, uSunDir), 0.0);
       if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(Q, Lf); w += (specGGX(N, -rd, Lf, 0.08, vec3(0.02)) + film * 0.1) * f * max(Lf.y, 0.0); }
       float shore = smoothstep(0.0, 0.035, tScene - tw);            // soft waterline
       col = mix(col, w, shore); tScene = min(tScene, tw);
@@ -683,13 +761,13 @@ void main(){
 export const bloomDownFrag = /* glsl */`
 precision highp float; in vec2 vUv; uniform sampler2D uTex; uniform vec2 uTexel; uniform float uFirst; uniform float uEx; uniform float uAdapt; uniform sampler2D uExpo; layout(location = 0) out vec4 outColor;
 // rgb: only what is bright after exposure (sunlit patches, sky, glints) so the shade stays clean. a: plain luminance for the light meter.
-float adaptGain(float L, float k){ L = clamp(L, 0.0012, 4.0); return pow(max(0.05 / L, 1.0), 0.24) / pow(L, k); }
+float adaptGain(float L, float k){ L = clamp(L, 0.0075, 4.0); return 1.0 / pow(L, k); }
 vec4 s(vec2 o){
   vec4 c = texture(uTex, vUv + o * uTexel);
   if (uFirst > 0.5) {
     c.rgb = min(c.rgb, vec3(300.0)); c.a = min(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), 40.0);
     float y = max(max(c.r, c.g), c.b) * uEx * adaptGain(texture(uExpo, vec2(0.5)).r, uAdapt);
-    c.rgb *= smoothstep(0.16, 1.15, y) * min(1.0, 8.0 / max(1e-4, y));
+    c.rgb *= smoothstep(0.48, 1.65, y) * min(1.0, 8.0 / max(1e-4, y));
   }
   return c;
 }
@@ -716,7 +794,7 @@ void main(){
   float v = 0.0;
   if (uMode < 0.5) {
     float s = 0.0, w = 0.0;
-    for (int j = 0; j < 6; j++) for (int i = 0; i < 8; i++) { vec2 u = (vec2(float(i), float(j)) + 0.5) / vec2(8.0, 6.0); float wt = 1.0 - 0.7 * length(u - 0.5); s += log(max(texture(uTex, u).a, 1e-4)) * wt; w += wt; }
+    for (int j = 0; j < 6; j++) for (int i = 0; i < 8; i++) { vec2 u = (vec2(float(i), float(j)) + 0.5) / vec2(8.0, 6.0); float wt = 1.0 - 1.15 * length(u - 0.5); s += log(max(texture(uTex, u).a, 1e-4)) * wt; w += wt; }
     v = exp(s / w);
   } else if (uSunUV.z > 0.5) {
     for (int i = 0; i < 32; i++) { float r = sqrt((float(i) + 0.5) / 32.0) * 0.011, a = float(i) * 2.39996323; vec2 u = uSunUV.xy + r * vec2(cos(a) / uAspect, sin(a)); if (u.x > 0.0 && u.y > 0.0 && u.x < 1.0 && u.y < 1.0 && texture(uDepth, u).r >= 0.9999999) v += 1.0 / 32.0; }
@@ -732,8 +810,13 @@ layout(location = 0) out vec4 outColor;
 float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float rnd(vec2 p){ vec3 q = fract(p.xyx * vec3(.1031, .103, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 film(vec3 x){   // filmic shoulder with a small toe; on an HDR display the shoulder carries on above paper white
-  x = max(vec3(0.0), x - 0.002);
-  vec3 m = x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14);
+  x = max(vec3(0.0), x - 0.003);
+  float y = lum(x);
+  float mapped = y * (2.51 * y + 0.03) / (y * (2.43 * y + 0.59) + 0.14);
+  vec3 hue = x * (mapped / max(y, 1e-5));
+  // Compress excursions towards white so bright amber stays believable through the shoulder.
+  float peak = max(max(hue.r, hue.g), hue.b);
+  vec3 m = mix(hue, vec3(mapped), clamp((peak - 1.0) / max(peak - mapped, 1e-4), 0.0, 1.0));
   vec3 extra = 2.3 * (1.0 - exp(-0.23 * max(vec3(0.0), x - 0.89)));
   return clamp(m + uHDRout * extra, 0.0, 1.0 + 2.4 * uHDRout);
 }
@@ -751,7 +834,7 @@ vec3 sunFlare(vec2 st, float visible, float asp){
   color += vec3(0.95, 0.49, 0.21) * 0.050 * (1.0 - smoothstep(0.0, 0.137, length(p - 0.42 * v)));
   return color * visible;
 }
-float adaptGain(float L, float k){ L = clamp(L, 0.0012, 4.0); return pow(max(0.05 / L, 1.0), 0.24) / pow(L, k); }
+float adaptGain(float L, float k){ L = clamp(L, 0.0075, 4.0); return 1.0 / pow(L, k); }
 void main(){
   vec2 p = vUv * 2.0 - 1.0; float asp = uRes.x / uRes.y; vec2 as = vec2(asp, 1.0);
   float r2 = dot(p * as, p * as) / dot(as, as);
@@ -766,8 +849,10 @@ void main(){
     c *= 0.125;
   }
   vec3 around = 0.25 * (texture(uHDR, st + vec2(px.x, 0.0)).rgb + texture(uHDR, st - vec2(px.x, 0.0)).rgb + texture(uHDR, st + vec2(0.0, px.y)).rgb + texture(uHDR, st - vec2(0.0, px.y)).rgb);
-  c.r = mix(c.r, texture(uHDR, st + drift).r, 0.67);
-  c.b = mix(c.b, texture(uHDR, st - drift).b, 0.72);
+  if (uLens > 0.0) {
+    c.r = mix(c.r, texture(uHDR, st + drift).r, 0.38);
+    c.b = mix(c.b, texture(uHDR, st - drift).b, 0.42);
+  }
   c += clamp((c - around) * uSharp, -c * 0.20, c * 0.29);
   vec4 smear = texture(uNoise, st * as * 0.48);
   c += texture(uBloom, st).rgb * (0.84 + 0.3 * smear.a + 0.35 * (smear.g - 0.5)) * uHalo;
@@ -779,13 +864,12 @@ void main(){
   float l = lum(c);
   // cool white balance at the low end only: shade goes blue-green, the amber light source keeps its colour
   float toe = 1.0 - smoothstep(0.038, 0.43, l);
-  vec3 balance = mix(vec3(1.0, 1.0, 1.02), vec3(0.805, 1.014, 1.27), toe * uLens);
+  vec3 balance = mix(vec3(1.0, 1.0, 1.02), vec3(0.92, 1.005, 1.10), toe);
   c = max(vec3(0.0), mix(vec3(l), c, 0.94 + 0.14 * uLens) * balance);
   c = film(c);
   c = pow(c, vec3(1.0 / 2.2));
-  c += vec3(-0.011, 0.004, 0.021) * toe * uLens;
   float noise = rnd(gl_FragCoord.xy + fract(uTime) * 61.0) - rnd(gl_FragCoord.yx - fract(uTime) * 37.0 + 14.0);
-  c += noise * 0.030 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
+  c += noise * 0.014 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
   // soft fall-off at the edge of the image circle and the rounded housing of a small body camera
   vec2 dq = abs(p * as) - as + 0.158 * min(1.0, asp);
   float edge = min(min(st.x, st.y), min(1.0 - st.x, 1.0 - st.y));

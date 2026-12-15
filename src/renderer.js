@@ -35,7 +35,7 @@ export class Pipeline {
     r.autoClear = false; r.setPixelRatio(1); r.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.gl = r.getContext();
     this.q = { shadowTaps: 14, shadowSize: 4096, aoTaps: 10, volSteps: 40, reflScale: 0.5, refl: true, vol: true, ao: true, taa: true, msaa: 4 };
-    this.opts = { ev: 0, lens: 1, sharp: 0.55, bounce: 1, flash: 0, hdr: 0, reflY: 0 };
+    this.opts = { ev: 0, lens: 0.30, sharp: 0.38, blur: 0.25, bounce: 1, flash: 0, hdr: 0, reflY: 0 };
     this.time = 0; this.w = 2; this.h = 2; this.cw = 2; this.ch = 2; this.scale = 1; this.fade = 0; this.frame = 0; this.still = 0;
     this.scene = new THREE.Scene(); this.fsScene = new THREE.Scene(); this.fsCam = new THREE.Camera();
     const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -196,18 +196,19 @@ export class Pipeline {
     const light = { uShadow: U.uShadow, uShadowD: U.uShadowD, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uShadowT: U.uShadowT, uProbe: U.uProbe, uProbePos: U.uProbePos, uProbeMin: U.uProbeMin, uProbeMax: U.uProbeMax, uProbeLum: U.uProbeLum, uFlash: U.uFlash, uFlashPos: U.uFlashPos, uFlashDir: U.uFlashDir, uNoise: U.uNoise, uWaterRect: U.uWaterRect, uWaterInfo: U.uWaterInfo, uWaterBox: U.uWaterBox, uWake: U.uWake };
     const fx = this.fx || {}; for (const k in fx) fx[k].dispose();
     const meterBlend = { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
-    const key = u(0.19), adapt = u(0.62);
+    const key = u(0.21), adapt = u(0.49);
     this.fx = {
       ssao: fs(S.ssaoFrag, { ...recon, uNormal: u(null), uProj: u(new THREE.Matrix4()), uRes: u(new THREE.Vector2()), uRadius: u(0.75) }, { AO_TAPS: q.aoTaps }),
       aoBlur: fs(S.aoBlurFrag, { uTex: u(null), uDir: u(new THREE.Vector2()) }),
-      vol: fs(S.volFrag, { ...recon, uCam: U.uCam, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNoise: U.uNoise, uFlash: U.uFlash, uFlashPos: U.uFlashPos, uFlashDir: U.uFlashDir, uDensity: u(0.0082) }, { VOL_STEPS: q.volSteps }),
+      vol: fs(S.volFrag, { ...recon, uCam: U.uCam, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNoise: U.uNoise, uFlash: U.uFlash, uFlashPos: U.uFlashPos, uFlashDir: U.uFlashDir, uDensity: u(0.0058) }, { VOL_STEPS: q.volSteps }),
       volBlur: fs(S.volBlurFrag, { uTex: u(null), uDepth: U.uDepth, uDir: u(new THREE.Vector2()), uNearFar: U.uNearFar }),
-      comp: fs(S.compositeFrag, { ...recon, ...light, uScene: u(null), uVol: u(null), uReflWater: u(null), uCam: U.uCam, uRes: U.uRes, uReflOn: U.uReflOn, uVolOn: u(1), uBounce: U.uBounce, uReflIdx: u(-1), uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNearFar: U.uNearFar }),
+      flashPatches: fs(S.flashPatchFrag, { ...recon, ...light, uScene: u(null), uNormal: u(null) }),
+      comp: fs(S.compositeFrag, { ...recon, ...light, uProj: U.uProj, uNormal: u(null), uFlashPatches: u(null), uFlashBounce: u(0), uScene: u(null), uVol: u(null), uReflWater: u(null), uCam: U.uCam, uRes: U.uRes, uReflOn: U.uReflOn, uVolOn: u(1), uBounce: U.uBounce, uReflIdx: u(-1), uProbeVol: U.uProbeVol, uVolMin: U.uVolMin, uVolMax: U.uVolMax, uNearFar: U.uNearFar }),
       taa: fs(S.taaFrag, { uCur: u(null), uHist: u(null), uDepth: U.uDepth, uReproj: u(new THREE.Matrix4()), uTexel: u(new THREE.Vector2()), uBlend: u(0.9) }),
       down: fs(S.bloomDownFrag, { uTex: u(null), uTexel: u(new THREE.Vector2()), uFirst: u(0), uEx: u(0.19), uAdapt: adapt, uExpo: u(null) }),
       up: fs(S.bloomUpFrag, { uTex: u(null), uPrev: u(null), uTexel: u(new THREE.Vector2()), uMix: u(0.5) }),
       meter: fs(S.meterFrag, { uTex: u(null), uDepth: U.uDepth, uSunUV: u(this.sunUV), uAspect: u(1), uRate: u(1), uMode: u(0) }, {}, meterBlend),
-      final: fs(S.finalFrag, { uBlur: u(new THREE.Vector2()), uHDR: u(null), uBloom: u(null), uExpo: u(null), uFlare: u(null), uNoise: U.uNoise, uRes: u(new THREE.Vector2()), uSunUV: u(this.sunUV), uEV: u(0), uLens: u(1), uSharp: u(0.5), uTime: U.uTime, uHalo: u(0.42), uFade: u(1), uKey: key, uAdapt: adapt, uHDRout: u(0), uFlareAmt: u(0.9) }),
+      final: fs(S.finalFrag, { uBlur: u(new THREE.Vector2()), uHDR: u(null), uBloom: u(null), uExpo: u(null), uFlare: u(null), uNoise: U.uNoise, uRes: u(new THREE.Vector2()), uSunUV: u(this.sunUV), uEV: u(0), uLens: u(1), uSharp: u(0.5), uTime: U.uTime, uHalo: u(0.24), uFade: u(1), uKey: key, uAdapt: adapt, uHDRout: u(0), uFlareAmt: u(0.36) }),
     };
   }
 
@@ -283,6 +284,7 @@ export class Pipeline {
       reflW: rt(w * rs, h * rs, { depthBuffer: true }),
       main: rt(w, h, { depthBuffer: true, samples }),
       volA: rt(hw, hh), volB: rt(hw, hh),
+      flashPatches: rt(S.NFLASH_PATCHES, 3, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }),
       comp: rt(w, h), hist: [rt(w, h), rt(w, h)],
       down: [], up: [],
       expo: rt(1, 1), sun: rt(1, 1),
@@ -385,6 +387,15 @@ export class Pipeline {
     }
     // 6. pools + fog composite
     const cu = fx.comp.uniforms; cu.uScene.value = T.main.texture; cu.uVol.value = T.volA.texture; cu.uVolOn.value = q.vol ? 1 : 0;
+    const bounceFlash = U.uFlash.value.x > 0 && o.bounce > 0 && q.volSteps >= 28;
+    cu.uFlashBounce.value = bounceFlash ? 1 : 0;
+    cu.uNormal.value = T.pre.texture;
+    cu.uFlashPatches.value = T.flashPatches.texture;
+    if (bounceFlash) {
+      fx.flashPatches.uniforms.uScene.value = T.main.texture;
+      fx.flashPatches.uniforms.uNormal.value = T.pre.texture;
+      this._fs(fx.flashPatches, T.flashPatches);
+    }
     this._fs(fx.comp, T.comp);
     // 7. temporal accumulation (static world: history is found again through depth alone)
     let hdr = T.comp;
