@@ -2,7 +2,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Pipeline } from './renderer.js';
 import { loadWorld } from './world.js';
-import { roofRise } from './roof-profile.js';
 import { Player } from './player.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,11 +10,11 @@ const setLoad = (f, msg) => { if (msg) window.__swLog?.(f.toFixed(2) + ' ' + msg
 const tick = () => new Promise((r) => setTimeout(r, 20));
 const MOBILE = params.has('mobile') || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 1000) || /iPhone|iPad|Android/i.test(navigator.userAgent);
 const QUALITY = {
-  mobile: { scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, refl: false, msaa: 0, tex: 512, decal: 2048 },
-  performance: { scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, refl: false, msaa: 0, tex: 512 },
-  balanced: { scale: 0.80, dpr: 1.5, shadowTaps: 8, shadowSize: 3072, aoTaps: 6, volSteps: 20, reflScale: 0.25, refl: false, msaa: 0, tex: 1024 },
-  native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 48, reflScale: 0.75, probeSize: 512, refl: true, msaa: 4, tex: 1024 },
-  ultra: { scale: 1, dpr: 2, shadowTaps: 24, shadowSize: 8192, aoTaps: 14, volSteps: 64, reflScale: 1.0, probeSize: 768, refl: true, msaa: 4, tex: 1024 },
+  mobile: { scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, msaa: 0, tex: 512, decal: 2048 },
+  performance: { scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, msaa: 0, tex: 512 },
+  balanced: { scale: 0.72, dpr: 2, shadowTaps: 12, shadowSize: 4096, aoTaps: 8, volSteps: 28, reflScale: 0.5, msaa: 2, tex: 1024 },
+  native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 40, reflScale: 0.5, msaa: 4, tex: 1024 },
+  ultra: { scale: 1, dpr: 2, shadowTaps: 24, shadowSize: 8192, aoTaps: 14, volSteps: 64, reflScale: 0.75, msaa: 4, tex: 1024 },
 };
 const state = { mode: 'load', quality: params.get('q') || (MOBILE ? 'mobile' : 'balanced'), adapt: 1, sound: true, place: +(params.get('loc') || 0), hdrWanted: null };
 let pipe, player, audio = null, camera, world, places = [], hdr = null, freeCam = null;
@@ -25,16 +24,7 @@ async function boot() {
   camera = new THREE.PerspectiveCamera(64, 1, 0.08, 900); camera.rotation.order = 'YXZ';
   setLoad(0.02, 'Finding the light');
   world = await loadWorld(params.get('data') || 'data', (f) => setLoad(0.02 + f * 0.4, 'Raising the walls'));
-  places = [...(world.meta.places || []), { name: 'Above the landing', at: [-9, 47], look: [-3.2, 1.6, 1.4], eyeHeight: 6.7 }];
-  const gallery = places.length - 1;
-  places.push({ name: 'Beside the flyer', at: [-1.8, -15.5], look: [-1.2, 1.95, 2.0] });
-  const besideFlyer = places.length - 1;
-  places.push({ name: 'At the canopy', at: [-5.35, -4.9], look: [-5.4, 1.84, 0.24] });
-  const cockpit = places.length - 1;
-  const framingDistance = Math.max(1, 0.95 / (canvas.clientWidth / canvas.clientHeight));
-  places.push({ name: 'Wing profile', at: [-3.2-21.1*framingDistance, 1.4+4.15*framingDistance],
-    look: [-1.8, 1.6, 2.15], eyeHeight: 1.6+6.4*framingDistance, centered: true });
-  if (!params.has('loc')) state.place = params.has('profile') ? places.length-1 : params.has('cockpit') ? cockpit : params.has('flyer') ? besideFlyer : gallery;
+  places = world.meta.places || [];
   setLoad(0.44, 'Sweeping the sand'); await tick();
   const Q = QUALITY[state.quality] || QUALITY.balanced;
   const { createMaterialTextures } = await import('./materials.js');
@@ -60,32 +50,7 @@ async function boot() {
   window.__sunwell = { pipe, player, camera, state, goto, view, world, THREE, free: () => { freeCam = null; }, walk, setShot, toggleFly, board, alight, air: () => flight };
 }
 function fail(msg) { window.__swLog?.('FAIL ' + msg); $('loading').textContent = msg; }
-function landingHeight(x,z) {
-  const r=Math.hypot(x,z), ramp=.035+1.25*Math.max(0,Math.min(1,(24-z)/12));
-  return (.14/1.285)*(r<27?ramp:r<29?Math.min(.23,ramp):r<31?Math.min(.11,ramp):0);
-}
-function goto(i) {
-  const p = places[i] || places[0];
-  if (!p) return;
-  state.place = i;
-  freeCam = null; shot = null; fly = null;
-  document.body.classList.remove('cine');
-  const deck=landingHeight(...p.at);
-  player.place(p.at[0], p.at[1], p.look[0],p.look[1]+deck,p.look[2], Math.max(p.y ?? 0.3,deck));
-  if (p.eyeHeight) {
-    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-    const halfHeight = Math.tan(THREE.MathUtils.degToRad(lensFov(aspect) / 2));
-    // Frame the cabin to the left, leaving the curved edge of the light visible on the right.
-    if (p.centered) {
-      player.sPitch = player.pitch = Math.atan2(p.look[1] - p.eyeHeight, Math.hypot(p.look[0] - p.at[0], p.look[2] - p.at[1]));
-    } else {
-      player.sYaw = player.yaw -= Math.atan(0.85 * aspect * halfHeight);
-      player.sPitch = player.pitch = 0.060;
-    }
-    fly = { p: new THREE.Vector3(p.at[0], p.eyeHeight, p.at[1]), v: new THREE.Vector3() };
-  }
-  $('place').textContent = p.name;
-}
+function goto(i) { const p = places[i] || places[0]; if (!p) return; state.place = i; freeCam = null; shot = null; fly = null; document.body.classList.remove('cine'); player.place(p.at[0], p.at[1], ...p.look, p.y ?? 0.3); $('place').textContent = p.name; }
 // walk test: follow straight legs between [x, z] waypoints from feet height y; reports where the walker gets stuck (or the end point)
 function walk(points, y = null) {
   let [x, z] = points[0]; const g0 = player.support(x, z, y ?? 0.3); if (!g0) return { ok: false, stuck: [x, z], why: 'no floor at start' }; let fy = g0.y;
@@ -120,9 +85,7 @@ function toggleFly() {
 
 function resize() {
   const q = QUALITY[state.quality], dpr = Math.min(devicePixelRatio || 1, q.dpr);
-  const pixelBudget = state.quality === 'balanced' ? 2560 * 1440 : 3840 * 2160;
-  const pixelRatio = Math.min(dpr, Math.sqrt(pixelBudget / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
-  const cw = Math.max(1, Math.round(canvas.clientWidth * pixelRatio)), ch = Math.max(1, Math.round(canvas.clientHeight * pixelRatio));
+  const cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
   camera.aspect = cw / ch; camera.fov = freeCam?.fov || lensFov(cw / ch); camera.updateProjectionMatrix();
   pipe.resize(cw, ch, q.scale * state.adapt);
   if (flight) flight.resize(canvas.clientWidth, canvas.clientHeight, lensFov(cw / ch));
@@ -157,7 +120,7 @@ async function board() {
 }
 function alight() { if (!flight) return; flight.dispose(); flight = null; $('air').hidden = true; document.body.classList.remove('flying'); $('fhud').textContent = ''; resize(); }
 // lenses, as focal lengths on a full 35 mm frame
-const LENSES = [14, 18, 24, 35, 50, 85, 135]; let lens = params.has('cockpit') || params.has('flyer') || params.has('loc') || params.has('view') ? 1 : 2;
+const LENSES = [14, 18, 24, 35, 50, 85, 135]; let lens = 1;
 const lensFov = (aspect) => 2 * Math.atan(12 / LENSES[lens] * (aspect < 1 ? 1.45 : 1)) * 180 / Math.PI;
 function setLens(i) { lens = (i + LENSES.length) % LENSES.length; for (const bt of document.querySelectorAll('button[data-lens]')) bt.classList.toggle('on', +bt.dataset.lens === lens); const r = $('lensread'); r.textContent = LENSES[lens] + ' mm'; r.classList.remove('show'); void r.offsetWidth; r.classList.add('show'); resize(); }
 function setMode(m) {
@@ -187,7 +150,7 @@ function ui() {
   $('drone').onclick = () => { explore(); if (!fly) toggleFly(); };
   $('board').onclick = () => { explore(); board(); }; $('boardchip').onclick = () => { explore(); board(); };
   $('alight').onclick = () => { alight(); explore(); }; $('outside').onclick = () => { flight?.toggleView(); explore(); };
-  for (const bt of document.querySelectorAll('button[data-lens]')) { bt.classList.toggle('on', +bt.dataset.lens === lens); bt.onclick = () => { if (shot) setShot(-1); setLens(+bt.dataset.lens); }; }
+  for (const bt of document.querySelectorAll('button[data-lens]')) bt.onclick = () => { if (shot) setShot(-1); setLens(+bt.dataset.lens); };
   $('lensring').onclick = () => { if (shot) setShot(-1); setLens(lens + 1); };
   // the two rings on the left lift and lower the eye; lifting leaves the ground, lowering to the floor sets you back on your feet
   for (const [id, dir] of [['rise', 1], ['sink', -1]]) { const el = $(id), off = () => { if (touch.up === dir) touch.up = 0; el.classList.remove('on'); };
@@ -276,9 +239,9 @@ function frame(t) {
     const want = new THREE.Vector3((-sy * cp * inp.f + cy * inp.s) * sp, (spt * inp.f + up) * sp, (-cy * cp * inp.f - sy * inp.s) * sp);
     fly.v.lerp(want, 1 - Math.exp(-dt * 3.5)); fly.p.addScaledVector(fly.v, dt);
     const r = Math.hypot(fly.p.x, fly.p.z), y = fly.p.y, lim = y > 17.5 ? (y > 39 ? 180 : 36) : 88.2; if (r > lim) { fly.p.x *= lim / r; fly.p.z *= lim / r; }
-    fly.p.y = Math.max(0.4+landingHeight(fly.p.x,fly.p.z), Math.min(r > 36.5 ? Math.min(16.4, 11.1+(90-r)*.21) + roofRise(fly.p.x,Math.min(16.4, 11.1+(90-r)*.21),fly.p.z) : 140, fly.p.y));
+    fly.p.y = Math.max(0.4, Math.min(r > 36.5 ? Math.max(16.4, Math.min(y, 16.4)) : 140, fly.p.y));
     camera.position.copy(fly.p); camera.rotation.set(player.sPitch, player.sYaw, 0);
-    if (touch.up < 0 && fly.p.y < 2.0 + landingHeight(fly.p.x,fly.p.z) && Math.hypot(fly.p.x, fly.p.z) < 86) { const p = fly.p.clone(), yw = player.sYaw; fly = null; player.place(p.x, p.z, p.x - Math.sin(yw) * 10, 1.6+landingHeight(p.x,p.z), p.z - Math.cos(yw) * 10,landingHeight(p.x,p.z)); }   // lowered to the floor: back on foot
+    if (touch.up < 0 && fly.p.y < 2.0 && Math.hypot(fly.p.x, fly.p.z) < 86) { const p = fly.p.clone(), yw = player.sYaw; fly = null; player.place(p.x, p.z, p.x - Math.sin(yw) * 10, 1.6, p.z - Math.cos(yw) * 10); }   // lowered to the floor: back on foot
   }
   if (freeCam) {
     camera.position.copy(freeCam.p); if (shot) { const u = (t - shot.t0) / 1000, e = Math.sin(Math.min(1, u / 40) * Math.PI / 2) * 6; camera.position.x += shot.drift[0] * e; camera.position.z += shot.drift[2] * e; }
@@ -297,7 +260,6 @@ function frame(t) {
   }
   // adaptive resolution: only ever steps down, to keep motion smooth
   acc += dt; frames++;
-  const minScale = state.quality === 'ultra' ? 1 : state.quality === 'native' ? 0.8 : 0.5;
-  if (acc > 1.5) { const ms = acc / frames * 1000; acc = 0; frames = 0; if (ms > 24 && document.hasFocus()) { if (++slow >= 2 && state.adapt > minScale) { state.adapt = Math.max(minScale, state.adapt * 0.85); slow = 0; resize(); } } else slow = 0; }
+  if (acc > 1.5) { const ms = acc / frames * 1000; acc = 0; frames = 0; if (ms > 24 && document.hasFocus()) { if (++slow >= 2 && state.adapt > 0.5) { state.adapt = Math.max(0.5, state.adapt * 0.85); slow = 0; resize(); } } else slow = 0; }
 }
 boot().catch((e) => { console.error(e); fail('Something went wrong while loading: ' + e.message); });
