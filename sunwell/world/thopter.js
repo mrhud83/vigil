@@ -57,13 +57,13 @@ export function thopter(b, lib, opt = {}) {
     const A = SEC[i], B = SEC[i + 1], zm = (ST[i][0] + ST[i + 1][0]) / 2;       // A is forward of B
     for (const s of [1, -1]) for (let j = 0; j < 9; j++) {
       const q = [A[j], A[j + 1], B[j + 1], B[j]], chamfer = j % 2 === 1;
-      if (i < 9 && j >= 2 && j < 6) continue; // continuous side-window assembly below
+      if (i < 9 && j < 6) continue; // continuous side-window assembly below
       if (chamfer) {
         const t = 0.91 + 0.055 * R(); b.mat(MAT.HULL).tint(t, t * 0.985, t * 0.95); panel(q[0], q[1], q[2], q[3], s);       // paint continues around the chamfer
       } else if (j === 8) {
         b.mat(MAT.MACH).tint(1.35 + 0.2 * R()); plate(q, s, 0.03, 0.006);
       } else {
-        const t = 0.89 + 0.085 * R(); b.mat(MAT.HULL).tint(t, t * 0.985, t * 0.945); if (i === 12 && j === 4 && s === 1) b.tint(0.81, 0.86, 0.87); plate(q, s);
+        const t = 1.055 + 0.065 * R(); b.mat(MAT.HULL).tint(t, t * 0.985, t * 0.945); if (i === 12 && j === 4 && s === 1) b.tint(0.81, 0.86, 0.87); plate(q, s);
         // access hatches, louvres and inspection plates on the larger panels
         const w = V.len(V.sub(q[1], q[0])), l = V.len(V.sub(q[3], q[0]));
         if (w > 0.45 && l > 0.45 && zm < 1.4 && zm > -6) {
@@ -87,60 +87,52 @@ export function thopter(b, lib, opt = {}) {
       }
     }
   }
-  // The shell wraps around a single rounded side window on each cheek.
-  // Sample the original hull stations at the outside edge to keep the joint watertight.
-  const cheek = (u, v, depth, side) => {
-    const f = u * 9, g = (1 - v) * 4;
-    const i = Math.min(8, Math.floor(f)), j = 2 + Math.min(3, Math.floor(g));
-    const a = lerp(SEC[i][j], SEC[i + 1][j], f - i);
-    const c = lerp(SEC[i][j + 1], SEC[i + 1][j + 1], f - i);
-    const p = lerp(a, c, g - (j - 2));
-    return [side * (p[0] + depth), p[1], p[2]];
-  };
-  const perimeter = [];
-  for (let k = 0; k < 9; k++) perimeter.push([k / 9, 1]);
-  for (let k = 0; k < 4; k++) perimeter.push([1, 1 - k / 4]);
-  for (let k = 9; k > 0; k--) perimeter.push([k / 9, 0]);
-  for (let k = 0; k < 4; k++) perimeter.push([0, k / 4]);
-  for (const side of [-1, 1]) {
-    const center = [0.47, 0.52];
-    const ring = (size, depth) => perimeter.map(([u,v]) => {
-      let x = (u - center[0]) / 0.44, y = (v - center[1]) / 0.42;
-      const r = Math.pow(Math.pow(Math.abs(x), 2.7) + Math.pow(Math.abs(y), 2.7), 1 / 2.7);
-      return cheek(center[0] + size * 0.44 * x / r, center[1] + size * 0.42 * y / r, depth, side);
-    });
-    const shell = perimeter.map(([u,v]) => cheek(u,v,0,side));
-    const lip = ring(1,0.038), gasket = ring(0.94,0.023), pane = ring(0.905,0.011);
-    const band = (outer,inner) => {
-      for (let k=0;k<outer.length;k++) {
-        const n=(k+1)%outer.length;
-        if (side > 0) b.quad(outer[n],outer[k],inner[k],inner[n]);
-        else b.quad(outer[k],outer[n],inner[n],inner[k]);
-      }
+  // Glazing is built from individual flat facets, with the mullions shared by adjacent bays.
+  function windowBay(side, start, end, top, bottom, corners) {
+    const hull = (u,v) => {
+      const f=start+u*(end-start), g=top+v*(bottom-top);
+      const i=Math.min(end-1,Math.floor(f)), j=Math.min(bottom-1,Math.floor(g));
+      const p=lerp(lerp(SEC[i][j],SEC[i+1][j],f-i),lerp(SEC[i][j+1],SEC[i+1][j+1],f-i),g-j);
+      return [side*p[0],p[1],p[2]];
     };
-    b.mat(MAT.HULL).tint(1.05,1.02,0.96); band(shell,lip);
-    b.mat(MAT.MACH).tint(1.14); band(lip,gasket);
-    b.mat(MAT.BLACK).tint(0.8); band(gasket,pane);
-    b.group(GROUP.GLASS).mat(0).tint(1.45,1.0,0.52).flags(FLAG.NOCAST);
-    const middle = cheek(...center,0.16,side), inner = ring(0.47,0.13);
-    const uv = p => [(p[2]-1.0)/3.55,(p[1]-1.3)/1.65];
-    const tri = (a,c,d) => {
-      const points = side > 0 ? [a,c,d] : [a,d,c];
-      const normals = points.map(p => V.norm([side, (p[1]-2.14)*0.49+0.16, (p[2]-2.55)*0.41]));
-      b.tri(...points,normals,points.map(uv));
-    };
-    for (let k=0;k<pane.length;k++) {
-      const n=(k+1)%pane.length;
-      tri(pane[n],pane[k],inner[k]); tri(pane[n],inner[k],inner[n]); tri(inner[n],inner[k],middle);
+    const edge=[];
+    for(let i=start;i<end;i++) edge.push([(i-start)/(end-start),0]);
+    for(let j=top;j<bottom;j++) edge.push([1,(j-top)/(bottom-top)]);
+    for(let i=end;i>start;i--) edge.push([(i-start)/(end-start),1]);
+    for(let j=bottom;j>top;j--) edge.push([0,(j-top)/(bottom-top)]);
+    const points=corners.map(([u,v])=>hull(u,v));
+    const center=points.reduce((q,p)=>V.add(q,V.mul(p,0.25)),[0,0,0]);
+    const N=V.mul(nrmOf([points[0],points[3],points[2],points[1]]),side);
+    const flat=points.map(p=>V.sub(p,V.mul(N,V.dot(V.sub(p,center),N))));
+    const at=(u,v)=>lerp(lerp(flat[0],flat[1],u),lerp(flat[3],flat[2],u),v);
+    for(let k=0;k<edge.length;k++) {
+      const [u,v]=edge[k], [r,t]=edge[(k+1)%edge.length];
+      const a=hull(u,v), c=hull(r,t), d=at(r,t), e=at(u,v);
+      b.mat(MAT.HULL).tint(1.08,1.035,0.92);
+      if(side>0)b.quad(c,a,e,d);else b.quad(a,c,d,e);
     }
+    const gasket=flat.map(p=>towards(p,center,0.026));
+    for(let k=0;k<4;k++) {
+      const n=(k+1)%4;
+      b.mat(MAT.BLACK).tint(0.82);
+      if(side>0)b.quad(flat[n],flat[k],gasket[k],gasket[n]);else b.quad(flat[k],flat[n],gasket[n],gasket[k]);
+    }
+    b.group(GROUP.GLASS).mat(0).tint(1.04,0.96,0.84).flags(FLAG.NOCAST);
+    const order=side>0?[0,3,2,1]:[0,1,2,3];
+    b.quad(...order.map(k=>gasket[k]),order.map(k=>[[0,1],[1,1],[1,0],[0,0]][k]),order.map(()=>N));
     b.group(GROUP.OPAQUE).flags(0);
+  }
+  for(const side of [-1,1]) {
+    windowBay(side,0,4,0,3,[[0.04,0.09],[0.97,0.055],[0.965,0.96],[0.055,0.91]]);
+    windowBay(side,4,9,0,3,[[0.025,0.055],[0.78,0.08],[0.965,0.92],[0.035,0.96]]);
+    windowBay(side,0,9,3,6,[[0.018,0.05],[0.963,0.055],[0.71,0.88],[0.10,0.92]]);
   }
   // A continuous tub follows the inside of the nose. The inward-facing lining
   // is visible through the glass when the exterior skin is back-face culled.
   const liner = (p) => [p[0] * 0.973, 2 + (p[1] - 2) * 0.968, p[2]];
   b.mat(MAT.MACH).tint(0.42, 0.40, 0.37);
   for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
-    if (j >= 2 && j < 6) continue;
+    if (j < 6) continue;
     for (const side of [-1, 1]) panel(liner(SEC[i][j]), liner(SEC[i+1][j]), liner(SEC[i+1][j+1]), liner(SEC[i][j+1]), side);
   }
   // Close the aft pressure bulkhead across the full cabin cross section.
@@ -250,17 +242,6 @@ export function thopter(b, lib, opt = {}) {
     // long pod under the shoulder
     b.mat(MAT.HULL).tint(0.88, 0.86, 0.8); { const pr = []; for (let k = 0; k <= 14; k++) { const t = k / 14; pr.push([0.27 * Math.pow(Math.sin(Math.PI * (0.04 + 0.92 * t)), 0.55), t * 2.9]); } turn([1.74 * s, 1.52, -1.2], [0, 0, 1], pr, 20); }
     b.mat(MAT.MACH).tint(1.1); for (const z of [-0.5, 0.9]) b.boxC(1.6 * s, 1.62, z, 0.22, 0.09, 0.14);
-    // Two stacked pivot bearings show in profile at the head of the folded wing pack.
-    const outward = [s, 0, 0];
-    for (const [x, y, z, r] of [[1.50, 2.84, 0.22, 0.39], [1.94, 1.65, 0.38, 0.34]]) {
-      const hub = [s * x, y, z];
-      b.mat(MAT.HULL).tint(0.71, 0.69, 0.63);
-      turn(hub, outward, [[0.70*r, -0.18], [r, -0.08], [r, 0.04], [0.9*r, 0.10], [0.76*r, 0.10]], 36);
-      b.mat(MAT.MACH).tint(0.64);
-      turn(hub, outward, [[0.76*r, 0.10], [0.68*r, 0.06], [0.43*r, 0.06], [0.39*r, 0.12], [0, 0.12]], 36);
-      b.tint(1.4);
-      turn(hub, outward, [[0.26*r, 0.12], [0.21*r, 0.14], [0, 0.14]], 12);
-    }
     // boarding step and grab rail
     b.mat(MAT.MACH).tint(1.3); b.boxC(1.52 * s, 1.12, 2.5, 0.34, 0.035, 0.5); rod(b, [1.42 * s, 1.14, 2.3], [1.2 * s, 1.3, 2.3], 0.014, 6); rod(b, [1.42 * s, 1.14, 2.7], [1.2 * s, 1.3, 2.7], 0.014, 6);
     b.mat(MAT.MACH).tint(1.83).boxC(1.68 * s, 1.138, 2.49, 0.028, 0.009, 0.34);
@@ -274,14 +255,19 @@ export function thopter(b, lib, opt = {}) {
   turn([0, 3.4, -0.2], [0, 1, 0], [[0.16, 0], [0.16, 0.04], [0.1, 0.09], [0, 0.1]], 16);
 
   // ---- wings: four each side, hinged at the shoulder and laid back along the tail ---------------------------------
-  for (const s of [1, -1]) for (let k = 0; k < 4; k++) {
-    const hub = [1.02 * s, 3.1 + (k % 2) * 0.1, 0.62 - k * 0.6];
-    const sweep = opt.noBlades ? 5 + k * 4.6 : 4.5 + k * 4.4;
-    const pitch = opt.noBlades ? -1.4 + k * 1.6 : -1.9 + k * 1.9;
+  for (const s of [1, -1]) for (let k = 0; k < (opt.noBlades ? 4 : 2); k++) {
+    const hub = opt.noBlades ? [1.02*s,3.1+(k%2)*0.1,0.62-k*0.6] : [1.37*s,2.84-k*0.10,0.64-k*1.47];
+    const sweep = opt.noBlades ? 5 + k * 4.6 : 79.5 - k * 1.3;
+    const pitch = opt.noBlades ? -1.4 + k * 1.6 : -1.2 + k * 0.7;
     const yaw = (sweep + R() * 1.2) * Math.PI / 180, lift = pitch * Math.PI / 180;
     const dir = V.norm([Math.sin(yaw) * s, Math.sin(lift), -Math.cos(yaw)]);
     const side = V.norm(V.cross([0, 1, 0], dir)), upv = V.cross(dir, side);
     const at = (t, u = 0, v = 0) => V.add(V.add(V.add(hub, V.mul(dir, t)), V.mul(side, u)), V.mul(upv, v));
+    if (!opt.noBlades) {
+      b.mat(MAT.HULL).tint(1.1,1.06,0.97);
+      turn(hub,dir,[[0.42,-0.48],[0.50,-0.25],[0.47,0.15],[0.36,0.38],[0.27,0.42]],28);
+      b.mat(MAT.MACH).tint(0.84); turn(hub,dir,[[0.27,0.42],[0.22,0.48],[0.15,0.44]],24);
+    }
     // turret, knuckle, and the ribbed sleeve over the actuator
     b.mat(MAT.MACH).tint(1.2); turn([hub[0], hub[1] - 0.2, hub[2]], [0, 1, 0], [[0.23, 0], [0.23, 0.07], [0.18, 0.12], [0.18, 0.2], [0.15, 0.24], [0, 0.24]], 20);
     b.tint(1.45).blob(hub[0], hub[1] + 0.06, hub[2], 0.15, 0.15, 0.15, { segs: 14, jitter: 0, flat: false });
@@ -290,7 +276,7 @@ export function thopter(b, lib, opt = {}) {
     b.tint(1.9); rod(b, at(0.22, 0.17, 0.03), at(1.72, 0.15, 0.0), 0.02, 8); b.tint(1.0); rod(b, at(0.22, 0.17, 0.03), at(0.95, 0.16, 0.015), 0.034, 10);   // push rod in its cylinder
     if (opt.noBlades) continue;
     // the blade: 12 m, a thin lens in section, tapered, feathered a little, sagging towards its tip under its own weight
-    const L = 12.4 - k * 0.5, c0 = 0.36, c1 = 0.15, th0 = 0.034, NSPAN = 18, NSEC = 12, ph = (0.13 + 0.12 * k) * s, cph = Math.cos(ph), sph = Math.sin(ph), t0 = 1.9;
+    const L = 14.8 - k * 0.55, c0 = 0.46, c1 = 0.105, th0 = 0.034, NSPAN = 18, NSEC = 12, ph = (0.13 + 0.12 * k) * s, cph = Math.cos(ph), sph = Math.sin(ph), t0 = 1.9;
     const ring = (m) => {
       const f = m / NSPAN, t = t0 + (L - t0) * f, w = (c0 + (c1 - c0) * Math.pow(f, 1.3)) * (f < 0.06 ? 0.45 + 0.55 * f / 0.06 : 1) * (f > 0.97 ? 0.6 : 1), th = th0 * (1 - 0.55 * f), sag = -0.016 * f * f * L, out = [];
       for (let e = 0; e <= NSEC; e++) {
@@ -299,7 +285,7 @@ export function thopter(b, lib, opt = {}) {
       }
       return out;
     };
-    const tone = 0.32 + 0.065 * R(); b.mat(MAT.HULL).tint(tone, tone * 0.985, tone * 0.94);
+    const tone = 0.60 + 0.05 * R(); b.mat(MAT.HULL).tint(tone, tone * 0.985, tone * 0.94);
     let prev = ring(0);
     for (let m = 1; m <= NSPAN; m++) { const cur = ring(m); for (let e = 0; e < NSEC; e++) { const a = prev[e], c = prev[e + 1], d = cur[e + 1], g = cur[e]; b.quad(a.p, c.p, d.p, g.p, [a.uv, c.uv, d.uv, g.uv], [a.n, c.n, d.n, g.n]); } prev = cur; }
     { const tip = at(L + 0.05, 0, -0.016 * L); for (let e = 0; e < NSEC; e++) b.tri(prev[e].p, prev[e + 1].p, tip, [prev[e].n, prev[e + 1].n, dir]); }
@@ -356,8 +342,15 @@ export function thopter(b, lib, opt = {}) {
       b.tint(tone * 1.15); for (let e = 0; e < 4; e++) { const f = (e + 1) % 4; if (sg > 0) b.quad(P[e], P[f], o[f], o[e]); else b.quad(P[f], P[e], o[e], o[f]); }
     }
   };
-  fin([[0, 2.74, -7.5], [0, 4.05, -9.5], [0, 4.0, -10.0], [0, 2.62, -9.3]], 0.03, 0.86);
-  for (const s of [1, -1]) fin([[0.12 * s, 2.4, -7.9], [1.75 * s, 2.62, -9.55], [1.72 * s, 2.62, -9.95], [0.12 * s, 2.38, -9.2]], 0.025, 0.9);
+  for (const side of [-1,1]) {
+    fin([[0.27*side,2.62,-6.35],[0.63*side,2.58,-7.07],[1.28*side,1.37,-10.1],[0.88*side,1.39,-9.85]],0.042,0.83);
+    b.mat(MAT.MACH).tint(0.88);
+    rod(b,[0.62*side,2.64,-3.3],[0.22*side,2.67,-9.45],0.095,12,0.063);
+    for(let z=-4.1;z>-8.6;z-=1.1) {
+      const x=(0.55+(z+4.1)*0.06)*side;
+      rod(b,[x,2.60,z],[x*0.61,2.02,z-0.4],0.052,8);
+    }
+  }
   b.mat(MAT.MACH).tint(1.3); rod(b, [0, 2.06, -8.4], [0, 1.72, -9.3], 0.03, 8, 0.016);
 
   // what the walker cannot pass through: the cabin, the tail and the feet

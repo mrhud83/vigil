@@ -425,10 +425,10 @@ void main(){
   float NdV = max(dot(N, V), 1e-3);
   float metal = mdl ? mMetal : uMetal[layer];
   if (layer == ${MAT.HULL} && !mdl) {
-    if (vTint.r < 0.40) {
+    if (vTint.r < 0.66) {
       // The folded blades have dark faces and a narrow sun-catching edge.
       float edge = 1.0 - smoothstep(0.18, 0.72, abs(Ng.y));
-      albedo = mix(albedo * vec3(0.46, 0.49, 0.52), vec3(0.26, 0.245, 0.215), edge * 0.63);
+      albedo = mix(albedo * vec3(0.75, 0.77, 0.80), vec3(0.26, 0.245, 0.215), edge * 0.63);
       rough = mix(0.52, 0.29, edge);
       metal = mix(0.32, 0.76, edge);
     } else {
@@ -590,7 +590,7 @@ void main(){
   float seal = 1.0 - smoothstep(0.012, 0.13, min(edge.x, edge.y));
   float sill = 1.0 - smoothstep(0.015, 0.24 + 0.08 * speck, vUv.y);
   float dirt = 0.012 + (0.12 * seal + 0.20 * sill) * (0.48 + speck);
-  float F = 0.24 + 0.76 * pow(1.0 - NdV, 5.0);
+  float F = 0.115 + 0.885 * pow(1.0 - NdV, 5.0);
   vec3 bIrr, bLd; baked(bIrr, bLd);
   float sh = sunShadow(vP, N, ign(gl_FragCoord.xy)), NdL = max(dot(N, uSunDir), 0.0);
   vec3 dustC = vec3(0.52, 0.44, 0.32) * (bIrr + uSunE * sh * NdL / PI);
@@ -618,10 +618,10 @@ void main(){
   vec3 litSand = vec3(0.53, 0.45, 0.32) * uSunE * uSunDir.y / PI;
   float sandValue = 0.88 + 0.18 * texture(uNoise, hit * 0.025).r;
   refl += litSand * inSun * ground * sandValue * (1.0 - dirt) * 0.63;
-  float transmission = mix(0.48, 0.12, pow(1.0 - NdV, 2.0)) * (1.0 - F) * (1.0 - dirt);
+  float transmission = mix(0.21, 0.07, pow(1.0 - NdV, 2.0)) * (1.0 - F) * (1.0 - dirt);
   float alpha = 1.0 - transmission;
-  vec3 coating = mix(vec3(0.98, 0.76, 0.41), vec3(1.0, 0.92, 0.75), F);
-  vec3 surface = refl * coating * F + spec + dustC * dirt + vec3(0.034, 0.015, 0.003);
+  vec3 coating = mix(vec3(0.76, 0.68, 0.55), vec3(1.0, 0.92, 0.75), F);
+  vec3 surface = refl * coating * F + spec + dustC * dirt + vec3(0.011, 0.008, 0.005);
   outColor = vec4(surface / alpha, alpha);
 }
 `;

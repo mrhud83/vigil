@@ -10,13 +10,13 @@ const setLoad = (f, msg) => { if (msg) window.__swLog?.(f.toFixed(2) + ' ' + msg
 const tick = () => new Promise((r) => setTimeout(r, 20));
 const MOBILE = params.has('mobile') || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 1000) || /iPhone|iPad|Android/i.test(navigator.userAgent);
 const QUALITY = {
-  mobile: { scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, msaa: 0, tex: 512, decal: 2048 },
-  performance: { scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, msaa: 0, tex: 512 },
-  balanced: { scale: 0.72, dpr: 2, shadowTaps: 12, shadowSize: 4096, aoTaps: 8, volSteps: 28, reflScale: 0.5, msaa: 2, tex: 1024 },
-  native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 48, reflScale: 0.75, probeSize: 512, msaa: 4, tex: 1024 },
-  ultra: { scale: 1, dpr: 2, shadowTaps: 24, shadowSize: 8192, aoTaps: 14, volSteps: 64, reflScale: 1.0, probeSize: 768, msaa: 4, tex: 1024 },
+  mobile: { scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, refl: false, msaa: 0, tex: 512, decal: 2048 },
+  performance: { scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, refl: false, msaa: 0, tex: 512 },
+  balanced: { scale: 0.80, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 20, reflScale: 0.25, refl: false, msaa: 0, tex: 1024 },
+  native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 48, reflScale: 0.75, probeSize: 512, refl: true, msaa: 4, tex: 1024 },
+  ultra: { scale: 1, dpr: 2, shadowTaps: 24, shadowSize: 8192, aoTaps: 14, volSteps: 64, reflScale: 1.0, probeSize: 768, refl: true, msaa: 4, tex: 1024 },
 };
-const state = { mode: 'load', quality: params.get('q') || (MOBILE ? 'mobile' : 'native'), adapt: 1, sound: true, place: +(params.get('loc') || 0), hdrWanted: null };
+const state = { mode: 'load', quality: params.get('q') || (MOBILE ? 'mobile' : 'balanced'), adapt: 1, sound: true, place: +(params.get('loc') || 0), hdrWanted: null };
 let pipe, player, audio = null, camera, world, places = [], hdr = null, freeCam = null;
 
 async function boot() {
@@ -29,7 +29,11 @@ async function boot() {
   places.push({ name: 'Beside the flyer', at: [-1.8, -15.5], look: [-1.2, 1.95, 2.0] });
   const besideFlyer = places.length - 1;
   places.push({ name: 'At the canopy', at: [-5.35, -4.9], look: [-5.4, 1.84, 0.24] });
-  if (!params.has('loc')) state.place = params.has('cockpit') ? places.length - 1 : params.has('flyer') ? besideFlyer : gallery;
+  const cockpit = places.length - 1;
+  const framingDistance = Math.max(1, 0.95 / (canvas.clientWidth / canvas.clientHeight));
+  places.push({ name: 'Wing profile', at: [-3.2-21.1*framingDistance, 1.4+4.15*framingDistance],
+    look: [-1.8, 1.6, 2.15], eyeHeight: 1.6+6.4*framingDistance, centered: true });
+  if (!params.has('loc')) state.place = params.has('profile') ? places.length-1 : params.has('cockpit') ? cockpit : params.has('flyer') ? besideFlyer : gallery;
   setLoad(0.44, 'Sweeping the sand'); await tick();
   const Q = QUALITY[state.quality] || QUALITY.balanced;
   const { createMaterialTextures } = await import('./materials.js');
@@ -66,8 +70,12 @@ function goto(i) {
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const halfHeight = Math.tan(THREE.MathUtils.degToRad(lensFov(aspect) / 2));
     // Frame the cabin to the left, leaving the curved edge of the light visible on the right.
-    player.sYaw = player.yaw -= Math.atan(0.44 * aspect * halfHeight);
-    player.sPitch = player.pitch = 0.022;
+    if (p.centered) {
+      player.sPitch = player.pitch = Math.atan2(p.look[1] - p.eyeHeight, Math.hypot(p.look[0] - p.at[0], p.look[2] - p.at[1]));
+    } else {
+      player.sYaw = player.yaw -= Math.atan(0.44 * aspect * halfHeight);
+      player.sPitch = player.pitch = 0.022;
+    }
     fly = { p: new THREE.Vector3(p.at[0], p.eyeHeight, p.at[1]), v: new THREE.Vector3() };
   }
   $('place').textContent = p.name;
@@ -106,7 +114,8 @@ function toggleFly() {
 
 function resize() {
   const q = QUALITY[state.quality], dpr = Math.min(devicePixelRatio || 1, q.dpr);
-  const pixelRatio = Math.min(dpr, Math.sqrt((3840 * 2160) / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
+  const pixelBudget = state.quality === 'balanced' ? 2560 * 1440 : 3840 * 2160;
+  const pixelRatio = Math.min(dpr, Math.sqrt(pixelBudget / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
   const cw = Math.max(1, Math.round(canvas.clientWidth * pixelRatio)), ch = Math.max(1, Math.round(canvas.clientHeight * pixelRatio));
   camera.aspect = cw / ch; camera.fov = freeCam?.fov || lensFov(cw / ch); camera.updateProjectionMatrix();
   pipe.resize(cw, ch, q.scale * state.adapt);
@@ -142,7 +151,7 @@ async function board() {
 }
 function alight() { if (!flight) return; flight.dispose(); flight = null; $('air').hidden = true; document.body.classList.remove('flying'); $('fhud').textContent = ''; resize(); }
 // lenses, as focal lengths on a full 35 mm frame
-const LENSES = [14, 18, 24, 35, 50, 85, 135]; let lens = 1;
+const LENSES = [14, 18, 24, 35, 50, 85, 135]; let lens = params.has('profile') ? 2 : 1;
 const lensFov = (aspect) => 2 * Math.atan(12 / LENSES[lens] * (aspect < 1 ? 1.45 : 1)) * 180 / Math.PI;
 function setLens(i) { lens = (i + LENSES.length) % LENSES.length; for (const bt of document.querySelectorAll('button[data-lens]')) bt.classList.toggle('on', +bt.dataset.lens === lens); const r = $('lensread'); r.textContent = LENSES[lens] + ' mm'; r.classList.remove('show'); void r.offsetWidth; r.classList.add('show'); resize(); }
 function setMode(m) {
@@ -172,7 +181,7 @@ function ui() {
   $('drone').onclick = () => { explore(); if (!fly) toggleFly(); };
   $('board').onclick = () => { explore(); board(); }; $('boardchip').onclick = () => { explore(); board(); };
   $('alight').onclick = () => { alight(); explore(); }; $('outside').onclick = () => { flight?.toggleView(); explore(); };
-  for (const bt of document.querySelectorAll('button[data-lens]')) bt.onclick = () => { if (shot) setShot(-1); setLens(+bt.dataset.lens); };
+  for (const bt of document.querySelectorAll('button[data-lens]')) { bt.classList.toggle('on', +bt.dataset.lens === lens); bt.onclick = () => { if (shot) setShot(-1); setLens(+bt.dataset.lens); }; }
   $('lensring').onclick = () => { if (shot) setShot(-1); setLens(lens + 1); };
   // the two rings on the left lift and lower the eye; lifting leaves the ground, lowering to the floor sets you back on your feet
   for (const [id, dir] of [['rise', 1], ['sink', -1]]) { const el = $(id), off = () => { if (touch.up === dir) touch.up = 0; el.classList.remove('on'); };
