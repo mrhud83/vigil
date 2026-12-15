@@ -381,7 +381,7 @@ void main(){
     float joint = min(abs(radius - 49.2), abs(radius - 41.8));
     float dirt = 1.0 - smoothstep(0.03, 0.32 + 0.17 * m2.r, joint);
     float patina = smoothstep(0.22, 0.77, 0.64 * m1.b + 0.36 * m2.g);
-    albedo *= mix(vec3(0.76, 0.67, 0.58), vec3(1.13, 1.08, 0.99), patina)
+    albedo *= mix(vec3(0.92, 0.86, 0.76), vec3(1.05, 1.02, 0.98), patina)
               * (1.0 - dirt * 0.30);
   }
   float foot = wallish * (1.0 - smoothstep(0.0, 1.5, vP.y - ${fl(H.Y_FLOOR)})) * (0.35 + 0.9 * m2.b) * step(vP.y, 6.0) * step(0.5, jt);
@@ -428,10 +428,10 @@ void main(){
       // Broad scoured islands expose the stone. Fine wind streaks break up
       // their margins where the sand is too thin to hide the substrate.
       float sweep = texture(uNoise, q * vec2(0.023, 0.094) + m1.rg * 0.13).b;
-      float deposit = 0.44 * tongues + 0.25 * m1.g + 0.16 * m2.r + 0.15 * sweep + hollow;
-      float cover = smoothstep(0.42, 0.61, deposit);
-      sand = mix(0.10, 0.89, cover);
-      albedo *= mix(vec3(0.76, 0.70, 0.62), vec3(1.05, 1.01, 0.96), smoothstep(0.28, 0.70, m1.b * 0.72 + m2.g * 0.28));
+      float deposit = 0.12 * tongues + 0.52 * m1.g + 0.26 * m2.r + 0.10 * sweep + hollow;
+      float cover = smoothstep(0.33, 0.69, deposit);
+      sand = mix(0.32, 0.88, cover);
+      albedo *= mix(vec3(0.91, 0.85, 0.76), vec3(1.04, 1.01, 0.96), smoothstep(0.28, 0.70, m1.b * 0.72 + m2.g * 0.28));
       N = normalize(mix(Ng, N, 0.35 + 0.20 * near));
       rough = clamp(rough, 0.76, 0.95);
       pshadow = mix(pshadow, 1.0, sand);
@@ -516,15 +516,15 @@ void main(){
     vec3 toPad = vec3(8.6, 0.0, 4.0) - vP;
     float facing = max(0.0, dot(Ng, normalize(toPad + vec3(0.0, -0.1, 0.0))));
     float reach = 1.0 - smoothstep(38.0, 107.0, length(toPad));
-    float openFace = masonry ? facing * (0.25 + 0.75 * reach) : 0.14;
-    irr += uBounce * vec3(0.62, 0.385, 0.206) * openFace;
+    float openFace = masonry ? facing * (0.40 + 0.60 * reach) : 0.35;
+    irr += uBounce * vec3(1.05, 0.64, 0.32) * openFace;
     if (layer == ${MAT.SMOOTH}) {
       float lip = 1.0 - smoothstep(38.0, 57.0, rxz);
       irr += uBounce * vec3(0.92, 0.61, 0.35) * lip * facing;
     }
     if (masonry) {
       float strata = 0.58 * m1.r + 0.42 * m2.b;
-      irr *= mix(0.80, 1.20, smoothstep(0.27, 0.73, strata));
+      irr *= mix(0.94, 1.06, smoothstep(0.27, 0.73, strata));
     }
   }
   col += diffC * irr * aoc;
@@ -545,7 +545,7 @@ void main(){
   if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(vP, Lf); float nl = max(dot(N, Lf), 0.0); col += (diffC / PI + specGGX(N, V, Lf, rough, F0)) * f * nl; }
 #endif
   if (int(vMat + 0.5) == ${MAT.GLOW} && vTint.r > 1.93) col = vec3(1.0, vTint.g * 0.5, vTint.b * 0.5) * 1.6 * (0.55 + 0.45 * abs(normalize(vN).y * 0.5 + 0.5));   // a glowing surface (see GLOW_E)
-  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(2.85, 2.13, 1.31), (1.0 - exp(-dist * 0.009)) * 0.60);   // open air: sunlit dust between the eye and the cliff
+  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(2.85, 2.13, 1.31), smoothstep(80.0, 285.0, dist) * 0.32);   // open air: sunlit dust between the eye and the cliff
   col = min(max(col, vec3(0.0)), vec3(2000.0)); outColor = vec4(col, 1.0);
 }
 `;

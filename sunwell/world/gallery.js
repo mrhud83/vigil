@@ -1,5 +1,5 @@
 // Stone around the south bay and the deep pier under the eastern soffit.
-export function galleryStone(b, { MAT, H, rng, fbm, SUN_DIR }) {
+export function galleryStone(b, { MAT, H, rng }) {
   const block = (x0, y0, z0, x1, y1, z1, mat, tint) => {
     b.mat(mat).tint(tint, tint * 0.98, tint * 0.94);
     b.box(x0, y0, z0, x1, y1, z1);
@@ -28,9 +28,8 @@ export function galleryStone(b, { MAT, H, rng, fbm, SUN_DIR }) {
     return H.Y_FOOT + (H.Y_RIM - H.Y_FOOT - 0.64) * (1 - Math.cos(theta)) / (1 - Math.cos(0.8)) + rises;
   };
   b.tess(8);
-  for (const [radius, width, depth, blocks, phase] of [
-    [39.1, 1.15, 0.36, 31, 0.03], [44.4, 0.76, 0.22, 24, 0.10], [53.3, 1.22, 0.32, 27, 0.02],
-  ]) {
+  {
+    const radius = 39.1, width = 1.15, depth = 0.22, blocks = 31, phase = 0.03;
     const angles = Array.from({length: blocks}, (_, i) => phase + (i + random() * 0.31) * 2 * Math.PI / blocks);
     angles.push(angles[0] + 2 * Math.PI);
     for (let i = 0; i < blocks; i++) {
@@ -52,38 +51,5 @@ export function galleryStone(b, { MAT, H, rng, fbm, SUN_DIR }) {
       b.poly(prev);
     }
   }
-  // A near escarpment of upright sandstone buttresses. Persistent fractures
-  // cross multiple beds; horizontal ledges crop out at irregular heights.
-  const mid = Math.atan2(-SUN_DIR[2], -SUN_DIR[0]), cols = 164;
-  const beds = [0, 3.5, 8.4, 15.2, 24.8, 37.3, 53, 69];
-  let lower = [];
-  for (let j = 0; j < beds.length; j++) {
-    for (const lip of (j && j < beds.length - 1 ? [0, 1] : [0])) {
-      const row = [];
-      for (let i = 0; i <= cols; i++) {
-        const u = i / cols * 2 - 1, a = mid - 0.35 + u * 1.98;
-        const fade = Math.max(0, 1 - Math.pow(Math.abs(u), 4));
-        const fracture = fbm(u * 26, 6.2, 0.8 + j * 0.035, 3);
-        const crown = 0.70 + 0.48 * fbm(u * 5, 4, 9, 3);
-        const drift = 2.1 * (fbm(u * 6, j * 0.17, 2, 3) - 0.5);
-        const y = H.Y_TOP - 1.2 + fade * (beds[j] * crown + drift + lip * 0.52);
-        const r = 52.8 + 10 * u * u + 3.6 * fracture + 2.3 * Math.abs(fracture - 0.45)
-          + (y-H.Y_TOP)*0.13 + 1.8 * fbm(u * 8, j * 0.52, 5.3, 3) + lip * (0.75 + fracture);
-        row.push(polar(r, a, y));
-      }
-      if (lower.length) {
-        for (let i = 0; i < cols; i++) {
-          const tone = (lip ? 0.96 : 0.84) + 0.16 * fbm(i * 0.025, j * 0.6, 2.7, 2);
-          b.mat(MAT.ROCK).tint(tone, tone * 0.92, tone * 0.80);
-          b.quad(lower[i], lower[i+1], row[i+1], row[i]);
-        }
-      }
-      lower = row;
-    }
-  }
-  // Return the crest into the older, higher cliff behind it.
-  const bench = lower.map(([x, y, z]) => [x * 1.26, y + 2.6, z * 1.26]);
-  b.mat(MAT.ROCK).tint(0.94, 0.89, 0.79);
-  for (let i = 0; i < cols; i++) b.quad(lower[i], lower[i + 1], bench[i + 1], bench[i]);
   b.tess(1).tint(1);
 }
