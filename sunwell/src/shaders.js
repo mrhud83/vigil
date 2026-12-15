@@ -237,7 +237,12 @@ void main(){
   float rxz = length(vP.xz); vec3 rad = vec3(vP.x, 0.0, vP.z) / max(rxz, 1e-3), tan_ = vec3(-rad.z, 0.0, rad.x);
   if (jt > 0.5) {
     vec4 jb; vec3 Tu, Tv; float hw = 0.008;
-    if (abs(Ng.y) > 0.5) { jb = ringsAt(vP.xz, jt > 2.5 ? vec2(4.4, 4.4) : jt > 1.5 ? vec2(3.1, 3.1) : vec2(3.2, 3.2)); Tu = tan_; Tv = rad;
+    if (jt > 3.5 && Ng.y > 0.55) {
+      mat2 lay = mat2(0.9239, -0.3827, 0.3827, 0.9239);
+      vec2 edgeWear = texture(uNoise, vP.xz * 0.18).rg - 0.5;
+      jb = blocksAt(lay * vP.xz + edgeWear * 0.055, vec2(4.8, 2.9), 1.0);
+      Tu = vec3(lay[0].x, 0.0, lay[1].x); Tv = vec3(lay[0].y, 0.0, lay[1].y);
+    } else if (abs(Ng.y) > 0.5) { jb = ringsAt(vP.xz, jt > 2.5 ? vec2(4.4, 4.4) : jt > 1.5 ? vec2(3.1, 3.1) : vec2(3.2, 3.2)); Tu = tan_; Tv = rad;
       if (jt > 1.5 && jt < 2.5) { jb.x = 9.0; jb.z = jb.w; } }   // the hall floor is laid in unbroken rings: no radial joints
     else {
       float across = abs(dot(Ng, rad)); vec2 sz = jt > 2.5 ? vec2(4.3, 2.12) : vec2(3.3, 1.56);
@@ -307,11 +312,18 @@ void main(){
     float along = atan(vP.z, vP.x) * 70.0;
     vec2 nq = cliffRock ? vec2(along * 0.0047, vP.y * 0.0051 + 0.2) : vP.xz * 0.0113 + 0.2;
     vec3 q1 = texture(uNoise, nq).rgb, q2 = texture(uNoise, nq * 3.7 + 0.4).rgb;
-    vec2 ub = mat2(0.80, -0.60, 0.60, 0.80) * uv * 0.41 + 0.31, uc = mat2(0.55, 0.835, -0.835, 0.55) * uv * 1.73 + 0.67;
+    mat2 turnB = mat2(0.80, -0.60, 0.60, 0.80), turnC = mat2(0.55, 0.835, -0.835, 0.55);
+    vec2 ub = turnB * uv * 0.41 + 0.31, uc = turnC * uv * 1.73 + 0.67;
     vec3 mean = textureLod(uTexA, vec3(uv, fl), 9.0).rgb;
     float kb = smoothstep(0.38, 0.62, q1.r * 0.65 + q2.g * 0.35), kc = smoothstep(0.42, 0.60, q1.g * 0.55 + q2.b * 0.45);
-    ar = mix(ar, texture(uTexA, vec3(ub, fl)), kb * 0.75); nh = mix(nh, texture(uTexN, vec3(ub, fl)), kb * 0.75);
-    ar = mix(ar, texture(uTexA, vec3(uc, fl)), kc * 0.55); nh = mix(nh, texture(uTexN, vec3(uc, fl)), kc * 0.55);
+    vec2 dxB = turnB * gx * 0.41, dyB = turnB * gy * 0.41;
+    vec4 normalB = textureGrad(uTexN, vec3(ub, fl), dxB, dyB);
+    normalB.rg = transpose(turnB) * (normalB.rg - 0.5) + 0.5;
+    ar = mix(ar, textureGrad(uTexA, vec3(ub, fl), dxB, dyB), kb * 0.75); nh = mix(nh, normalB, kb * 0.75);
+    vec2 dxC = turnC * gx * 1.73, dyC = turnC * gy * 1.73;
+    vec4 normalC = textureGrad(uTexN, vec3(uc, fl), dxC, dyC);
+    normalC.rg = transpose(turnC) * (normalC.rg - 0.5) + 0.5;
+    ar = mix(ar, textureGrad(uTexA, vec3(uc, fl), dxC, dyC), kc * 0.55); nh = mix(nh, normalC, kc * 0.55);
     ar.rgb *= mix(vec3(1.0), texture(uTexA, vec3(ub * 0.23 + 0.11, fl)).rgb / max(mean, vec3(0.02)), cliffRock ? 0.35 : 0.45) * (0.90 + 0.20 * q1.b);
   }
   vec3 albedo = ar.rgb; float rough = ar.a, height = nh.b, cav = nh.a;
@@ -350,37 +362,24 @@ void main(){
     bool floorish = layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK};
     lvl += 0.22 * (1.0 - smoothstep(0.0, 7.0, abs(rxz - ${fl(H.STEPS[0][0] + 2.0)})));                                   // sand carried off the disc lies thick round its edge
     sand = floorish ? smoothstep(0.44, 0.86, lvl + jm * 0.30) * 0.94 : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
-    if (layer == ${MAT.PAD}) {   // the disc: packed sand, paler where the wind has scoured it, darker where it has settled deep; no edges anywhere
-      sand = 0.0;
-      float cl = texture(uNoise, vP.xz * 0.0125 + 0.21).r * 0.55 + texture(uNoise, q * vec2(0.021, 0.06)).g * 0.30 + m2.r * 0.15;
-      float pale = smoothstep(0.34, 0.70, cl), sweep = texture(uNoise, q * vec2(0.008, 0.19) + 0.7).b;
-      albedo *= mix(0.86, 1.10, pale) * (0.95 + 0.10 * sweep) * mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pale);
-      rough = mix(0.96, 0.88, pale);
-      // where the wind has scoured hardest the old stone shows through: worn, stained, pitted, a shade darker than the sand
-      vec2 su = vP.xz / ${fl(MATS[MAT.FLOOR].rep)}, su2 = mat2(0.80, -0.60, 0.60, 0.80) * su * 0.43 + 0.3; float sk = smoothstep(0.4, 0.6, texture(uNoise, vP.xz * 0.011 + 0.5).g);
-      vec3 stA = mix(texture(uTexA, vec3(su, ${fl(MAT.FLOOR)})).rgb, texture(uTexA, vec3(su2, ${fl(MAT.FLOOR)})).rgb, sk), stM = textureLod(uTexA, vec3(su, ${fl(MAT.FLOOR)}), 9.0).rgb;
-      vec3 stN = mix(texture(uTexN, vec3(su, ${fl(MAT.FLOOR)})).xyz, texture(uTexN, vec3(su2, ${fl(MAT.FLOOR)})).xyz, sk) * 2.0 - 1.0;
-      float bare = smoothstep(0.58, 0.66, cl + 0.16 * (m3.r - 0.5) + 0.10 * (dot(stA, vec3(0.333)) / max(dot(stM, vec3(0.333)), 0.02) - 1.0)) * 0.9;
-      vec3 stone = vec3(0.455, 0.40, 0.315) * mix(vec3(1.0), stA / max(stM, vec3(0.02)), 1.0) * (0.86 + 0.28 * m1.g) * mix(1.0, 0.80, smoothstep(0.55, 0.8, m2.b));
-      // it was laid in great slabs: their joints, long since packed with sand, show as pale lines with a worn dark lip
-      vec2 sl = mat2(0.92, -0.39, 0.39, 0.92) * vP.xz / vec2(4.6, 3.1) + 0.04 * (m2.rg - 0.5), sf = abs(fract(sl) - 0.5), sid = floor(sl);
-      float jd = (0.5 - max(sf.x, sf.y)) * 3.1, jline = 1.0 - smoothstep(0.012, 0.035, jd), jlip = (1.0 - smoothstep(0.035, 0.10, jd)) * (1.0 - jline);
-      stone *= (0.90 + 0.20 * hash12(sid)) * (1.0 - 0.22 * jlip); stone = mix(stone, albedo * 1.04, jline * 0.85);
-      albedo = mix(albedo, stone, bare); rough = mix(rough, 0.72, bare);
-      N = normalize(mix(N, Ng + stN.xzy * vec3(0.55, 0.0, 0.55), bare));
-      // wind ripples in the sand that remains: fine ones underfoot, broad low ones that carry across the disc
-      float sandy = 1.0 - bare, wob = texture(uNoise, q * 0.07).r;
-      float rp = sin(q.x * 31.0 + wob * 16.0) * (1.0 - smoothstep(3.0, 16.0, dist)) * 0.7;
-      float rp2 = sin(q.x * 5.2 + wob * 9.0 + texture(uNoise, q * 0.013).g * 12.0) * (1.0 - smoothstep(30.0, 110.0, dist)) * smoothstep(0.25, 0.6, texture(uNoise, q * vec2(0.006, 0.02) + 0.4).b);
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * (rp * 0.16 + rp2 * 0.22) * sandy); albedo *= 1.0 + (0.10 * rp2 + 0.07 * rp) * sandy;
+    if (layer == ${MAT.PAD} || layer == ${MAT.FLOOR}) {
+      // A shallow bed covers low grains first. Wind stretches the deposit;
+      // joints trap a wider fringe where the approaching drift is thick.
+      float fringe = (1.0 - smoothstep(0.008, 0.05 + 0.16 * tongues, jdist));
+      float fill = lvl + fringe * (0.13 + 0.16 * m2.r) + (0.5 - cav) * 0.10;
+      sand = smoothstep(0.52, 0.69, fill + (m3.r - 0.5) * 0.045);
+      rough = clamp(rough, 0.58, 0.94);
+      pshadow = mix(pshadow, 1.0, sand);
     }
     vec2 sau = vP.xz / ${fl(MATS[MAT.SAND].rep)}, sau2 = mat2(0.80, -0.60, 0.60, 0.80) * sau * 0.47 + 0.3; float sak = smoothstep(0.38, 0.62, texture(uNoise, vP.xz * 0.017 + 0.9).r);
     vec4 sa = mix(texture(uTexA, vec3(sau, ${fl(MAT.SAND)})), texture(uTexA, vec3(sau2, ${fl(MAT.SAND)})), sak);
     albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
-    if (layer == ${MAT.SAND}) {   // wind ripples on the drifts
+    if (layer == ${MAT.SAND} || ground) {   // ridges survive only in deeper deposits
+      float deposit = layer == ${MAT.SAND} ? 1.0 : smoothstep(0.65, 1.0, sand);
+
       float rp = sin(q.x * 38.0 + texture(uNoise, q * 0.09).r * 14.0) * (1.0 - smoothstep(3.0, 16.0, dist));
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10); albedo *= 1.0 + 0.05 * rp;
+      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10 * deposit); albedo *= 1.0 + 0.025 * rp * deposit;
     }
   }
   float NdV = max(dot(N, V), 1e-3);
