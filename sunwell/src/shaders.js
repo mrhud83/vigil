@@ -424,6 +424,19 @@ void main(){
   }
   float NdV = max(dot(N, V), 1e-3);
   float metal = mdl ? mMetal : uMetal[layer];
+  if (layer == ${MAT.HULL} && !mdl) {
+    if (vTint.r < 0.40) {
+      // The folded blades have dark faces and a narrow sun-catching edge.
+      float edge = 1.0 - smoothstep(0.18, 0.72, abs(Ng.y));
+      albedo = mix(albedo * vec3(0.46, 0.49, 0.52), vec3(0.26, 0.245, 0.215), edge * 0.63);
+      rough = mix(0.52, 0.29, edge);
+      metal = mix(0.32, 0.76, edge);
+    } else {
+      // Dusty painted alloy across the cabin retains a broad, soft highlight.
+      metal = 0.16;
+      rough = clamp(rough, 0.49, 0.79);
+    }
+  }
   metal *= 1.0 - sand;
   vec3 F0 = mix(vec3(0.04), albedo, metal), diffC = albedo * (1.0 - metal);
   float ao = 1.0;
@@ -583,9 +596,19 @@ void main(){
   vec3 dustC = vec3(0.52, 0.44, 0.32) * (bIrr + uSunE * sh * NdL / PI);
   vec3 refl = probeSpec(vP, reflect(-V, N), 0.025 + 0.14 * dirt) * clamp(sqrt(lum(bIrr) / uProbeLum), 0.4, 1.8) * vTint;
   vec3 spec = specGGX(N, V, uSunDir, 0.12, vec3(0.07)) * uSunE * sh * NdL;
-  float a = clamp(0.105 + F + dirt, 0.0, 1.0);
+  // The local environment probe blurs the roof edge. Resolve the oculus in the
+  // reflected direction to keep a distinct moving highlight on the curved glass.
+  vec3 ray = reflect(-V, N);
+  float roofDistance = (${fl(H.Y_LIP)} - vP.y) / max(ray.y, 0.001);
+  vec2 roofPoint = vP.xz + ray.xz * roofDistance;
+  float radius = length(roofPoint);
+  float edgeWidth = max(0.65, fwidth(radius));
+  float aperture = smoothstep(0.05, 0.15, ray.y) *
+      (1.0 - smoothstep(${fl(H.R_OC)} - edgeWidth, ${fl(H.R_OC)} + edgeWidth, radius));
+  refl = mix(refl, max(refl, vec3(2.2, 1.65, 0.83)), aperture * (1.0 - dirt));
+  float a = clamp(0.19 + F + dirt, 0.0, 1.0);
   // NormalBlending multiplies RGB by alpha. Keep the reflected aperture at its Fresnel weight.
-  vec3 surface = dustC * dirt + refl * F + spec + vec3(0.049, 0.024, 0.007);
+  vec3 surface = dustC * dirt + refl * F + spec + vec3(0.056, 0.027, 0.006);
   outColor = vec4(surface / a, a);
 }
 `;

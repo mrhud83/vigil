@@ -25,7 +25,9 @@ async function boot() {
   setLoad(0.02, 'Finding the light');
   world = await loadWorld(params.get('data') || 'data', (f) => setLoad(0.02 + f * 0.4, 'Raising the walls'));
   places = [...(world.meta.places || []), { name: 'Above the landing', at: [18, -52], look: [-3.2, 1.4, 1.4], eyeHeight: 11 }];
-  if (!params.has('loc')) state.place = places.length - 1;
+  const gallery = places.length - 1;
+  places.push({ name: 'Beside the flyer', at: [-1.8, -15.5], look: [-1.2, 1.95, 2.0] });
+  if (!params.has('loc')) state.place = params.has('flyer') ? places.length - 1 : gallery;
   setLoad(0.44, 'Sweeping the sand'); await tick();
   const Q = QUALITY[state.quality] || QUALITY.balanced;
   const { createMaterialTextures } = await import('./materials.js');

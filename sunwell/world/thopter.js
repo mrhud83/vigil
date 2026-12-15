@@ -6,9 +6,9 @@ import { frame, rod } from './lib.js';
 // key stations: z, then the right half of the section: top half-width, shoulder half-width, belly half-width, and four heights
 const KEY = [
   //  z     wt    wm    wb    yt    ym    yl    yb
-  [4.55, 0.22, 0.50, 0.30, 1.60, 1.48, 1.28, 1.14],
-  [3.80, 0.46, 1.06, 0.66, 2.22, 1.88, 1.34, 1.00],
-  [2.50, 0.64, 1.46, 0.90, 2.94, 2.18, 1.38, 0.92],
+  [4.55, 0.22, 0.50, 0.30, 2.24, 2.05, 1.67, 1.48],
+  [3.80, 0.46, 1.06, 0.66, 2.70, 2.29, 1.53, 1.14],
+  [2.50, 0.64, 1.46, 0.90, 3.05, 2.37, 1.43, 0.96],
   [0.90, 0.78, 1.60, 1.00, 3.14, 2.30, 1.42, 0.92],
   [-1.10, 0.84, 1.58, 0.98, 3.10, 2.36, 1.52, 1.02],
   [-2.90, 0.64, 1.16, 0.74, 2.94, 2.34, 1.72, 1.34],
@@ -28,7 +28,7 @@ ST.push(KEY[KEY.length - 1]);
 // opt.origin: build it about its own origin, nose to +z (for the flight scene); opt.noBlades: leave the eight blades off
 export function thopter(b, lib, opt = {}) {
   const { MAT, GROUP, FLAG, rng, V } = lib, R = rng(77);
-  b.push(); if (!opt.origin) b.translate(-3.2, 0, 1.4).rotY(-2.05);
+  b.push(); if (!opt.origin) b.translate(-3.2, 0, 1.4).rotY(-2.05).scale(1, 0.88, 1);
   b.lm(0).group(GROUP.OPAQUE).flags(0);
   const mir = (p) => [-p[0], p[1], p[2]];
   const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
@@ -57,21 +57,8 @@ export function thopter(b, lib, opt = {}) {
     const A = SEC[i], B = SEC[i + 1], zm = (ST[i][0] + ST[i + 1][0]) / 2;       // A is forward of B
     for (const s of [1, -1]) for (let j = 0; j < 9; j++) {
       const q = [A[j], A[j + 1], B[j + 1], B[j]], chamfer = j % 2 === 1;
-      const glass = (zm > 1.55 && zm < 4.3 && (j === 0 || j === 2)) || (zm > 2.7 && zm < 4.3 && j === 4);
-      if (glass) {
-        // glazing: a recessed pane in a dark frame and rubber seal
-        const n = nrmOf(q), pane = inset(q, 0.05), seal = pane.map((p) => off(p, n, -0.042));
-        const fr = pane.map((p) => off(p, n, 0.012)), seat = pane.map((p) => off(p, n, -0.02));
-        b.mat(MAT.MACH).tint(0.85);
-        for (let e = 0; e < 4; e++) { const f = (e + 1) % 4; panel(q[e], q[f], fr[f], fr[e], s); panel(fr[e], fr[f], seat[f], seat[e], s); }
-        b.mat(MAT.BLACK).tint(1); for (let e = 0; e < 4; e++) panel(seat[e], seat[(e + 1) % 4], seal[(e + 1) % 4], seal[e], s);
-
-        b.group(GROUP.GLASS).mat(0).tint(1.3, 0.98, 0.55).flags(FLAG.NOCAST);
-        const gl = pane.map((p) => off(p, n, -0.012)); const glassQuad = s > 0 ? gl : [mir(gl[1]), mir(gl[0]), mir(gl[3]), mir(gl[2])];
-        // V=0 is the sill on the sloping side panes.
-        b.quad(...glassQuad, s > 0 ? [[0, 1], [0, 0], [1, 0], [1, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]]);
-        b.group(GROUP.OPAQUE).flags(0);
-      } else if (chamfer) {
+      if (i < 9 && j >= 2 && j < 6) continue; // continuous side-window assembly below
+      if (chamfer) {
         const t = 0.91 + 0.055 * R(); b.mat(MAT.HULL).tint(t, t * 0.985, t * 0.95); panel(q[0], q[1], q[2], q[3], s);       // paint continues around the chamfer
       } else if (j === 8) {
         b.mat(MAT.MACH).tint(1.35 + 0.2 * R()); plate(q, s, 0.03, 0.006);
@@ -100,6 +87,54 @@ export function thopter(b, lib, opt = {}) {
       }
     }
   }
+  // The shell wraps around a single rounded side window on each cheek.
+  // Sample the original hull stations at the outside edge to keep the joint watertight.
+  const cheek = (u, v, depth, side) => {
+    const f = u * 9, g = (1 - v) * 4;
+    const i = Math.min(8, Math.floor(f)), j = 2 + Math.min(3, Math.floor(g));
+    const a = lerp(SEC[i][j], SEC[i + 1][j], f - i);
+    const c = lerp(SEC[i][j + 1], SEC[i + 1][j + 1], f - i);
+    const p = lerp(a, c, g - (j - 2));
+    return [side * (p[0] + depth), p[1], p[2]];
+  };
+  const perimeter = [];
+  for (let k = 0; k < 9; k++) perimeter.push([k / 9, 1]);
+  for (let k = 0; k < 4; k++) perimeter.push([1, 1 - k / 4]);
+  for (let k = 9; k > 0; k--) perimeter.push([k / 9, 0]);
+  for (let k = 0; k < 4; k++) perimeter.push([0, k / 4]);
+  for (const side of [-1, 1]) {
+    const center = [0.47, 0.52];
+    const ring = (size, depth) => perimeter.map(([u,v]) => {
+      let x = (u - center[0]) / 0.44, y = (v - center[1]) / 0.42;
+      const r = Math.pow(Math.pow(Math.abs(x), 2.7) + Math.pow(Math.abs(y), 2.7), 1 / 2.7);
+      return cheek(center[0] + size * 0.44 * x / r, center[1] + size * 0.42 * y / r, depth, side);
+    });
+    const shell = perimeter.map(([u,v]) => cheek(u,v,0,side));
+    const lip = ring(1,0.038), gasket = ring(0.94,0.023), pane = ring(0.905,0.011);
+    const band = (outer,inner) => {
+      for (let k=0;k<outer.length;k++) {
+        const n=(k+1)%outer.length;
+        if (side > 0) b.quad(outer[n],outer[k],inner[k],inner[n]);
+        else b.quad(outer[k],outer[n],inner[n],inner[k]);
+      }
+    };
+    b.mat(MAT.HULL).tint(1.05,1.02,0.96); band(shell,lip);
+    b.mat(MAT.MACH).tint(1.14); band(lip,gasket);
+    b.mat(MAT.BLACK).tint(0.8); band(gasket,pane);
+    b.group(GROUP.GLASS).mat(0).tint(1.45,1.0,0.52).flags(FLAG.NOCAST);
+    const middle = cheek(...center,0.16,side), inner = ring(0.47,0.13);
+    const uv = p => [(p[2]-1.0)/3.55,(p[1]-1.3)/1.65];
+    const tri = (a,c,d) => {
+      const points = side > 0 ? [a,c,d] : [a,d,c];
+      const normals = points.map(p => V.norm([side, (p[1]-2.14)*0.49+0.16, (p[2]-2.55)*0.41]));
+      b.tri(...points,normals,points.map(uv));
+    };
+    for (let k=0;k<pane.length;k++) {
+      const n=(k+1)%pane.length;
+      tri(pane[n],pane[k],inner[k]); tri(pane[n],inner[k],inner[n]); tri(inner[n],inner[k],middle);
+    }
+    b.group(GROUP.OPAQUE).flags(0);
+  }
   // Empty cockpit. The glazing looks into one continuous volume.
   b.mat(MAT.BLACK).tint(1.35).boxC(0, 1.58, 2.4, 1.65, 0.12, 2.0);
   for (const side of [-1, 1]) {
@@ -115,7 +150,7 @@ export function thopter(b, lib, opt = {}) {
   b.pop();
 
   // hoops: a raised band round the hull at each frame
-  for (let ki = 2; ki < KEY.length - 1; ki++) {
+  for (let ki = 3; ki < KEY.length - 1; ki++) {
     const st = KEY[ki], yc = (st[4] + st[7]) / 2, A = sec(st);
     const grow = (p, dz) => { const d = V.norm([p[0], p[1] - yc, 0]); return [p[0] + d[0] * 0.018, p[1] + d[1] * 0.018, p[2] + dz]; }, sh = (p, dz) => [p[0], p[1], p[2] + dz];
     b.mat(MAT.HULL).tint(0.74, 0.72, 0.68);
@@ -126,7 +161,7 @@ export function thopter(b, lib, opt = {}) {
     }
   }
   // nose and tail cones
-  { const A = SEC[0], N = [0, 1.36, ST[0][0] + 0.42];
+  { const A = SEC[0], N = [0, 1.86, ST[0][0] + 0.26];
     b.mat(MAT.HULL).tint(0.8, 0.78, 0.74); for (let j = 0; j < 9; j++) { b.tri(N, A[j], A[j + 1]); b.tri(mir(N), mir(A[j + 1]), mir(A[j])); }
     const T = SEC[NS - 1], E = [0, 2.5, ST[NS - 1][0] - 0.6]; for (let j = 0; j < 9; j++) { b.tri(E, T[j + 1], T[j]); b.tri(mir(E), mir(T[j]), mir(T[j + 1])); } }
 
@@ -140,7 +175,7 @@ export function thopter(b, lib, opt = {}) {
   // ---- nose: sensor ball and probes ----------------------------------------------------------------------------
   b.mat(MAT.MACH).tint(1.2); turn([0, 1.05, 3.9], [0, -1, 0.25], [[0.2, -0.05], [0.24, 0.02], [0.24, 0.1], [0.2, 0.16], [0, 0.16]], 18);
   b.mat(MAT.BLACK).tint(1.4).blob(0, 0.9, 3.95, 0.17, 0.15, 0.17, { segs: 14, jitter: 0, flat: false });
-  b.mat(MAT.MACH).tint(1.6); rod(b, [0.3, 1.42, 4.6], [0.34, 1.4, 5.7], 0.016, 8, 0.007); rod(b, [-0.3, 1.42, 4.6], [-0.33, 1.4, 5.3], 0.012, 8, 0.006);
+
 
   // ---- engines: two turned nacelles on the shoulders, with intake lips, cooling rings and nozzles ---------------
   for (const s of [1, -1]) {
@@ -157,6 +192,17 @@ export function thopter(b, lib, opt = {}) {
     // long pod under the shoulder
     b.mat(MAT.HULL).tint(0.88, 0.86, 0.8); { const pr = []; for (let k = 0; k <= 14; k++) { const t = k / 14; pr.push([0.27 * Math.pow(Math.sin(Math.PI * (0.04 + 0.92 * t)), 0.55), t * 2.9]); } turn([1.74 * s, 1.52, -1.2], [0, 0, 1], pr, 20); }
     b.mat(MAT.MACH).tint(1.1); for (const z of [-0.5, 0.9]) b.boxC(1.6 * s, 1.62, z, 0.22, 0.09, 0.14);
+    // Two stacked pivot bearings show in profile at the head of the folded wing pack.
+    const outward = [s, 0, 0];
+    for (const [x, y, z, r] of [[1.50, 2.84, 0.22, 0.39], [1.94, 1.65, 0.38, 0.34]]) {
+      const hub = [s * x, y, z];
+      b.mat(MAT.HULL).tint(0.71, 0.69, 0.63);
+      turn(hub, outward, [[0.70*r, -0.18], [r, -0.08], [r, 0.04], [0.9*r, 0.10], [0.76*r, 0.10]], 36);
+      b.mat(MAT.MACH).tint(0.64);
+      turn(hub, outward, [[0.76*r, 0.10], [0.68*r, 0.06], [0.43*r, 0.06], [0.39*r, 0.12], [0, 0.12]], 36);
+      b.tint(1.4);
+      turn(hub, outward, [[0.26*r, 0.12], [0.21*r, 0.14], [0, 0.14]], 12);
+    }
     // boarding step and grab rail
     b.mat(MAT.MACH).tint(1.3); b.boxC(1.52 * s, 1.12, 2.5, 0.34, 0.035, 0.5); rod(b, [1.42 * s, 1.14, 2.3], [1.2 * s, 1.3, 2.3], 0.014, 6); rod(b, [1.42 * s, 1.14, 2.7], [1.2 * s, 1.3, 2.7], 0.014, 6);
     b.mat(MAT.MACH).tint(1.83).boxC(1.68 * s, 1.138, 2.49, 0.028, 0.009, 0.34);
@@ -172,8 +218,8 @@ export function thopter(b, lib, opt = {}) {
   // ---- wings: four each side, hinged at the shoulder and laid back along the tail ---------------------------------
   for (const s of [1, -1]) for (let k = 0; k < 4; k++) {
     const hub = [1.02 * s, 3.1 + (k % 2) * 0.1, 0.62 - k * 0.6];
-    const sweep = opt.noBlades ? 5 + k * 4.6 : 4.5 + k * 5.45;
-    const pitch = opt.noBlades ? -1.4 + k * 1.6 : -2.5 + k * 3.05;
+    const sweep = opt.noBlades ? 5 + k * 4.6 : 4.5 + k * 4.4;
+    const pitch = opt.noBlades ? -1.4 + k * 1.6 : -1.9 + k * 1.9;
     const yaw = (sweep + R() * 1.2) * Math.PI / 180, lift = pitch * Math.PI / 180;
     const dir = V.norm([Math.sin(yaw) * s, Math.sin(lift), -Math.cos(yaw)]);
     const side = V.norm(V.cross([0, 1, 0], dir)), upv = V.cross(dir, side);
@@ -195,7 +241,7 @@ export function thopter(b, lib, opt = {}) {
       }
       return out;
     };
-    const tone = 0.9 + 0.12 * R(); b.mat(MAT.HULL).tint(tone, tone * 0.985, tone * 0.94);
+    const tone = 0.32 + 0.065 * R(); b.mat(MAT.HULL).tint(tone, tone * 0.985, tone * 0.94);
     let prev = ring(0);
     for (let m = 1; m <= NSPAN; m++) { const cur = ring(m); for (let e = 0; e < NSEC; e++) { const a = prev[e], c = prev[e + 1], d = cur[e + 1], g = cur[e]; b.quad(a.p, c.p, d.p, g.p, [a.uv, c.uv, d.uv, g.uv], [a.n, c.n, d.n, g.n]); } prev = cur; }
     { const tip = at(L + 0.05, 0, -0.016 * L); for (let e = 0; e < NSEC; e++) b.tri(prev[e].p, prev[e + 1].p, tip, [prev[e].n, prev[e + 1].n, dir]); }
@@ -222,7 +268,7 @@ export function thopter(b, lib, opt = {}) {
     b.tint(0.95); turn([ankle[0], 0, ankle[2]], [0, 1, 0], [[0.36, 0], [0.37, 0.02], [0.35, 0.06], [0.24, 0.1], [0.12, 0.13], [0.1, 0.2], [0, 0.2]], 24);
     b.tint(1.6); for (let m = 0; m < 3; m++) { const a = m * 2.094 + 0.4; rod(b, [ankle[0] + Math.cos(a) * 0.3, 0.07, ankle[2] + Math.sin(a) * 0.3], [ankle[0] + Math.cos(a) * 0.11, 0.2, ankle[2] + Math.sin(a) * 0.11], 0.012, 6); }
   };
-  for (const s of [1, -1]) { leg(s, 2.0, 2.7, 2.3); leg(s, -1.7, -2.5, 2.1); }
+  for (const s of [1, -1]) { leg(s, 0.65, 2.7, 2.3); leg(s, -0.05, -2.5, 2.1); }
   if (!opt.origin) {
     // A few centimetres of sand pushed up around the downwind half of each pad.
     for (const side of [-1, 1]) for (const [x, z] of [[2.3, 2.7], [2.1, -2.5]]) {
