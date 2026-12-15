@@ -47,7 +47,7 @@ async function boot() {
   setLoad(1, 'Ready'); window.__swStarted = true;
   ui(); setupHdr(); requestAnimationFrame(frame);
   setTimeout(() => { $('loader').classList.add('gone'); $('intro').hidden = false; $('gear').hidden = false; state.mode = params.has('play') ? 'play' : 'intro'; if (state.mode === 'play') { $('intro').hidden = true; $('dial').hidden = !(MOBILE || 'ontouchstart' in window); } }, 350);
-  window.__sunwell = { pipe, player, camera, state, goto, view, world, THREE, free: () => { freeCam = null; }, walk, setShot, toggleFly };
+  window.__sunwell = { pipe, player, camera, state, goto, view, world, THREE, free: () => { freeCam = null; }, walk, setShot, toggleFly, board, alight, air: () => flight };
 }
 function fail(msg) { window.__swLog?.('FAIL ' + msg); $('loading').textContent = msg; }
 function goto(i) { const p = places[i] || places[0]; if (!p) return; state.place = i; freeCam = null; shot = null; fly = null; document.body.classList.remove('cine'); player.place(p.at[0], p.at[1], ...p.look, p.y ?? 0.3); $('place').textContent = p.name; }
@@ -88,6 +88,7 @@ function resize() {
   const cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
   camera.aspect = cw / ch; camera.fov = freeCam?.fov || lensFov(cw / ch); camera.updateProjectionMatrix();
   pipe.resize(cw, ch, q.scale * state.adapt);
+  if (flight) flight.resize(canvas.clientWidth, canvas.clientHeight, lensFov(cw / ch));
   $('stat').textContent = `${pipe.w} × ${pipe.h} · ${state.quality[0].toUpperCase() + state.quality.slice(1)}${pipe.opts.hdr ? ' · HDR' : ''}`;
 }
 
@@ -104,6 +105,20 @@ async function setupHdr() {
 // ---- input ------------------------------------------------------------------------------
 const keys = new Set(); let lookX = 0, lookY = 0;
 const touch = { move: null, look: null, f: 0, s: 0, up: 0 };
+// the second experience: in the flyer and out over the desert (src/flight.js, loaded when first boarded)
+let flight = null, boarding = false; const FLYER = [-3.2, 1.4];
+async function board() {
+  if (flight || boarding) return; boarding = true; setShot(-1); fly = null;
+  const veil = $('veil'), say = (t) => { $('veiltext').textContent = t; }; say('Boarding'); veil.classList.add('on');
+  try {
+    await new Promise((r) => setTimeout(r, 650));
+    const m = await import('./flight.js'), air = $('air'); air.hidden = false;
+    flight = await m.createFlight({ canvas: air, mobile: MOBILE, onProgress: (p, t) => say(t) });
+    document.body.classList.add('flying'); resize(); $('place').textContent = '';
+  } catch (e) { console.error(e); say('The flyer would not start'); $('air').hidden = true; flight = null; await new Promise((r) => setTimeout(r, 1800)); }
+  veil.classList.remove('on'); boarding = false;
+}
+function alight() { if (!flight) return; flight.dispose(); flight = null; $('air').hidden = true; document.body.classList.remove('flying'); $('fhud').textContent = ''; resize(); }
 // lenses, as focal lengths on a full 35 mm frame
 const LENSES = [14, 18, 24, 35, 50, 85, 135]; let lens = 1;
 const lensFov = (aspect) => 2 * Math.atan(12 / LENSES[lens] * (aspect < 1 ? 1.45 : 1)) * 180 / Math.PI;
@@ -133,11 +148,13 @@ function ui() {
   $('ev').oninput = (e) => { pipe.opts.ev = +e.target.value; $('evv').textContent = (+e.target.value > 0 ? '+' : '') + (+e.target.value).toFixed(1).replace('.0', '') + ' EV'; };
   for (const bt of document.querySelectorAll('button[data-shot]')) bt.onclick = () => { const i = +bt.dataset.shot; explore(); setShot(i); };
   $('drone').onclick = () => { explore(); if (!fly) toggleFly(); };
+  $('board').onclick = () => { explore(); board(); }; $('boardchip').onclick = () => { explore(); board(); };
+  $('alight').onclick = () => { alight(); explore(); }; $('outside').onclick = () => { flight?.toggleView(); explore(); };
   for (const bt of document.querySelectorAll('button[data-lens]')) bt.onclick = () => { if (shot) setShot(-1); setLens(+bt.dataset.lens); };
   $('lensring').onclick = () => { if (shot) setShot(-1); setLens(lens + 1); };
   // the two rings on the left lift and lower the eye; lifting leaves the ground, lowering to the floor sets you back on your feet
   for (const [id, dir] of [['rise', 1], ['sink', -1]]) { const el = $(id), off = () => { if (touch.up === dir) touch.up = 0; el.classList.remove('on'); };
-    el.addEventListener('pointerdown', (e) => { if (state.mode !== 'play') return; e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ } if (shot) setShot(-1); if (!fly && dir > 0) toggleFly(); touch.up = dir; el.classList.add('on'); });
+    el.addEventListener('pointerdown', (e) => { if (state.mode !== 'play') return; e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ } if (shot) setShot(-1); if (!flight && !fly && dir > 0) toggleFly(); touch.up = dir; el.classList.add('on'); });
     el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off); }
   $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; pipe.setQuality(QUALITY[state.quality]); resize(); };
   $('shafts').onchange = (e) => { pipe.q.vol = e.target.checked; };
@@ -154,6 +171,8 @@ function ui() {
     if (state.mode === 'intro' && (k === 'Enter' || k === 'Space')) { explore(); e.preventDefault(); return; }
     if (k === 'Escape') { if (state.mode === 'pause') explore(); else if (state.mode === 'play') setMode('pause'); return; }
     if (state.mode !== 'play') return;
+    if (flight) { if (k === 'KeyB') { alight(); return; } if (k === 'KeyC') { flight.toggleView(); return; } if (k === 'BracketRight' || k === 'BracketLeft') { setLens(lens + (k === 'BracketRight' ? 1 : -1)); return; } keys.add(k); if (k.startsWith('Arrow') || k === 'Space') e.preventDefault(); return; }
+    if (k === 'KeyE' && !fly && !freeCam && Math.hypot(player.x - FLYER[0], player.z - FLYER[1]) < 14) { board(); return; }
     if (/^Digit[1-4]$/.test(k)) { setShot(+k.slice(5) - 1); return; }
     if (k === 'Digit0' || (shot && /^(Key[WASD]|Space)$/.test(k))) setShot(-1);
     if (k === 'KeyV') { toggleFly(); return; }
@@ -207,13 +226,19 @@ function frame(t) {
     const ls = Math.min(1, camera.fov / 60); inp.dyaw = -lookX * 0.00215 * ls + (k('ArrowLeft') - k('ArrowRight')) * 1.7 * dt; inp.dpitch = -lookY * 0.00215 * ls + (k('ArrowUp') - k('ArrowDown')) * 1.2 * dt;
   } else if (state.mode === 'intro') { inp.dyaw = Math.sin(t * 0.00017) * 0.00022; }
   lookX = lookY = 0;
+  if (flight) {   // in the flyer: the same controls, another world
+    const z = !play, o = flight.frame(dt, { f: z ? 0 : inp.f, s: z ? 0 : inp.s, up: z ? 0 : (keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0) + touch.up, run: inp.run, dx: -inp.dyaw, dy: -inp.dpitch });
+    if ((frame.n = (frame.n || 0) + 1) % 6 === 0) $('fhud').textContent = Math.round(Math.max(0, o.alt)) + ' m  ·  ' + Math.round(o.speed * 3.6) + ' km/h';
+    return;
+  }
+  $('board').hidden = !(play && !fly && !freeCam && !boarding && Math.hypot(player.x - FLYER[0], player.z - FLYER[1]) < 14);
   if (fly) { const f = inp.f, st = inp.s; inp.f = 0; inp.s = 0; player.update(dt, inp); inp.f = f; inp.s = st; } else player.update(dt, inp);
   if (fly) {   // drone: the same look, free of the floor
     const sp = (inp.run ? 22 : 9) * (inp.crouch ? 0.3 : 1), cy = Math.cos(player.sYaw), sy = Math.sin(player.sYaw), cp = Math.cos(player.sPitch), spt = Math.sin(player.sPitch);
     const up = (keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0) + touch.up;
     const want = new THREE.Vector3((-sy * cp * inp.f + cy * inp.s) * sp, (spt * inp.f + up) * sp, (-cy * cp * inp.f - sy * inp.s) * sp);
     fly.v.lerp(want, 1 - Math.exp(-dt * 3.5)); fly.p.addScaledVector(fly.v, dt);
-    const r = Math.hypot(fly.p.x, fly.p.z), y = fly.p.y, lim = y > 17.5 ? (y > 46 ? 180 : 36) : 88.2; if (r > lim) { fly.p.x *= lim / r; fly.p.z *= lim / r; }
+    const r = Math.hypot(fly.p.x, fly.p.z), y = fly.p.y, lim = y > 17.5 ? (y > 39 ? 180 : 36) : 88.2; if (r > lim) { fly.p.x *= lim / r; fly.p.z *= lim / r; }
     fly.p.y = Math.max(0.4, Math.min(r > 36.5 ? Math.max(16.4, Math.min(y, 16.4)) : 140, fly.p.y));
     camera.position.copy(fly.p); camera.rotation.set(player.sPitch, player.sYaw, 0);
     if (touch.up < 0 && fly.p.y < 2.0 && Math.hypot(fly.p.x, fly.p.z) < 86) { const p = fly.p.clone(), yw = player.sYaw; fly = null; player.place(p.x, p.z, p.x - Math.sin(yw) * 10, 1.6, p.z - Math.cos(yw) * 10); }   // lowered to the floor: back on foot

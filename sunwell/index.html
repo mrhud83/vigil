@@ -68,6 +68,16 @@
   @keyframes up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
   .sheet { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 1.25fr 1fr 1fr auto; gap: 26px 46px; align-items: start; }
   .sheet h2 { font-size: 10px; font-weight: 400; letter-spacing: .34em; text-transform: uppercase; color: var(--faint); margin-bottom: 12px; }
+  #air { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; pointer-events: none; }
+  #air[hidden] { display: none; }
+  #veil { position: absolute; inset: 0; z-index: 8; background: #0b0907; opacity: 0; pointer-events: none; transition: opacity .6s; display: grid; place-items: center; }
+  #veil.on { opacity: 1; pointer-events: auto; }
+  #veiltext { font-size: 11px; letter-spacing: .34em; text-transform: uppercase; color: var(--sand); opacity: .8; }
+  #board { position: absolute; z-index: 5; left: 50%; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); height: 40px; padding: 0 20px 0 14px; border-radius: 20px; border: 1px solid rgba(239, 228, 204, .38); background: rgba(11, 9, 7, .28); color: var(--sand); font-size: 11px; letter-spacing: .28em; text-transform: uppercase; display: flex; align-items: center; gap: 12px; }
+  #board[hidden] { display: none; }
+  #board::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--sand); }
+  #fhud { position: absolute; z-index: 5; left: 50%; top: 22px; transform: translateX(-50%); font-size: 10.5px; letter-spacing: .3em; text-transform: uppercase; color: var(--sand); opacity: .62; pointer-events: none; white-space: nowrap; }
+  .onair { display: none; } body.flying .onair { display: inline-block; } body.flying .onfoot, body.flying #views { display: none; }
   #views, .modes, #lenses { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { height: 34px; min-width: 34px; padding: 0 13px; border-radius: 17px; border: 1px solid var(--hair); color: var(--dim); transition: all .2s; white-space: nowrap; }
   .chip:hover { border-color: var(--sand); color: var(--sand); }
@@ -151,7 +161,7 @@
         <h2 style="margin-top:20px">Lens</h2>
         <div id="lenses"><button class="chip" data-lens="0">14</button><button class="chip" data-lens="1">18</button><button class="chip" data-lens="2">24</button><button class="chip" data-lens="3">35</button><button class="chip" data-lens="4">50</button><button class="chip" data-lens="5">85</button><button class="chip" data-lens="6">135</button></div>
         <h2 style="margin-top:20px">Move as</h2>
-        <div class="modes"><button class="chip" data-shot="-1" id="afoot">On foot</button><button class="chip" id="drone">Drone</button></div>
+        <div class="modes"><button class="chip onfoot" data-shot="-1" id="afoot">On foot</button><button class="chip onfoot" id="drone">Drone</button><button class="chip onfoot" id="boardchip">Fly the flyer</button><button class="chip onair" id="outside">Seat / outside</button><button class="chip onair" id="alight">Back to the hall</button></div>
       </section>
       <section>
         <h2>Light</h2>
@@ -172,10 +182,14 @@
         <button class="text" id="restart">Back to the start</button>
         <button id="close" aria-label="Close"></button>
       </div>
-      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>1 – 4 composed views · 0 on foot · V drone (Space up, Q down) · [ ] lens · F full screen</span></p>
+      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>1 – 4 composed views · 0 on foot · V drone (Space up, Q down) · [ ] lens · F full screen</span><span>E by the flyer boards it · in the air: same keys, Shift for speed, C seat or outside, B back to the hall</span></p>
     </div>
   </aside>
 
+  <canvas id="air" hidden></canvas>
+  <div id="veil"><span id="veiltext"></span></div>
+  <button id="board" hidden>Board<span class="keys" style="opacity:.55"> E</span></button>
+  <div id="fhud" aria-hidden="true"></div>
   <div id="dial" hidden aria-hidden="true"><i id="knob"></i></div>
   <div id="lift" hidden><button id="rise" aria-label="Rise"></button><button id="sink" aria-label="Descend"></button></div>
   <button id="lensring" aria-label="Next lens"></button>

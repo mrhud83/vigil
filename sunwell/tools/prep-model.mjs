@@ -29,6 +29,9 @@ export const ASSETS = [
   // world/exterior.js sets them at many times that, as cliffs.
   { id: 'namaqualand_cliff_01', kind: 'rock', tris: 17000, px: 2048, yaw: 0, desc: 'cliff face of bedded, rounded rock', url: PH('namaqualand_cliff_01') },
   { id: 'namaqualand_cliff_02', kind: 'rock', tris: 24000, px: 2048, yaw: 0, desc: 'long cliff of stacked boulders and ledges', url: PH('namaqualand_cliff_02') },
+  // sea cliffs scanned in long strips (Poly Haven, CC0): real cliff faces 87 m and 92 m long, used many times larger as the canyon wall
+  { id: 'coastal_cliff_04', kind: 'rock', tris: 60000, px: 4096, yaw: 0, desc: 'cliff face 87 m long and 24 m high', url: PH('coastal_cliff_04') },
+  { id: 'coastal_cliff_01', kind: 'rock', tris: 30000, px: 2048, yaw: 0, desc: 'lower cliff strip 92 m long', url: PH('coastal_cliff_01') },
   { id: 'namaqualand_boulder_02', kind: 'rock', tris: 3500, px: 1024, yaw: 0, desc: 'low rounded boulder mass', url: PH('namaqualand_boulder_02') },
   { id: 'namaqualand_boulder_03', kind: 'rock', tris: 3500, px: 1024, yaw: 0, desc: 'tall split boulder', url: PH('namaqualand_boulder_03') },
   { id: 'namaqualand_boulder_06', kind: 'rock', tris: 3500, px: 1024, yaw: 0, desc: 'upright rounded boulder', url: PH('namaqualand_boulder_06') },

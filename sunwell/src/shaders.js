@@ -233,7 +233,7 @@ void main(){
   vec3 Vv = cameraPosition - vP; float dist = length(Vv); vec3 V = Vv / dist;
   vec2 uv = mdl ? vUv : vUv / uRep[layer];
   // ---- masonry: every block and slab is its own piece (own stretch of the photograph, own tone), with a real joint between
-  float jt = uJoint[layer], jm = 0.0, jtone = 0.5, jdist = 1.0; vec3 jtilt = vec3(0.0); vec2 jid = vec2(0.0), joff = vec2(0.0);
+  float jt = mdl ? 0.0 : uJoint[layer], jm = 0.0, jtone = 0.5, jdist = 1.0; vec3 jtilt = vec3(0.0); vec2 jid = vec2(0.0), joff = vec2(0.0);
   float rxz = length(vP.xz); vec3 rad = vec3(vP.x, 0.0, vP.z) / max(rxz, 1e-3), tan_ = vec3(-rad.z, 0.0, rad.x);
   if (jt > 0.5) {
     vec4 jb; vec3 Tu, Tv; float hw = 0.008;
@@ -278,6 +278,16 @@ void main(){
     ar = textureGrad(uModelA, mu, mgx, mgy); vec4 mn = textureGrad(uModelN, mu, mgx, mgy);
     nh = vec4(mn.rg, 0.5, mn.a); mMetal = mn.b;
     ar.rgb *= 0.88 + 0.24 * (m1.r * 0.6 + m2.g * 0.4);   // a whisper of world tone so it sits in the same weather
+    // a scan set many times larger than life runs out of texels: real rock grain in world space carries the surface between them
+    vec3 gA = texture(uTexA, vec3(mp / 7.0, ${fl(MAT.ROCK)})).rgb, gB = texture(uTexA, vec3(mp / 1.9 + 0.43, ${fl(MAT.ROCK)})).rgb, gM = textureLod(uTexA, vec3(mp / 7.0, ${fl(MAT.ROCK)}), 9.0).rgb;
+    float gk = dot(gA, vec3(0.333)) / max(dot(gM, vec3(0.333)), 0.02), gk2 = dot(gB, vec3(0.333)) / max(dot(gM, vec3(0.333)), 0.02);
+    ar.rgb *= mix(1.0, gk, 0.42) * mix(1.0, gk2, 0.30 * (1.0 - smoothstep(30.0, 140.0, dist)));
+    vec4 gN = texture(uTexN, vec3(mp / 7.0, ${fl(MAT.ROCK)})); nh.rg = clamp(nh.rg + (gN.rg - 0.5) * 0.55, 0.0, 1.0);
+    // desert varnish: dark mineral streaks run down the steep faces of the cliff, broad ones and fine ones, never on ledges
+    if (vP.y > ${fl(H.Y_TOP + 2.0)}) { float along = dot(vP.xz, vec2(-Ng.z, Ng.x)) + vP.y * 0.04;
+      float v1 = texture(uNoise, vec2(along * 0.011, vP.y * 0.0011 + 0.3)).r, v2 = texture(uNoise, vec2(along * 0.047 + 0.5, vP.y * 0.004)).g, v3 = texture(uNoise, vec2(along * 0.19, vP.y * 0.012 + 0.7)).b;
+      float steep = 1.0 - smoothstep(0.35, 0.75, abs(Ng.y)), vs = smoothstep(0.48, 0.80, v1 * 0.5 + v2 * 0.32 + v3 * 0.18 + m1.b * 0.12);
+      ar.rgb *= mix(vec3(1.0), vec3(0.62, 0.56, 0.50), vs * steep * 0.85); ar.rgb *= 1.0 + 0.10 * (v2 - 0.5) * steep; }
   } else {
     ar = textureGrad(uTexA, vec3(uv, fl), gx, gy); nh = textureGrad(uTexN, vec3(uv, fl), gx, gy);
     // ---- break up the tiling: a much larger copy of the same layer drifts the value, world noise drifts the tone
@@ -293,9 +303,9 @@ void main(){
   // ---- weathering in world space: scour streaks down the walls, pale dust thrown up at their foot
   float wallish = step(abs(Ng.y), 0.5), upf = smoothstep(0.6, 0.95, Ng.y);
   float streak = texture(uNoise, vec2(atan(vP.z, vP.x) * rxz * 0.55, vP.y * 0.035)).r;
-  float leak = wallish * smoothstep(0.50, 0.82, streak * 0.75 + m1.g * 0.45) * (uJoint[layer] > 0.5 ? 1.0 : 0.0);
+  float leak = wallish * smoothstep(0.50, 0.82, streak * 0.75 + m1.g * 0.45) * (jt > 0.5 ? 1.0 : 0.0);
   albedo *= 1.0 - 0.30 * leak;
-  float foot = wallish * (1.0 - smoothstep(0.0, 1.5, vP.y - ${fl(H.Y_FLOOR)})) * (0.35 + 0.9 * m2.b) * step(vP.y, 6.0) * step(0.5, uJoint[layer]);
+  float foot = wallish * (1.0 - smoothstep(0.0, 1.5, vP.y - ${fl(H.Y_FLOOR)})) * (0.35 + 0.9 * m2.b) * step(vP.y, 6.0) * step(0.5, jt);
   albedo = mix(albedo, vec3(0.50, 0.42, 0.30) * (0.8 + 0.4 * m3.g), min(0.55, foot * 0.6));
   albedo *= 1.0 - 0.55 * jm * (1.0 - upf);  rough = mix(rough, 0.95, jm);
   // ---- close-up detail: the layer's own relief again at a finer scale
@@ -379,7 +389,7 @@ void main(){
   if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(vP, Lf); float nl = max(dot(N, Lf), 0.0); col += (diffC / PI + specGGX(N, V, Lf, rough, F0)) * f * nl; }
 #endif
   if (int(vMat + 0.5) == ${MAT.GLOW} && vTint.r > 1.93) col = vec3(1.0, vTint.g * 0.5, vTint.b * 0.5) * 1.6 * (0.55 + 0.45 * abs(normalize(vN).y * 0.5 + 0.5));   // a glowing surface (see GLOW_E)
-  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(1.9, 1.62, 1.22), (1.0 - exp(-dist * 0.0062)) * 0.62);   // open air: sunlit dust between the eye and the cliff
+  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(1.9, 1.62, 1.22), (1.0 - exp(-dist * 0.0055)) * 0.5);   // open air: sunlit dust between the eye and the cliff
   col = min(max(col, vec3(0.0)), vec3(2000.0)); outColor = vec4(col, 1.0);
 }
 `;
@@ -862,7 +872,7 @@ void main(){
   gl_PointSize = clamp(px, 1.0, 6.0);
   float tw = 0.65 + 0.35 * sin(uTime * (1.5 + 3.0 * k) + position.y * 400.0);
   vCol = (uSunE * sh * ph * 0.020 + vec3(0.0016, 0.0014, 0.0011)) * fade * tw * min(1.0, px * px) * vec3(1.0, 0.92, 0.78);
-  if (w.y > 45.5 || w.y < -0.4 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (w.y > 38.5 || w.y < -0.4 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;
 export const moteFrag = /* glsl */`

@@ -58,3 +58,12 @@ Newest first. One entry per lesson: date, the rule, the evidence (a frame, a mea
 - **Running: steady the head.** Scale stride sway down with speed instead of up, and cap the default body motion at about 0.7.
 - **Lenses** as focal lengths (14-135 mm on a 24 mm-high frame, fov = 2 atan(12/f)), look speed scaled by fov, a brief read-out on change.
 - **The image helper relied on a macOS tool**; on Linux use ImageMagick `convert` (BMP3 out, JPEG back).
+
+## 2026-12-14 (same project, fifth pass: rim correction, flight)
+
+- **A material rule keyed on "layer" silently applies to scanned models.** Scans drew with `layer = 0`, so the wall's masonry-joint shader cut brick-sized facets into the cliffs and darkened them. It looked like a normal-map or light-map fault and was neither. Any per-material shader feature must be switched off explicitly for model vertices.
+- **Read a section from the still course by course before modelling it**, and write the reading down: here, flat ceiling, low panelled band, smooth 20 m slope with two faint step rings, one plain sunlit band, two set-back courses with long raised bars, cliff close behind. Two earlier rims were built from an impression and both were wrong.
+- **A big smooth surface needs a jointless material.** A masonry-joint shader on a cove or ceiling reads as bathroom tile at distance.
+- **A second experience is cheapest as a second module with its own renderer and canvas** over the first, loaded on demand, sharing the builder and the scans. The baked hall cannot stretch to a 20 km desert; a small analytic stand-in of the hall is enough for the take-off.
+- **Endless terrain: one noise texture sampled identically on GPU and CPU** (same bilinear fetch in both), so collision, dust and scattered rock sit exactly on the drawn ground. Nested grid rings should overlap by two cells with a tiny per-level depth bias rather than rely on skirts.
+- **GLSL `smoothstep` with edge0 > edge1 is undefined**; write `1.0 - smoothstep(lo, hi, x)`.

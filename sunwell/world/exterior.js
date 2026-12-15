@@ -1,6 +1,6 @@
 // world/exterior.js — what is seen through the opening: the ground above, and the cliff that stands over it.
 export function exterior(b, lib) {
-  const { MAT, H, fbm, V } = lib, TAU = Math.PI * 2, YT = H.Y_TOP, R0 = H.TIERS[H.TIERS.length - 1][0] + 1.3;
+  const { MAT, H, fbm, V } = lib, TAU = Math.PI * 2, YT = H.Y_TOP, R0 = H.R_GROUND;
   b.lm(0).tess(60);
   const P = (r, a, y) => [r * Math.cos(a), y, r * Math.sin(a)];
   // the rim and the ground above: sand over rock, out to where it cannot be seen from below
@@ -55,17 +55,25 @@ export function exterior(b, lib) {
   // their scanned size. Each keeps its own photographed surface, so nothing repeats as a pattern; no two stand at the same
   // size, turn or height.
   {
-    const M = lib.models, Rr = lib.rng(31), TINT = [1.25, 1.2, 1.1];
+    b.tess(1);
+    const M = lib.models, Rr = lib.rng(31), TINT = [1.0, 0.92, 0.78];
     const face = (a) => Math.atan2(-Math.cos(a), -Math.sin(a));                                  // turn a model's front (+z) to the centre
     const set = (id, a, r, y, sc, turn = 0, tone = 1) => M.place(b, id, { at: P(r, a, y), yaw: face(a) + turn, scale: sc, tint: TINT.map((v) => Math.min(2, v * tone)), collide: false });
-    // the near wall: stacked rounded boulders 70-90 m high, their feet close behind the rim
-    [[-1.9, 13, 84], [-1.12, 16, 88], [-0.3, 18, 92], [0.52, 15.5, 87], [1.3, 17, 90], [2.05, 12.5, 84]].forEach(([da, sc, r], i) => set('namaqualand_cliff_01', mid + da, r + Rr() * 3, YT - 5 - Rr() * 4, [sc * (i % 2 ? -1 : 1), sc * (0.95 + Rr() * 0.25), sc], (Rr() - 0.5) * 0.35));
-    // crags and ledges standing over it
-    [[-1.5, 9.5, 118, 52], [-0.7, 11, 124, 62], [0.1, 10.5, 126, 70], [0.9, 11.5, 122, 60], [1.7, 9.5, 118, 50]].forEach(([da, sc, r, up], i) => set('namaqualand_cliff_02', mid + da, r, YT + up, [sc * (i % 2 ? 1 : -1), sc * 1.3, sc], (Rr() - 0.5) * 0.25, 1.04));
-    // the heights behind, paler with distance
-    [[-1.25, 24, 170, 96], [-0.35, 28, 182, 118], [0.6, 26, 176, 108], [1.5, 23, 168, 92]].forEach(([da, sc, r, up], i) => set('namaqualand_cliff_01', mid + da, r, YT + up, [sc * (i % 2 ? 1 : -1), sc * 0.85, sc], (Rr() - 0.5) * 0.4, 1.08));
+    // The canyon wall is one real cliff: a sea cliff scanned in an 87 m strip, set nine and more times larger and stepped
+    // back in three benches so that it stands 250 m over the opening. Each bench is slid along its length and turned end
+    // for end, so no feature stands above itself. Lower strips of a second scan close the canyon round to either side.
+    const tang = (a, r, s) => { const p = P(r, a, 0); return [p[0] - Math.sin(a) * s, p[2] + Math.cos(a) * s]; };
+    const bench = (id, a, rFace, y, sc, slide, flip, tone, sy = 1) => { const depth = (id === 'coastal_cliff_04' ? 24.2 : 10.9) * sc, [x, z] = tang(a, rFace + depth / 2, slide);
+      M.place(b, id, { at: [x, y, z], yaw: face(a), scale: [sc * (flip ? -1 : 1), sc * sy, sc], tint: TINT.map((v) => Math.min(2, v * tone)), collide: false }); };
+    bench('coastal_cliff_04', mid, 96, YT - 9, 9.5, -40, false, 1.0, 1.1);
+    bench('coastal_cliff_04', mid + 0.06, 150, YT + 84, 10.5, 210, true, 1.05, 1.15);
+    bench('coastal_cliff_04', mid - 0.05, 214, YT + 186, 12, -260, false, 1.1, 1.1);
+    bench('coastal_cliff_01', mid + 1.75, 104, YT - 8, 10, 60, false, 1.0);
+    bench('coastal_cliff_01', mid - 1.75, 108, YT - 8, 11, -90, true, 1.0);
+    bench('coastal_cliff_01', mid + 1.8, 170, YT + 80, 12, -150, true, 1.06);
+    bench('coastal_cliff_01', mid - 1.8, 176, YT + 90, 12.5, 180, false, 1.06);
     // boulders shed onto the ground above the rim
-    for (let i = 0; i < 16; i++) { const a = mid + (Rr() - 0.5) * 3.8, r = R0 + 5 + Rr() * 16, big = Rr() < 0.3, id = i % 3 === 0 ? 'namaqualand_boulder_06' : i % 3 === 1 ? 'namaqualand_boulder_03' : 'namaqualand_boulder_02';
+    for (let i = 0; i < 12; i++) { const a = mid + (Rr() - 0.5) * 3.2, r = R0 + 12 + Rr() * 30, big = Rr() < 0.25, id = i % 3 === 0 ? 'namaqualand_boulder_06' : i % 3 === 1 ? 'namaqualand_boulder_03' : 'namaqualand_boulder_02';
       M.place(b, id, { at: P(r, a, YT - 0.3), yaw: Rr() * TAU, scale: (big ? 4.5 : 1.6) + Rr() * 2.2, tint: TINT, sink: 0.2, collide: false }); }
   }
   b.tess(1);

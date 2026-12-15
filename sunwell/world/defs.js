@@ -36,8 +36,10 @@ export const H = {
   Y_FOOT: 19.8, Y_RIM: 28.2,   // the cove starts above a low panelled fascia and ends at the sharp rim of the opening
   R_T2: 76, Y_T2: 17.7,   // the outer ring of the ceiling sits a little higher
   BAYS: 48,          // structural bays round the wall, a pilaster on each line
-  TIERS: [[38.0, 28.2, 34.0], [40.4, 34.0, 39.6], [43.4, 39.6, 44.6]],   // the shaft above the rim: a panelled fascia, then courses of great blocks stepping back (radius, y0, y1)
-  Y_TOP: 44.6,       // the ground above
+  LEAN: 0.6,         // the courses of the shaft lean back as they rise (metres out per metre up), a funnel open to the sky: this is why they take the sun so fully
+  R_GROUND: 46.3,    // where the ground above begins
+  TIERS: [[38.0, 28.2, 30.9], [40.3, 30.9, 34.3], [43.2, 34.3, 37.3]],   // the shaft above the rim: a plain sunlit band, then two courses set back, each with long raised bars (radius, y0, y1)
+  Y_TOP: 37.3,       // the ground above
   BAY: { w: 11.4, h: 9.2, d: 15 },   // the four dark bays on the axes: half width, clear height, depth
   EYE: 1.66,
 };

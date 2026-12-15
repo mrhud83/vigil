@@ -4,7 +4,7 @@ import { thopter } from '../thopter.js';
 import { dressing } from '../dressing.js';
 import { exterior } from '../exterior.js';
 
-export const zone = { name: 'hall', bounds: [-107, -0.45, -107, 107, 44.6, 107], probe: [3, 4.2, 9], fog: 1 };
+export const zone = { name: 'hall', bounds: [-107, -0.45, -107, 107, 37.3, 107], probe: [3, 4.2, 9], fog: 1 };
 
 const TAU = Math.PI * 2;
 const P = (r, a, y) => [r * Math.cos(a), y, r * Math.sin(a)];
@@ -119,6 +119,7 @@ export function build(b, lib) {
   // One course of stone round the opening: long panels let into the face between piers, and blocks that stand proud of it.
   // Returns how far each facet stands forward of the course's own radius.
   const course = (r, y0, y1, o) => {
+    const lean = o.lean || 0, Q = (rr, a, y) => P(rr + lean * (y - y0), a, y), wallQ = (rr, ya, yc, a0, a1) => b.quad(Q(rr, a0, ya), Q(rr, a1, ya), Q(rr, a1, yc), Q(rr, a0, yc), [[a0 * rr, ya], [a1 * rr, ya], [a1 * rr, yc], [a0 * rr, yc]]);
     const off = new Float32Array(ND), panel = new Uint8Array(ND);
     { let n = Math.floor(R() * 6); const end = n + ND;
       while (n < end) { n += o.gap; const len = o.len[0] + Math.floor(R() * o.len[1]), t = R(), pr = t < o.proud ? -(o.depth[0] + R() * o.depth[1]) : 0, pn = t >= o.proud && t < o.proud + o.panels ? 1 : 0;
@@ -129,15 +130,16 @@ export function build(b, lib) {
       const a0 = f * dd, a1 = a0 + dd, rf = r + off[f];
       b.mat(o.mat ?? MAT.SMOOTH).lm(5);
       if (panel[f]) {
-        ringWall(b, rf, y0, yb, a0, a1, 1); ringWall(b, rf + REC, yb, yt, a0, a1, 1); ringWall(b, rf, yt, y1, a0, a1, 1);
-        b.lm(0); b.quad(P(rf, a0, yb), P(rf, a1, yb), P(rf + REC, a1, yb), P(rf + REC, a0, yb));                       // sill
-        b.quad(P(rf, a0, yt), P(rf + REC, a0, yt), P(rf + REC, a1, yt), P(rf, a1, yt));                                  // head
-      } else ringWall(b, rf, y0, y1, a0, a1, 1);
-      if (o.ledge) { b.lm(4); b.quad(P(rf, a0, y1), P(rf, a1, y1), P(o.ledge, a1, y1), P(o.ledge, a0, y1)); }          // ledge on top
-      if (o.under && off[f] < 0) { b.lm(0); b.quad(P(rf, a0, y0), P(r + 0.05, a0, y0), P(r + 0.05, a1, y0), P(rf, a1, y0)); }   // underside of a proud block
+        wallQ(rf, y0, yb, a0, a1); wallQ(rf + REC, yb, yt, a0, a1); wallQ(rf, yt, y1, a0, a1);
+        b.lm(0);
+        if (REC > 0) { b.quad(Q(rf, a0, yb), Q(rf, a1, yb), Q(rf + REC, a1, yb), Q(rf + REC, a0, yb)); b.quad(Q(rf, a0, yt), Q(rf + REC, a0, yt), Q(rf + REC, a1, yt), Q(rf, a1, yt)); }   // let in: sill and head
+        else { b.quad(Q(rf, a0, yb), Q(rf + REC, a0, yb), Q(rf + REC, a1, yb), Q(rf, a1, yb)); b.quad(Q(rf, a0, yt), Q(rf, a1, yt), Q(rf + REC, a1, yt), Q(rf + REC, a0, yt)); }          // standing proud: underside and top
+      } else wallQ(rf, y0, y1, a0, a1);
+      if (o.ledge) { b.lm(4); b.quad(Q(rf, a0, y1), Q(rf, a1, y1), P(o.ledge, a1, y1), P(o.ledge, a0, y1)); }          // ledge on top
+      if (o.under && off[f] < 0) { b.lm(0); b.quad(Q(rf, a0, y0), Q(r + 0.05, a0, y0), Q(r + 0.05, a1, y0), Q(rf, a1, y0)); }   // underside of a proud block
       b.lm(0);                                                 // return faces where this facet and the one before stand at different depths
       bands.forEach(([ya, yc], bd) => { const prev = rad(f - 1, bd), cur = rad(f, bd); if (Math.abs(prev - cur) < 0.01) return; const lo = Math.min(prev, cur), hi = Math.max(prev, cur);
-        if (prev > cur) b.quad(P(hi, a0, ya), P(lo, a0, ya), P(lo, a0, yc), P(hi, a0, yc)); else b.quad(P(lo, a0, ya), P(hi, a0, ya), P(hi, a0, yc), P(lo, a0, yc)); });
+        if (prev > cur) b.quad(Q(hi, a0, ya), Q(lo, a0, ya), Q(lo, a0, yc), Q(hi, a0, yc)); else b.quad(Q(lo, a0, ya), Q(hi, a0, ya), Q(hi, a0, yc), Q(lo, a0, yc)); });
     }
     return off;
   };
@@ -148,18 +150,19 @@ export function build(b, lib) {
   // the cove: flat where it leaves the fascia, steepening to the rim
   {
     const NC = 14, TH = 0.8, W = H.R_T1 - H.R_OC, HC = H.Y_RIM - H.Y_FOOT, sn = Math.sin(TH), cs = 1 - Math.cos(TH);
-    const prof = []; for (let k = 0; k <= NC; k++) { const th = TH * k / NC; prof.push([H.R_T1 - W * Math.sin(th) / sn, H.Y_FOOT + HC * (1 - Math.cos(th)) / cs]); }
+    const RISE = 0.32, HS = HC - 2 * RISE, prof = [];                    // two shallow rings step the slope, as cast in three pours
+    for (let k = 0; k <= NC; k++) { const th = TH * k / NC, up = RISE * ((k > 5 ? 1 : 0) + (k > 10 ? 1 : 0)), pt = [H.R_T1 - W * Math.sin(th) / sn, H.Y_FOOT + HS * (1 - Math.cos(th)) / cs + up]; if (k === 6 || k === 11) prof.push([pt[0], pt[1] - RISE]); prof.push(pt); }
     b.mat(MAT.SMOOTH).lm(3);
-    for (let k = 0; k < NC; k++) { const [ro, yo] = prof[k], [ri, yi] = prof[k + 1];
+    for (let k = 0; k + 1 < prof.length; k++) { const [ro, yo] = prof[k], [ri, yi] = prof[k + 1];
       for (let f = 0; f < ND; f += 2) { const a0 = f * dd, a1 = a0 + 2 * dd; b.quad(P(ri, a1, yi), P(ri, a0, yi), P(ro, a0, yo), P(ro, a1, yo), [[a1 * ri, k + 1], [a0 * ri, k + 1], [a0 * ro, k], [a1 * ro, k]]); } }
   }
   // ---- the shaft above the rim ------------------------------------------------------------------
-  // A sunlit fascia with long slots, then courses of great blocks set back and forward of one another up to the ground.
+  // A plain sunlit band at the rim, then two courses set back, each with long bars standing proud, up to the ground.
   H.TIERS.forEach(([r, y0, y1], k) => {
     b.tint(1.3, 1.28, 1.24);                                // the stone out in the weather is bleached paler than the hall
-    const last = k + 1 === H.TIERS.length, ledge = (last ? r + 1.3 : H.TIERS[k + 1][0]) + 0.05;
-    if (k === 0) course(r, y0, y1, { gap: 1, len: [9, 12], proud: 0.12, panels: 0.7, depth: [0.4, 0], rec: 0.5, fb: 2.3, ft: 2.2, ledge, under: true });
-    else course(r, y0, y1, { gap: 0, len: [7, 16], proud: 0.5, panels: 0.3, depth: [0.5, k === 1 ? 1.5 : 2.0], rec: 0.55, fb: 1.6, ft: 2.4, ledge, under: false });
+    const last = k + 1 === H.TIERS.length, ledge = (last ? H.R_GROUND : H.TIERS[k + 1][0]) + 0.05, lean = H.LEAN;
+    if (k === 0) course(r, y0, y1, { gap: 0, len: [14, 20], proud: 0.14, panels: 0, depth: [0.25, 0.15], rec: 0.3, fb: 1, ft: 1, ledge, lean, under: true });          // the plain band at the rim
+    else course(r, y0, y1, { gap: 1, len: [10, 16], proud: 0.16, panels: 0.72, depth: [0.35, 0.5], rec: -0.32, fb: k === 1 ? 1.55 : 1.15, ft: k === 1 ? 1.3 : 1.3, ledge, lean, under: false });   // long bars standing proud of the face
   });
   b.tint(1);
 
