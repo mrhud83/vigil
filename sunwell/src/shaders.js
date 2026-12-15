@@ -63,6 +63,28 @@ float shadow1(vec3 P){
   if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) return 1.0;
   return texture(uShadow, vec3(s.xy, s.z - 0.06 / uShadowP.z));
 }
+// Continuous five-texel tent, evaluated with nine bilinear depth comparisons.
+void tentAxis(float f, out vec3 w, out vec3 offset){
+  w = vec3(4.0 - 3.0*f, 7.0, 1.0 + 3.0*f);
+  offset = vec3(-2.0, 0.0, 2.0) + vec3(3.0 - 2.0*f, 3.0 + f, f) / w;
+}
+float floorShadow(vec3 s, float bias){
+  vec2 pixel = s.xy / uShadowT + 0.5;
+  vec2 base = (floor(pixel) - 0.5) * uShadowT;
+  vec3 wx, wy, dx, dy;
+  tentAxis(fract(pixel.x), wx, dx);
+  tentAxis(fract(pixel.y), wy, dy);
+  // The receiver is a horizontal plane. Compare at its depth under each tap.
+  vec3 X = uShadowM[0].xyz, Z = uShadowM[2].xyz;
+  vec3 plane = cross(X, Z);
+  vec2 slope = -plane.xy / plane.z;
+  float sum = 0.0;
+  for(int j=0; j<3; ++j) for(int i=0; i<3; ++i){
+    vec2 uv = base + vec2(dx[i], dy[j]) * uShadowT;
+    sum += wx[i] * wy[j] * texture(uShadow, vec3(uv, s.z + dot(slope, uv - s.xy) - bias));
+  }
+  return sum / 144.0;
+}
 float sunShadow(vec3 P, vec3 N, float noise){
   float ndl = sat(dot(N, uSunDir));
   vec3 s = (uShadowM * vec4(P + N * (0.018 + 0.05 * (1.0 - ndl)), 1.0)).xyz;
@@ -75,6 +97,7 @@ float sunShadow(vec3 P, vec3 N, float noise){
     float texelMetres = length(uShadowT * uShadowP.xy);
     float slope = sqrt(max(0.0, 1.0 - ndl * ndl)) / max(ndl, 0.2);
     bias += texelMetres * slope / uShadowP.z;
+    if (N.y > 0.9999 && P.y < 0.05) return floorShadow(s, bias);
   }
   vec2 inv = 1.0 / uShadowP.xy; float srm = uShadowP.w * 26.0, bd = 0.0, bn = 0.0;   // search radius in metres
   for (int i = 0; i < 8; i++) { float d = texture(uShadowD, s.xy + vogel(i, 8, phi) * srm * inv).r; if (d < s.z - bias) { bd += d; bn += 1.0; } }

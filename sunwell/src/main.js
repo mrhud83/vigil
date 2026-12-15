@@ -12,7 +12,7 @@ const MOBILE = params.has('mobile') || (matchMedia('(pointer: coarse)').matches 
 const QUALITY = {
   mobile: { scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, refl: false, msaa: 0, tex: 512, decal: 2048 },
   performance: { scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, refl: false, msaa: 0, tex: 512 },
-  balanced: { scale: 0.80, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 20, reflScale: 0.25, refl: false, msaa: 0, tex: 1024 },
+  balanced: { scale: 0.80, dpr: 1.5, shadowTaps: 8, shadowSize: 3072, aoTaps: 6, volSteps: 20, reflScale: 0.25, refl: false, msaa: 0, tex: 1024 },
   native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 48, reflScale: 0.75, probeSize: 512, refl: true, msaa: 4, tex: 1024 },
   ultra: { scale: 1, dpr: 2, shadowTaps: 24, shadowSize: 8192, aoTaps: 14, volSteps: 64, reflScale: 1.0, probeSize: 768, refl: true, msaa: 4, tex: 1024 },
 };
