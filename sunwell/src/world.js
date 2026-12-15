@@ -29,8 +29,33 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
     },
   });
   let raw = new Uint8Array(meta.bytes), o = 0;
-  const rd = source.pipeThrough(new DecompressionStream('gzip')).getReader();
-  for (;;) { const { done, value } = await rd.read(); if (done) break; if (o + value.length > raw.length) { const n = new Uint8Array(Math.max(raw.length * 2, o + value.length)); n.set(raw.subarray(0, o)); raw = n; } raw.set(value, o); o += value.length; }
+  // Additional, independently compressed geometry can share the original light maps and probes.
+  async function unpack(stream, offset, limit = Infinity) {
+    const reader = stream.pipeThrough(new DecompressionStream('gzip')).getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (offset + value.length > limit) throw new Error('Geometry pack exceeds its declared size');
+      if (offset + value.length > raw.length) {
+        const larger = new Uint8Array(Math.max(raw.length * 2, offset + value.length));
+        larger.set(raw); raw = larger;
+      }
+      raw.set(value, offset); offset += value.length;
+    }
+    return offset;
+  }
+  const packs = meta.geometryPacks || [];
+  o = await unpack(source, 0, packs[0]?.offset);
+  for (const pack of packs) {
+    if (pack.offset !== o || pack.bytes < 0 || o + pack.bytes > raw.length) throw new Error('Invalid geometry pack range');
+    o += pack.bytes;
+  }
+  await Promise.all(packs.map(async pack => {
+    const response = await fetch(dir + '/' + pack.file);
+    if (!response.ok) throw new Error('Missing geometry pack: ' + pack.file);
+    const end = pack.offset + pack.bytes;
+    if (await unpack(response.body, pack.offset, end) !== end) throw new Error('Incomplete geometry pack: ' + pack.file);
+  }));
   const buf = raw.buffer, groups = {};
   for (const g of meta.groups) {
     if (!g.verts) continue;
@@ -43,6 +68,7 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
     geo.setAttribute('aLight', new THREE.Float16BufferAttribute(new Uint16Array(buf, g.light, n * 4), 4));
     geo.setAttribute('aLdir', new THREE.BufferAttribute(new Int8Array(buf, g.ldir, n * 4), 4, true));
     geo.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, g.idx, g.tris * 3), 1));
+    geo.userData.materialGroup = g.materialGroup || g.name;
     geo.userData.ranges = g.ranges || [{ zone: 0, start: 0, count: g.tris * 3 }];
     geo.computeBoundingSphere(); geo.computeBoundingBox();
     groups[g.name] = geo;
@@ -75,4 +101,5 @@ async function loadModelImages(M) {
     return { d, n, arm, a };
   }));
 }
+
 

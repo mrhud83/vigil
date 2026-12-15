@@ -377,6 +377,19 @@ void main(){
     bool floorish = layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK};
     lvl += 0.22 * (1.0 - smoothstep(0.0, 7.0, abs(rxz - ${fl(H.STEPS[0][0] + 2.0)})));                                   // sand carried off the disc lies thick round its edge
     sand = floorish ? smoothstep(0.44, 0.86, lvl + jm * 0.30) * 0.94 : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
+    if (layer == ${MAT.HULL} || layer == ${MAT.MACH}) {
+      // Wind cleans the broad panels; the shoulder casting shelters a band of fine dirt.
+      vec2 rel = vP.xz - vec2(-3.2, 1.4);
+      float side = abs(dot(rel, vec2(cos(-2.05), -sin(-2.05))));
+      float fore = dot(rel, vec2(sin(-2.05), cos(-2.05)));
+      float sheltered = (1.0 - smoothstep(0.10, 0.52, abs(side - 1.02)))
+                      * smoothstep(-2.4, -1.6, fore) * (1.0 - smoothstep(0.2, 0.85, fore))
+                      * smoothstep(2.5, 3.0, vP.y);
+      sand *= 0.22;
+      albedo *= 1.0 - sheltered * (0.13 + 0.12 * m2.r);
+      rough = mix(rough, 0.84, sheltered * 0.45);
+      if (layer == ${MAT.HULL} && vTint.b > vTint.r + 0.035) rough = mix(rough, 0.56, 0.55);
+    }
     if (landingStone) {
       float hollow = (0.5 - height) * 0.16;
       float deposit = 0.58 * tongues + 0.25 * m1.g + 0.17 * m2.r + hollow;
@@ -398,6 +411,16 @@ void main(){
       float rp = sin(q.x * 38.0 + texture(uNoise, q * 0.09).r * 14.0) * (1.0 - smoothstep(3.0, 16.0, dist));
       N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10); albedo *= 1.0 + 0.025 * rp;
     }
+  }
+  if (landingStone && distance(vP.xz, vec2(-3.2, 1.4)) < 4.4) {
+    // Compacted grains are slightly darker under each pad and relax beyond its rim.
+    vec2 rel = vP.xz - vec2(-3.2, 1.4);
+    vec2 local = mat2(cos(-2.05), sin(-2.05), -sin(-2.05), cos(-2.05)) * rel;
+    local.x = abs(local.x);
+    float radius = min(distance(local, vec2(2.3, 2.7)), distance(local, vec2(2.1, -2.5)));
+    float pressed = 1.0 - smoothstep(0.34, 0.43 + 0.025 * m3.r, radius);
+    albedo *= 1.0 - pressed * 0.17;
+    rough = mix(rough, 0.84, pressed);
   }
   float NdV = max(dot(N, V), 1e-3);
   float metal = mdl ? mMetal : uMetal[layer];
@@ -549,15 +572,21 @@ void main(){
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(cameraPosition - vP); float NdV = max(dot(N, V), 0.0);
   vec2 mp = vP.xz + vP.y * 0.7;
-  float dirt = sat(texture(uNoise, mp * 0.9).r * 0.8 + texture(uNoise, mp * 4.1).g * 0.4 - 0.42) * 0.6 + 0.10;
-  float F = 0.07 + 0.93 * pow(1.0 - NdV, 5.0);
+  float speck = texture(uNoise, mp * 2.3).r;
+  vec2 edge = min(vUv, 1.0 - vUv);
+  float seal = 1.0 - smoothstep(0.012, 0.13, min(edge.x, edge.y));
+  float sill = 1.0 - smoothstep(0.015, 0.24 + 0.08 * speck, vUv.y);
+  float dirt = 0.012 + (0.12 * seal + 0.20 * sill) * (0.48 + speck);
+  float F = 0.045 + 0.955 * pow(1.0 - NdV, 5.0);
   vec3 bIrr, bLd; baked(bIrr, bLd);
   float sh = sunShadow(vP, N, ign(gl_FragCoord.xy)), NdL = max(dot(N, uSunDir), 0.0);
   vec3 dustC = vec3(0.52, 0.44, 0.32) * (bIrr + uSunE * sh * NdL / PI);
-  vec3 refl = probeSpec(vP, reflect(-V, N), 0.06) * clamp(sqrt(lum(bIrr) / uProbeLum), 0.4, 1.8) * vTint;
+  vec3 refl = probeSpec(vP, reflect(-V, N), 0.025 + 0.14 * dirt) * clamp(sqrt(lum(bIrr) / uProbeLum), 0.4, 1.8) * vTint;
   vec3 spec = specGGX(N, V, uSunDir, 0.12, vec3(0.07)) * uSunE * sh * NdL;
-  float a = sat(0.30 + dirt + F);
-  outColor = vec4(dustC * dirt + refl * F + spec, a);
+  float a = clamp(0.105 + F + dirt, 0.0, 1.0);
+  // NormalBlending multiplies RGB by alpha. Keep the reflected aperture at its Fresnel weight.
+  vec3 surface = dustC * dirt + refl * F + spec + vec3(0.049, 0.024, 0.007);
+  outColor = vec4(surface / a, a);
 }
 `;
 
@@ -931,3 +960,4 @@ export const moteFrag = /* glsl */`
 precision highp float; in vec3 vCol; layout(location = 0) out vec4 outColor;
 void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float a = max(0.0, 1.0 - dot(q, q)); outColor = vec4(vCol * a * a, 1.0); }
 `;
+

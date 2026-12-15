@@ -59,27 +59,35 @@ export function thopter(b, lib, opt = {}) {
       const q = [A[j], A[j + 1], B[j + 1], B[j]], chamfer = j % 2 === 1;
       const glass = (zm > 1.55 && zm < 4.3 && (j === 0 || j === 2)) || (zm > 2.7 && zm < 4.3 && j === 4);
       if (glass) {
-        // glazing: a dark mullion frame, the pane set into it, and the unlit cabin behind
-        const n = nrmOf(q), pane = inset(q, 0.05), deep = inset(q, 0.09).map((p) => off(p, n, -0.5));
+        // glazing: a recessed pane in a dark frame and rubber seal
+        const n = nrmOf(q), pane = inset(q, 0.05), seal = pane.map((p) => off(p, n, -0.042));
         const fr = pane.map((p) => off(p, n, 0.012)), seat = pane.map((p) => off(p, n, -0.02));
         b.mat(MAT.MACH).tint(0.85);
         for (let e = 0; e < 4; e++) { const f = (e + 1) % 4; panel(q[e], q[f], fr[f], fr[e], s); panel(fr[e], fr[f], seat[f], seat[e], s); }
-        b.mat(MAT.BLACK).tint(1); for (let e = 0; e < 4; e++) panel(seat[e], seat[(e + 1) % 4], deep[(e + 1) % 4], deep[e], s);
-        b.tint(1.7, 1.3, 0.75); panel(deep[0], deep[1], deep[2], deep[3], s);
+        b.mat(MAT.BLACK).tint(1); for (let e = 0; e < 4; e++) panel(seat[e], seat[(e + 1) % 4], seal[(e + 1) % 4], seal[e], s);
+
         b.group(GROUP.GLASS).mat(0).tint(1.3, 0.98, 0.55).flags(FLAG.NOCAST);
-        const gl = pane.map((p) => off(p, n, -0.012)); panel(gl[0], gl[1], gl[2], gl[3], s);
+        const gl = pane.map((p) => off(p, n, -0.012)); const glassQuad = s > 0 ? gl : [mir(gl[1]), mir(gl[0]), mir(gl[3]), mir(gl[2])];
+        // V=0 is the sill on the sloping side panes.
+        b.quad(...glassQuad, s > 0 ? [[0, 1], [0, 0], [1, 0], [1, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]]);
         b.group(GROUP.OPAQUE).flags(0);
       } else if (chamfer) {
-        const t = 1.02 + 0.14 * R(); b.mat(MAT.HULL).tint(t, t * 0.985, t * 0.95); panel(q[0], q[1], q[2], q[3], s);       // worn edges run brighter
+        const t = 0.91 + 0.055 * R(); b.mat(MAT.HULL).tint(t, t * 0.985, t * 0.95); panel(q[0], q[1], q[2], q[3], s);       // paint continues around the chamfer
       } else if (j === 8) {
         b.mat(MAT.MACH).tint(1.35 + 0.2 * R()); plate(q, s, 0.03, 0.006);
       } else {
-        const t = 0.84 + 0.22 * R(); b.mat(MAT.HULL).tint(t, t * 0.985, t * 0.945); plate(q, s);
+        const t = 0.89 + 0.085 * R(); b.mat(MAT.HULL).tint(t, t * 0.985, t * 0.945); if (i === 12 && j === 4 && s === 1) b.tint(0.81, 0.86, 0.87); plate(q, s);
         // access hatches, louvres and inspection plates on the larger panels
         const w = V.len(V.sub(q[1], q[0])), l = V.len(V.sub(q[3], q[0]));
         if (w > 0.45 && l > 0.45 && zm < 1.4 && zm > -6) {
           const n = nrmOf(q), k = R();
-          if (k < 0.3) { const pl = inset(q, 0.13 + 0.05 * R()).map((p) => off(p, n, 0.016)); b.tint(t * 0.92); plate(pl, s, 0.014, 0.006); }
+          if (k < 0.3) { const pl = inset(q, 0.13 + 0.05 * R()).map((p) => off(p, n, 0.016)); b.tint(t * 0.95); plate(pl, s, 0.014, 0.006);
+            const latch = lerp(pl[0], pl[3], 0.67);
+            const lip = inset(pl, 0.018);
+            b.mat(MAT.MACH).tint(1.7);
+            panel(pl[0], lerp(pl[0], pl[3], 0.36), off(lerp(lip[0], lip[3], 0.36), n, 0.008), off(lip[0], n, 0.008), s);
+            const handle = off(latch, n, 0.023);
+            b.boxC(s * handle[0], handle[1], handle[2], 0.035, 0.026, 0.105); }
           else if (k < 0.5 && (j === 4 || j === 2)) {        // a bank of louvres
             const base = inset(q, 0.12).map((p) => off(p, n, 0.012));
             for (let m = 0; m < 6; m++) {
@@ -92,6 +100,20 @@ export function thopter(b, lib, opt = {}) {
       }
     }
   }
+  // Empty cockpit. The glazing looks into one continuous volume.
+  b.mat(MAT.BLACK).tint(1.35).boxC(0, 1.58, 2.4, 1.65, 0.12, 2.0);
+  for (const side of [-1, 1]) {
+    b.push().translate(side * 0.40, 2.14, 1.92).rotX(-0.14);
+    b.mat(MAT.MACH).tint(0.72).boxC(0, 0, -0.055, 0.53, 0.79, 0.09);
+    b.mat(MAT.FABRIC).tint(0.105, 0.093, 0.076).blob(0, 0, 0, 0.25, 0.39, 0.095, { segs: 14, jitter: 0, flat: false });
+    b.blob(0, 0.43, -0.04, 0.16, 0.13, 0.09, { segs: 12, jitter: 0, flat: false });
+    b.pop();
+  }
+  b.push().translate(0, 2.01, 3.31).rotX(-0.21);
+  b.mat(MAT.MACH).tint(0.76).boxC(0, 0, 0, 1.43, 0.24, 0.34);
+  b.mat(MAT.BLACK).tint(1.6).boxC(0, 0.14, -0.04, 1.52, 0.052, 0.46);
+  b.pop();
+
   // hoops: a raised band round the hull at each frame
   for (let ki = 2; ki < KEY.length - 1; ki++) {
     const st = KEY[ki], yc = (st[4] + st[7]) / 2, A = sec(st);
@@ -137,6 +159,7 @@ export function thopter(b, lib, opt = {}) {
     b.mat(MAT.MACH).tint(1.1); for (const z of [-0.5, 0.9]) b.boxC(1.6 * s, 1.62, z, 0.22, 0.09, 0.14);
     // boarding step and grab rail
     b.mat(MAT.MACH).tint(1.3); b.boxC(1.52 * s, 1.12, 2.5, 0.34, 0.035, 0.5); rod(b, [1.42 * s, 1.14, 2.3], [1.2 * s, 1.3, 2.3], 0.014, 6); rod(b, [1.42 * s, 1.14, 2.7], [1.2 * s, 1.3, 2.7], 0.014, 6);
+    b.mat(MAT.MACH).tint(1.83).boxC(1.68 * s, 1.138, 2.49, 0.028, 0.009, 0.34);
     b.tint(1.8).tube([[1.5 * s, 1.9, 2.05], [1.58 * s, 1.95, 1.95], [1.62 * s, 2.0, 1.4], [1.6 * s, 2.05, 0.85], [1.56 * s, 2.05, 0.75]], 0.014, { segs: 7 });
   }
   // dorsal fairing between the wing roots, with its aerials
@@ -149,7 +172,9 @@ export function thopter(b, lib, opt = {}) {
   // ---- wings: four each side, hinged at the shoulder and laid back along the tail ---------------------------------
   for (const s of [1, -1]) for (let k = 0; k < 4; k++) {
     const hub = [1.02 * s, 3.1 + (k % 2) * 0.1, 0.62 - k * 0.6];
-    const yaw = (5 + k * 4.6 + R() * 1.2) * Math.PI / 180, lift = (-1.4 + k * 1.6) * Math.PI / 180;
+    const sweep = opt.noBlades ? 5 + k * 4.6 : 4.5 + k * 5.45;
+    const pitch = opt.noBlades ? -1.4 + k * 1.6 : -2.5 + k * 3.05;
+    const yaw = (sweep + R() * 1.2) * Math.PI / 180, lift = pitch * Math.PI / 180;
     const dir = V.norm([Math.sin(yaw) * s, Math.sin(lift), -Math.cos(yaw)]);
     const side = V.norm(V.cross([0, 1, 0], dir)), upv = V.cross(dir, side);
     const at = (t, u = 0, v = 0) => V.add(V.add(V.add(hub, V.mul(dir, t)), V.mul(side, u)), V.mul(upv, v));
@@ -161,7 +186,7 @@ export function thopter(b, lib, opt = {}) {
     b.tint(1.9); rod(b, at(0.22, 0.17, 0.03), at(1.72, 0.15, 0.0), 0.02, 8); b.tint(1.0); rod(b, at(0.22, 0.17, 0.03), at(0.95, 0.16, 0.015), 0.034, 10);   // push rod in its cylinder
     if (opt.noBlades) continue;
     // the blade: 12 m, a thin lens in section, tapered, feathered a little, sagging towards its tip under its own weight
-    const L = 12.4 - k * 0.5, c0 = 0.36, c1 = 0.15, th0 = 0.034, NSPAN = 18, NSEC = 12, ph = (0.22 + 0.06 * k) * s, cph = Math.cos(ph), sph = Math.sin(ph), t0 = 1.9;
+    const L = 12.4 - k * 0.5, c0 = 0.36, c1 = 0.15, th0 = 0.034, NSPAN = 18, NSEC = 12, ph = (0.13 + 0.12 * k) * s, cph = Math.cos(ph), sph = Math.sin(ph), t0 = 1.9;
     const ring = (m) => {
       const f = m / NSPAN, t = t0 + (L - t0) * f, w = (c0 + (c1 - c0) * Math.pow(f, 1.3)) * (f < 0.06 ? 0.45 + 0.55 * f / 0.06 : 1) * (f > 0.97 ? 0.6 : 1), th = th0 * (1 - 0.55 * f), sag = -0.016 * f * f * L, out = [];
       for (let e = 0; e <= NSEC; e++) {
@@ -198,6 +223,22 @@ export function thopter(b, lib, opt = {}) {
     b.tint(1.6); for (let m = 0; m < 3; m++) { const a = m * 2.094 + 0.4; rod(b, [ankle[0] + Math.cos(a) * 0.3, 0.07, ankle[2] + Math.sin(a) * 0.3], [ankle[0] + Math.cos(a) * 0.11, 0.2, ankle[2] + Math.sin(a) * 0.11], 0.012, 6); }
   };
   for (const s of [1, -1]) { leg(s, 2.0, 2.7, 2.3); leg(s, -1.7, -2.5, 2.1); }
+  if (!opt.origin) {
+    // A few centimetres of sand pushed up around the downwind half of each pad.
+    for (const side of [-1, 1]) for (const [x, z] of [[2.3, 2.7], [2.1, -2.5]]) {
+      const point = (a, ring) => {
+        const wind = (1 + Math.cos(a + 1.52)) * 0.5, grit = Math.sin(5 * a + z) + 0.5 * Math.sin(9 * a + side);
+        const radius = [0.34, 0.38, 0.42, 0.51][ring] + ring * 0.004 * grit;
+        const h = [-0.004, 0.015, 0.033, -0.004][ring];
+        return [side * x + radius * Math.cos(a), h * (0.21 + 0.79 * wind) + 0.001, z + radius * Math.sin(a)];
+      };
+      b.mat(MAT.SAND).tint(0.97, 0.96, 0.94);
+      for (let k = 0; k < 32; k++) for (let ring = 0; ring < 3; ring++) {
+        const a = k * Math.PI / 16, c = (k + 1) * Math.PI / 16;
+        b.quad(point(a, ring), point(c, ring), point(c, ring + 1), point(a, ring + 1));
+      }
+    }
+  }
   // belly: keel plate, hoist housing, drain line
   b.mat(MAT.MACH).tint(0.95); b.boxC(0, 0.9, 0.3, 1.3, 0.1, 3.0); turn([0, 0.84, -0.9], [0, -1, 0], [[0.34, 0], [0.34, 0.05], [0.26, 0.12], [0, 0.12]], 18);
   b.tint(1.6).tube([[0.5, 0.92, 1.6], [0.58, 0.84, 0.8], [0.52, 0.86, -0.4], [0.4, 0.95, -1.6]], 0.018, { segs: 7 });
@@ -221,3 +262,4 @@ export function thopter(b, lib, opt = {}) {
   for (const s of [1, -1]) { b.collide(2.3 * s - 0.4, 0, 2.3, 2.3 * s + 0.4, 1.5, 3.1); b.collide(2.1 * s - 0.4, 0, -2.9, 2.1 * s + 0.4, 1.5, -2.1); }
   b.pop();
 }
+

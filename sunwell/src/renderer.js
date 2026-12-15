@@ -97,8 +97,13 @@ export class Pipeline {
     // one mesh per (group, zone): shared buffers, its own draw range, bounds and reflection probe
     this.meshes = []; this.zoneProbe = meta.zones.map(() => null);
     const order = { opaque: 0, cutout: 1, decal: 10, decalB: 11, glass: 20 };
-    for (const key of ['opaque', 'cutout', 'decal', 'decalB', 'glass']) {
-      const geo = world.groups[key === 'decalB' ? 'decal' : key]; if (!geo) continue; const pos = geo.attributes.position.array, idx = geo.index.array;
+    const batches = Object.values(world.groups).flatMap(geo => {
+      const kind = geo.userData.materialGroup;
+      if (kind === 'water') return [];
+      return (kind === 'decal' ? ['decal', 'decalB'] : [kind]).map(key => ({ geo, key }));
+    });
+    for (const { geo, key } of batches) {
+      const pos = geo.attributes.position.array, idx = geo.index.array;
       for (const rg of geo.userData.ranges) {
         const g = new THREE.BufferGeometry(); for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]); g.setIndex(geo.index); g.setDrawRange(rg.start, rg.count);
         const box = new THREE.Box3(), v = new THREE.Vector3();
@@ -402,3 +407,4 @@ export class Pipeline {
     this._fs(fx.final, null);
   }
 }
+
