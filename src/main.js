@@ -61,6 +61,11 @@ async function boot() {
   const cutout = new THREE.CanvasTexture(cc); cutout.flipY = false; cutout.colorSpace = THREE.SRGBColorSpace; cutout.generateMipmaps = true; cutout.minFilter = THREE.LinearMipmapLinearFilter; cutout.anisotropy = aniso;
   setLoad(0.93, 'Letting the light in'); await tick();
   pipe.setQuality(Q);
+  if (!MOBILE && Q.volSteps >= QUALITY.balanced.volSteps) {
+    setLoad(0.96, 'Sharpening the stonework'); await tick();
+    const { refineSculpture } = await import('./sculpture.js');
+    world.groups.sculpture = refineSculpture(world.groups.opaque, world.meta.models?.slots);
+  }
   pipe.setWorld(world, { albedoRough: mt.albedoRough, normalHeight: mt.normalHeight, decal, cutout });
   player = new Player(camera, world.meta);
   player.motion = +$('motion').value;

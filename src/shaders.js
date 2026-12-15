@@ -211,6 +211,7 @@ vec3 modelUV(int slot, vec2 uv, out vec2 gx, out vec2 gy){
 export const worldFrag = /* glsl */`
 ${COMMON}${VARY}${LIGHTFN}${WAKEFN}${CONTACT}${MODELFN}
 uniform sampler2DArray uTexA; uniform sampler2DArray uTexN; uniform float uRep[${MATS.length}]; uniform float uMetal[${MATS.length}]; uniform float uRelief[${MATS.length}]; uniform float uParallax;
+uniform float uStoneScan[${NMODEL}];
 uniform sampler2D uAO; uniform sampler2D uReflFloor; uniform float uReflOn; uniform float uReflY;
 void main(){
 #ifdef PASS_REFL
@@ -273,6 +274,23 @@ void main(){
   float damp = 1.0 - smoothstep(-2.0, 3.5, vP.y);
   float growth = porous * wallish * damp * smoothstep(0.57, 0.78, m1.b * 0.7 + m3.r * 0.3);
   albedo *= mix(vec3(1.0), vec3(0.52, 0.67, 0.45), growth * 0.60);
+  // Missing paste exposes darker aggregate and a pale, rough lip. Correlate
+  // the colour, roughness and normal so the chips read under moving light.
+  float stone = mdl ? uStoneScan[slot] : porous;
+  vec2 chipUV = mdl ? vec2(dot(vP, vec3(0.83, 0.44, 0.32)),
+                           dot(vP, vec3(-0.24, 0.83, -0.49))) : mp;
+  float damaged = smoothstep(0.38, 0.71, m2.g * 0.55 + m3.b * 0.45);
+  vec4 grain = texture(uNoise, chipUV * 3.9 + m3.rg * 0.34);
+  float chip = grain.b * 0.67 + m3.r * 0.33 + 0.18 * damaged;
+  float pocket = smoothstep(0.53, 0.71, chip);
+  float lip = smoothstep(0.46, 0.58, chip) * (1.0 - pocket);
+  float grit = stone * (0.45 + 0.55 * damaged);
+  float reliefFade = 1.0 - smoothstep(16.0, 32.0, dist);
+  float pitHeight = (lip * 0.0009 - pocket * 0.0045 + (grain.r - 0.5) * 0.0014) * grit;
+  albedo *= 1.0 - reliefFade * grit * (pocket * 0.37 + (1.0 - grain.g) * 0.10);
+  albedo += vec3(0.042, 0.037, 0.030) * lip * grit * reliefFade;
+  rough = mix(rough, 0.90, (pocket * 0.72 + lip * 0.28) * grit);
+  cav *= 1.0 - pocket * grit * 0.32;
   // ---- close-up detail: the layer's own relief again at a finer scale
   float near = 1.0 - smoothstep(2.0, 9.0, dist);
   vec4 nd = mdl ? vec4(0.5, 0.5, 0.5, 0.72) : textureGrad(uTexN, vec3(uv * 4.3 + 0.17, fl), gx * 4.3, gy * 4.3);
@@ -290,6 +308,17 @@ void main(){
                      smoothstep(0.8, 4.0, max(footprint.x, footprint.y)) * 0.36);
   if (!mdl) rough = sqrt(rough * rough + specAA);
   vec3 N = normalize(TB * nt);
+#ifdef PASS_MAIN
+  // Surface gradients use metres, independent of UV orientation and repeat size.
+  vec3 dpdx = dFdx(vP), dpdy = dFdy(vP);
+  vec3 rx = cross(dpdy, Ng), ry = cross(Ng, dpdx);
+  float det = dot(dpdx, rx);
+  vec2 dh = vec2(dFdx(pitHeight), dFdy(pitHeight));
+  if (abs(det) > 1e-9) {
+    vec3 gradient = (dh.x * rx + dh.y * ry) / det;
+    N = normalize(N - gradient * (reliefFade * 0.90 / max(1.0, length(gradient))));
+  }
+#endif
 #endif
   albedo *= 1.0 + (nd.a - 0.72) * 0.55 * near; cav *= mix(1.0, nd.a, 0.5 * near);
   // dust settles on upward faces
