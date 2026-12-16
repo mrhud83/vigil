@@ -876,10 +876,78 @@ void main(){
   gl_PointSize = clamp(px, 1.0, 6.0);
   float tw = 0.65 + 0.35 * sin(uTime * (1.5 + 3.0 * k) + position.y * 400.0);
   vCol = (uSunE * sh * ph * 0.020 + vec3(0.0016, 0.0014, 0.0011)) * fade * tw * min(1.0, px * px) * vec3(1.0, 0.92, 0.78);
-  if (w.y > 24.5 || w.y < -0.4 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (w.y > ${fl(H.Y_TOP + 0.7)} || w.y < ${fl(H.Y_FLOOR - 0.05)} || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;
 export const moteFrag = /* glsl */`
 precision highp float; in vec3 vCol; layout(location = 0) out vec4 outColor;
 void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float a = max(0.0, 1.0 - dot(q, q)); outColor = vec4(vCol * a * a, 1.0); }
+`;
+
+// ---- rotor wash: sand torn off the disc by the beating wings. Most of it is drawn in under the wings and thrown up in a
+// turning column that climbs out through the opening; the rest is blasted flat across the disc as a rolling skirt.
+export const plumeVert = /* glsl */`
+precision highp float; precision highp sampler2DShadow;
+in vec3 position; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 uCam; uniform float uTime, uRotor; uniform vec2 uRes; uniform vec3 uSunDir, uSunE, uFlyer;
+uniform sampler2DShadow uShadow; uniform mat4 uShadowM; uniform vec4 uShadowP;
+out vec4 vCol; out float vSeed;
+void main(){
+  vec3 sd = position; float k = fract(sd.x * 91.7 + sd.z * 37.3), skirt = step(0.74, k), grit = step(fract(k * 17.0), 0.22);
+  float YT = ${fl(H.Y_TOP)};
+  // nine plumes thrown out from under the wings; each a column of big soft puffs that climbs, widens and leans
+  float j = floor(sd.x * 5.0), jh = fract(sin(j * 12.9898) * 43758.5453), pa = j * 1.2566 + jh * 0.7 + 0.22 * sin(uTime * 0.11 + j * 2.1);
+  float life = mix(15.0 + 9.0 * sd.z, 6.0 + 4.0 * sd.z, skirt), t = fract(uTime / life + fract(sd.x * 5.0) * 5.31 + sd.y * 3.17), age = t * life;
+  float top = YT + 22.0 + 75.0 * sd.y * sd.y * (0.6 + 0.4 * jh);
+  float y = top * (1.0 - exp(-2.6 * t)) / 0.926 + 0.4;
+  float r = 6.0 + 4.0 * jh + (9.0 + 9.0 * jh) * pow(t, 0.6);
+  float ang = pa + age * 0.035;
+  vec3 h3 = fract(sd.zxy * vec3(151.7, 93.1, 117.3) + sd.yzx * 71.9) - 0.5;
+  float spread = 2.5 + (20.0 + 12.0 * jh) * pow(t, 0.7);
+  h3 = normalize(h3 + 1e-4) * pow(fract(sd.z * 71.3 + sd.x * 13.7), 0.45) * 0.6;
+  vec3 off = h3 * spread * vec3(1.0, 0.7, 1.0);
+  // the skirt: a rolling sheet thrown flat across the disc and out over the steps
+  float rs = 3.0 + ${fl(H.R_PAD * 1.45)} * (1.0 - exp(-age * 0.45)) * (0.55 + 0.45 * sd.y), ys = 0.5 + (2.0 + 16.0 * sd.y * sd.y) * t * (0.4 + t) * 1.6;
+  float as = sd.x * 6.2831853 * 5.0 + age * 0.06;
+  r = mix(r, rs, skirt); y = mix(y, ys, skirt); ang = mix(ang, as, skirt); off *= mix(1.0, 0.12, skirt);
+  vec3 w = uFlyer + vec3(cos(ang) * r, y, sin(ang) * r) + off;
+  w += (0.8 + 3.0 * t) * sin(vec3(0.5, 0.4, 0.6) * age + sd.yzx * 31.0) + 0.5 * sin(vec3(1.7, 1.3, 1.9) * age + sd.zxy * 57.0);
+  // keep inside the opening on the way through the roof, then the wind above takes it
+  float lim = mix(400.0, ${fl(H.R_OC * 0.84)}, smoothstep(YT * 0.35, YT * 0.8, w.y)) + max(w.y - YT - 4.0, 0.0) * 0.5, l = length(w.xz);
+  if (l > lim) w.xz *= lim / l;
+  w.x += max(w.y - YT, 0.0) * 0.32; w.z -= max(w.y - YT, 0.0) * 0.12;
+  w.y = max(w.y, 0.15);
+  vec4 v = viewMatrix * vec4(w, 1.0); float d = -v.z;
+  gl_Position = projectionMatrix * v;
+  vec3 s = (uShadowM * vec4(w, 1.0)).xyz;
+  float sh = (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
+  if (w.y > YT + 1.0) sh = 1.0;
+  float mu = max(dot(normalize(w - uCam), uSunDir), 0.0), ph = 0.55 + 1.5 * pow(mu, 4.0) + 0.3 * pow(1.0 - mu, 3.0);
+  float sz = mix((2.0 + 2.6 * k) * (0.6 + 3.0 * pow(t, 0.7)), 0.10 + 0.25 * k, grit) * mix(1.0, 0.8, skirt * (1.0 - grit));
+  float px = sz * uRes.y * 0.5 / max(d, 0.5) * projectionMatrix[1][1];
+  gl_PointSize = clamp(px, 1.5, 300.0);
+  float fade = smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.55, 1.0, t)) * smoothstep(3.0, 14.0, d) * min(1.0, 300.0 / max(px, 1.0));
+  // lit like a cloud of sand: the sunward side of each plume bright, its far side and core in its own shade
+  float self = 0.42 + 0.58 * smoothstep(-0.5, 0.45, dot(normalize(h3 + 1e-4), uSunDir)) * (0.7 + 0.3 * fract(k * 53.0));
+  vec3 rad = uSunE * (sh * ph * self * 0.19 + 0.010) * vec3(1.0, 0.90, 0.72);
+  float al = mix(0.20, 0.6, grit) * mix(1.0, 0.8, skirt) * fade * uRotor * uRotor;
+  vCol = vec4(rad, al);
+  vSeed = k * 40.0;
+  if (uRotor < 0.003 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}
+`;
+export const plumeFrag = /* glsl */`
+precision highp float; in vec4 vCol; in float vSeed; layout(location = 0) out vec4 outColor;
+void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float a = max(0.0, 1.0 - dot(q, q));
+  float c = cos(vSeed), s = sin(vSeed); q = mat2(c, -s, s, c) * q;
+  float lump = 0.5 + 0.5 * sin(q.x * 4.3 + vSeed) * sin(q.y * 3.7 + vSeed * 1.7); a = smoothstep(0.0, 0.75, a);
+  float al = vCol.a * a * lump; outColor = vec4(vCol.rgb * al, al); }
+`;
+// the wings themselves, beating too fast to see: a pale blur swept either side of where each wing rests
+export const fanVert = /* glsl */`
+precision highp float; in vec3 position; in float aEdge; uniform mat4 viewMatrix, projectionMatrix; uniform float uTime, uRotor; out float vA;
+void main(){ vA = aEdge * uRotor * (0.75 + 0.25 * sin(uTime * 61.0 + position.x * 3.0)); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }
+`;
+export const fanFrag = /* glsl */`
+precision highp float; in float vA; layout(location = 0) out vec4 outColor;
+void main(){ outColor = vec4(vec3(1.5, 1.3, 1.0) * vA * 0.5, 1.0); }
 `;

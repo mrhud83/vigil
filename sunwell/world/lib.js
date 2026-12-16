@@ -1,6 +1,6 @@
 // world/lib.js — helpers handed to the zone's build(b, lib).
 import { GROUP, FLAG, rng, V } from './kit.js';
-import { MAT, MATS, H, SUN_DIR } from './defs.js';
+import { MAT, MATS, H, HB, SUN_DIR } from './defs.js';
 
 // value noise (2D / 3D), fbm
 const h3 = (x, y, z) => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1274126177)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -30,5 +30,5 @@ export function rod(b, p0, p1, r, segs = 8, r2 = r) {
 }
 
 export async function makeLib() {
-  return { GROUP, FLAG, rng, V, MAT, MATS, H, SUN_DIR, noise3, fbm, frame, beam, rod };
+  return { GROUP, FLAG, rng, V, MAT, MATS, H, HB, SUN_DIR, noise3, fbm, frame, beam, rod };
 }

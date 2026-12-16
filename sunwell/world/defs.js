@@ -24,7 +24,7 @@ export const GLOW_MAT = MAT.GLOW;
 export const GLOW_E = 1.6;
 
 // ---- the hangar (metres) -----------------------------------------------------------------
-export const H = {
+export const HB = {   // the hall as first drawn; it is built at K times this size (see H below)
   R_OC: 26,          // radius of the opening at its lip (52 m across)
   R_HALL: 60,        // interior radius of the drum wall
   Y_FLOOR: -0.45,    // hall floor; the landing disc stands three low steps above it at y = 0
@@ -39,6 +39,11 @@ export const H = {
   BAY: { w: 11.4, h: 9.2, d: 15 },   // the four dark bays on the axes: half width, clear height, depth
   EYE: 1.66,
 };
+// The structure stands K times larger than drawn, the flyer at its own size: the same hall, more massive round it.
+export const K = 1.5;
+const grow = (v) => typeof v === 'number' ? v * K : Array.isArray(v) ? v.map(grow) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, grow(x)]));
+export const H = { ...grow(HB), BAYS: HB.BAYS, EYE: HB.EYE, K };
+
 
 // ---- sun and sky -------------------------------------------------------------------------
 const el = 64 * Math.PI / 180, az = 205 * Math.PI / 180;      // high desert sun, a little west of the meridian

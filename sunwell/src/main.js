@@ -10,7 +10,7 @@ const setLoad = (f, msg) => { if (msg) window.__swLog?.(f.toFixed(2) + ' ' + msg
 const tick = () => new Promise((r) => setTimeout(r, 20));
 const MOBILE = params.has('mobile') || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 1000) || /iPhone|iPad|Android/i.test(navigator.userAgent);
 const QUALITY = {
-  mobile: { scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, msaa: 0, tex: 512, decal: 2048 },
+  mobile: { plume: 5000, scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, msaa: 0, tex: 512, decal: 2048 },
   performance: { scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, msaa: 0, tex: 512 },
   balanced: { scale: 0.72, dpr: 2, shadowTaps: 12, shadowSize: 4096, aoTaps: 8, volSteps: 28, reflScale: 0.5, msaa: 2, tex: 1024 },
   native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 40, reflScale: 0.5, msaa: 4, tex: 1024 },
@@ -67,10 +67,10 @@ function walk(points, y = null) {
 function view(x, y, z, tx, ty, tz, fov = 0) { freeCam = { p: new THREE.Vector3(x, y, z), t: new THREE.Vector3(tx, ty, tz), fov }; fly = null; resize(); }
 // composed views (keys 1-4): a long lens and a slow drift, shown in a 2.39:1 frame
 const SHOTS = [
-  { name: 'From the gallery', p: [-55.5, 12.4, -13], t: [4, -3.5, 5], fov: 33, drift: [0.5, 0, 1.1] },
-  { name: 'Under the opening', p: [-45, 1.7, 33], t: [2, 14.5, -2], fov: 64, drift: [0.6, 0, -0.4] },
-  { name: 'The crossing', p: [31.5, 0.62, -24.5], t: [-3.2, 5.6, 1.4], fov: 17, drift: [0.25, 0, 0.3] },
-  { name: 'Looking up', p: [5, 1.5, -9], t: [9, 30, 4], fov: 74, drift: [0.2, 0, 0.2] },
+  { name: 'From the gallery', p: [-83.25, 18.6, -19.5], t: [4, -3.5, 5], fov: 33, drift: [0.5, 0, 1.1] },
+  { name: 'Under the opening', p: [-67.5, 2.55, 49.5], t: [3, 21.75, -3], fov: 64, drift: [0.6, 0, -0.4] },
+  { name: 'The crossing', p: [47.25, 0.62, -36.75], t: [-3.2, 5.6, 1.4], fov: 17, drift: [0.25, 0, 0.3] },
+  { name: 'Looking up', p: [7.5, 2.25, -13.5], t: [13.5, 45, 6], fov: 74, drift: [0.2, 0, 0.2] },
 ];
 let shot = null, fly = null;
 function setShot(i) {
@@ -131,6 +131,8 @@ function ui() {
   $('drone').onclick = () => { explore(); if (!fly) toggleFly(); };
   $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; pipe.setQuality(QUALITY[state.quality]); resize(); };
   $('shafts').onchange = (e) => { pipe.q.vol = e.target.checked; };
+  $('rotors').onchange = (e) => { pipe.rotorOn = e.target.checked; };
+  if (params.has('rotors')) { pipe.rotorOn = true; pipe.uRotor.value = 1; $('rotors').checked = true; }
   $('sound').onchange = (e) => { state.sound = e.target.checked; if (audio) audio.setEnabled(state.sound); else if (state.sound && state.mode === 'play') startAudio(); };
   $('still').onclick = () => { pipe.render(camera, 0); canvas.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'sunwell.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }, 'image/png'); };
   document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas && state.mode === 'play' && !('ontouchstart' in window)) setMode('pause'); });
@@ -147,6 +149,7 @@ function ui() {
     if (/^Digit[1-4]$/.test(k)) { setShot(+k.slice(5) - 1); return; }
     if (k === 'Digit0' || (shot && /^(Key[WASD]|Space)$/.test(k))) setShot(-1);
     if (k === 'KeyV') { toggleFly(); return; }
+    if (k === 'KeyR') { pipe.rotorOn = !pipe.rotorOn; $('rotors').checked = pipe.rotorOn; return; }
     keys.add(k); if (k.startsWith('Arrow') || k === 'Space') e.preventDefault();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));

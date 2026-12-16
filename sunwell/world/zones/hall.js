@@ -4,7 +4,8 @@ import { thopter } from '../thopter.js';
 import { dressing } from '../dressing.js';
 import { exterior } from '../exterior.js';
 
-export const zone = { name: 'hall', bounds: [-77, -0.45, -77, 77, 23.8, 77], probe: [3, 4.2, 9], fog: 1 };
+import { K } from '../defs.js';
+export const zone = { name: 'hall', bounds: [-77 * K, -0.45 * K, -77 * K, 77 * K, 23.8 * K, 77 * K], probe: [3, 4.2, 9], fog: 1 };
 
 const TAU = Math.PI * 2;
 const P = (r, a, y) => [r * Math.cos(a), y, r * Math.sin(a)];
@@ -26,7 +27,9 @@ export function annulus(b, r0, r1, y, a0, a1, n, up = true) {
   }
 }
 
-export function build(b, lib) {
+export function build(b, lib0) {
+  // drawn at its first size and set K times larger; the ground above, the loose sand and the flyer are built at true size
+  const lib = { ...lib0, H: lib0.HB }, f0 = b.floors.length, p0 = b.places.length; b.push().scale(K);
   const { MAT, H, rng } = lib, R = rng(4411);
   const RH = H.R_HALL, YF = H.Y_FLOOR, NB = H.BAYS, NF = NB * 4, da = TAU / NF;
   const axisBay = (i) => { const k = ((i % NF) + NF) % NF, m = k % (NF / 4); return m < 4 || m >= NF / 4 - 4; };   // facets inside one of the four dark bays
@@ -145,13 +148,16 @@ export function build(b, lib) {
   for (let f = 0; f < ND; f++) { const a0 = f * dd, a1 = a0 + dd, rr = H.R_OC - lipR[f]; b.quad(P(rr, a1, H.Y_LIP), P(rr, a0, H.Y_LIP), P(H.R_T1, a0, H.Y_LIP), P(H.R_T1, a1, H.Y_LIP)); }
 
   // ---- what stands in it ------------------------------------------------------------------------
-  exterior(b, lib);
-  dressing(b, lib);
-  thopter(b, lib);
+  b.pop();
+  for (const f of b.floors.slice(f0)) for (const k of ['x0', 'z0', 'x1', 'z1', 'ya', 'yb']) f[k] *= K;
+  exterior(b, lib0);
+  dressing(b, lib0);
+  thopter(b, lib0);
 
   // ---- places -------------------------------------------------------------------------------------
   b.place('The floor', -38, 30, 0, 3.0, 0, YF + 0.3);
   b.place('Under the opening', 13, -15, -2, 2.2, 3, 0.3);
   b.place('West bay', -63, 4, 0, 6, 0, YF + 0.3);
   b.place('By the wall', 22, 52, -6, 9, -10, YF + 0.3);
+  for (const p of b.places.slice(p0)) { p.at = p.at.map((v) => v * K); p.look = p.look.map((v) => v * K); if (p.y > 0.31 || p.y < 0.29) p.y = (p.y - 0.3) * K + 0.3; }
 }
