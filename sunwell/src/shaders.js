@@ -921,9 +921,14 @@ void main(){
   w.y = max(w.y, 0.15);
   vec4 v = viewMatrix * vec4(w, 1.0); float d = -v.z;
   gl_Position = projectionMatrix * v;
-  vec3 s = (uShadowM * vec4(w, 1.0)).xyz;
-  float sh = (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
-  if (w.y > YT + 1.0) sh = 1.0;
+  // sunlight taken over the whole puff and its neighbours, not at one point, so a cloud crossing the edge of the beam dims gradually
+  float sh = 0.0, rr = 6.0 + 9.0 * t;
+  for (int i = 0; i < 9; i++) {
+    float fi = float(i), ra = rr * sqrt(fi / 8.0), an = fi * 2.39996;
+    vec3 s = (uShadowM * vec4(w + vec3(cos(an) * ra, sin(fi * 1.7) * ra * 0.4, sin(an) * ra), 1.0)).xyz;
+    sh += (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
+  }
+  sh /= 9.0; sh = mix(sh, 1.0, smoothstep(YT - 3.0, YT + 6.0, w.y)); sh = sh * sh * (3.0 - 2.0 * sh);
   float mu = max(dot(normalize(w - uCam), uSunDir), 0.0), ph = 0.55 + 1.5 * pow(mu, 4.0) + 0.3 * pow(1.0 - mu, 3.0);
   float sz = mix((2.0 + 2.6 * k) * (0.6 + 3.0 * pow(t, 0.7)), 0.10 + 0.25 * k, grit) * mix(1.0, 0.85, skirt * (1.0 - grit));
   float px = sz * uRes.y * 0.5 / max(d, 0.5) * projectionMatrix[1][1];
@@ -931,8 +936,10 @@ void main(){
   float fade = smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.55, 1.0, t)) * smoothstep(3.0, 14.0, d) * min(1.0, 300.0 / max(px, 1.0));
   // lit like a cloud of sand: the sunward side of each plume bright, its far side and core in its own shade
   float self = 0.50 + 0.50 * smoothstep(-0.5, 0.45, dot(normalize(h3 + 1e-4), uSunDir)) * (0.7 + 0.3 * fract(k * 53.0));
-  vec3 rad = uSunE * (sh * ph * self * 0.24 + 0.013) * vec3(1.0, 0.93, 0.80);
-  float al = mix(0.10, 0.5, grit) * mix(0.7 - 0.4 * smoothstep(YT * 0.5, YT + 40.0, w.y), 1.9, skirt) * fade * uRotor * uRotor;
+  vec3 rad = uSunE * (sh * ph * self * 0.17 + 0.016) * vec3(1.0, 0.92, 0.78);
+  float al = mix(0.10, 0.5, grit) * mix(0.42 - 0.2 * smoothstep(YT * 0.5, YT + 40.0, w.y), 0.62, skirt) * fade * uRotor * uRotor;
+  al *= mix(0.5, 1.0, sh);                                                     // out of the sun it is only a thin veil
+  al *= smoothstep(7.0, 19.0, length((w - uFlyer - vec3(0.0, 2.0, 0.0)) * vec3(1.0, 1.6, 1.0)));   // the wash keeps the air round the machine itself clear
   vCol = vec4(rad, al);
   vSeed = k * 40.0;
   if (uRotor < 0.003 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
