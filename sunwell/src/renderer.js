@@ -330,7 +330,7 @@ export class Pipeline {
   render(camera, dt) {
     const r = this.r, U = this.U, T = this.T, fx = this.fx, q = this.q, o = this.opts;
     this.time += dt; this.frame++; U.uTime.value = this.time;
-    this.uDens.value = 0.0044 * (1 + 1.7 * this.uRotor.value * this.uRotor.value); this.uRotor.value = Math.min(1, Math.max(0, this.uRotor.value + (this.rotorOn ? dt / 5 : -dt / 7)));   // the wings take five seconds to come up to speed, the dust seven to settle
+    this.uDens.value = 0.0044 * (1 + 0.5 * this.uRotor.value * this.uRotor.value); this.uRotor.value = Math.min(1, Math.max(0, this.uRotor.value + (this.rotorOn ? dt / 5 : -dt / 7)));   // the wings take five seconds to come up to speed, the dust seven to settle
     U.uBounce.value = o.bounce; U.uReflOn.value = q.refl ? 1 : 0; U.uReflY.value = o.reflY;
     U.uFlash.value.x += ((o.flash ? 85 : 0) - U.uFlash.value.x) * Math.min(1, dt * 14);
     if (U.uFlash.value.x < 0.05) U.uFlash.value.x = 0;

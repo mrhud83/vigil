@@ -892,11 +892,13 @@ in vec3 position; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 uCam; 
 uniform sampler2DShadow uShadow; uniform mat4 uShadowM; uniform vec4 uShadowP;
 out vec4 vCol; out float vSeed;
 void main(){
-  vec3 sd = position; float k = fract(sd.x * 91.7 + sd.z * 37.3), skirt = step(0.74, k), grit = step(fract(k * 17.0), 0.22);
+  vec3 sd = position; float k = fract(sd.x * 91.7 + sd.z * 37.3), skirt = step(0.42, k), grit = step(fract(k * 17.0), 0.22);
   float YT = ${fl(H.Y_TOP)};
   // nine plumes thrown out from under the wings; each a column of big soft puffs that climbs, widens and leans
   float j = floor(sd.x * 5.0), jh = fract(sin(j * 12.9898) * 43758.5453), pa = j * 1.2566 + jh * 0.7 + 0.22 * sin(uTime * 0.11 + j * 2.1);
-  float life = mix(15.0 + 9.0 * sd.z, 6.0 + 4.0 * sd.z, skirt), t = fract(uTime / life + fract(sd.x * 5.0) * 5.31 + sd.y * 3.17), age = t * life;
+  // the low cloud: twenty-six mounds, each a burst of puffs that share one birth and roll outward together
+  float c = floor(fract(sd.x * 5.0) * 26.0), ch = fract(sin(c * 78.233) * 43758.5453), ch2 = fract(ch * 57.31);
+  float life = mix(15.0 + 9.0 * sd.z, 11.0 + 9.0 * ch2, skirt), t = fract(uTime / life + mix(fract(sd.x * 5.0) * 5.31 + sd.y * 3.17, ch * 7.0 + 0.05 * sd.y, skirt)), age = t * life;
   float top = YT + 22.0 + 75.0 * sd.y * sd.y * (0.6 + 0.4 * jh);
   float y = top * (1.0 - exp(-2.6 * t)) / 0.926 + 0.4;
   float r = 6.0 + 4.0 * jh + (9.0 + 9.0 * jh) * pow(t, 0.6);
@@ -906,9 +908,10 @@ void main(){
   h3 = normalize(h3 + 1e-4) * pow(fract(sd.z * 71.3 + sd.x * 13.7), 0.45) * 0.6;
   vec3 off = h3 * spread * vec3(1.0, 0.7, 1.0);
   // the skirt: a rolling sheet thrown flat across the disc and out over the steps
-  float rs = 3.0 + ${fl(H.R_PAD * 1.45)} * (1.0 - exp(-age * 0.45)) * (0.55 + 0.45 * sd.y), ys = 0.5 + (2.0 + 16.0 * sd.y * sd.y) * t * (0.4 + t) * 1.6;
-  float as = sd.x * 6.2831853 * 5.0 + age * 0.06;
-  r = mix(r, rs, skirt); y = mix(y, ys, skirt); ang = mix(ang, as, skirt); off *= mix(1.0, 0.12, skirt);
+  float rs = 5.0 + ${fl(H.R_PAD * 1.15)} * (0.45 + 0.55 * ch2) * (1.0 - exp(-age * 0.22)), mr = 2.5 + (9.0 + 8.0 * ch) * pow(t, 0.6);
+  float ys = 1.0 + mr * 0.55 + (2.0 + 16.0 * ch * ch2) * t * t;
+  float as = c * 0.2417 * 6.2831853 + ch * 2.0 + age * 0.035;
+  r = mix(r, rs, skirt); y = mix(y, ys, skirt); ang = mix(ang, as, skirt); off = mix(off, h3 / 0.6 * mr * vec3(1.0, 0.6, 1.0), skirt);
   vec3 w = uFlyer + vec3(cos(ang) * r, y, sin(ang) * r) + off;
   w += (0.8 + 3.0 * t) * sin(vec3(0.5, 0.4, 0.6) * age + sd.yzx * 31.0) + 0.5 * sin(vec3(1.7, 1.3, 1.9) * age + sd.zxy * 57.0);
   // keep inside the opening on the way through the roof, then the wind above takes it
@@ -922,14 +925,14 @@ void main(){
   float sh = (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
   if (w.y > YT + 1.0) sh = 1.0;
   float mu = max(dot(normalize(w - uCam), uSunDir), 0.0), ph = 0.55 + 1.5 * pow(mu, 4.0) + 0.3 * pow(1.0 - mu, 3.0);
-  float sz = mix((2.0 + 2.6 * k) * (0.6 + 3.0 * pow(t, 0.7)), 0.10 + 0.25 * k, grit) * mix(1.0, 0.8, skirt * (1.0 - grit));
+  float sz = mix((2.0 + 2.6 * k) * (0.6 + 3.0 * pow(t, 0.7)), 0.10 + 0.25 * k, grit) * mix(1.0, 0.85, skirt * (1.0 - grit));
   float px = sz * uRes.y * 0.5 / max(d, 0.5) * projectionMatrix[1][1];
   gl_PointSize = clamp(px, 1.5, 300.0);
   float fade = smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.55, 1.0, t)) * smoothstep(3.0, 14.0, d) * min(1.0, 300.0 / max(px, 1.0));
   // lit like a cloud of sand: the sunward side of each plume bright, its far side and core in its own shade
-  float self = 0.42 + 0.58 * smoothstep(-0.5, 0.45, dot(normalize(h3 + 1e-4), uSunDir)) * (0.7 + 0.3 * fract(k * 53.0));
-  vec3 rad = uSunE * (sh * ph * self * 0.19 + 0.010) * vec3(1.0, 0.90, 0.72);
-  float al = mix(0.20, 0.6, grit) * mix(1.0, 0.8, skirt) * fade * uRotor * uRotor;
+  float self = 0.50 + 0.50 * smoothstep(-0.5, 0.45, dot(normalize(h3 + 1e-4), uSunDir)) * (0.7 + 0.3 * fract(k * 53.0));
+  vec3 rad = uSunE * (sh * ph * self * 0.24 + 0.013) * vec3(1.0, 0.93, 0.80);
+  float al = mix(0.10, 0.5, grit) * mix(0.7 - 0.4 * smoothstep(YT * 0.5, YT + 40.0, w.y), 1.9, skirt) * fade * uRotor * uRotor;
   vCol = vec4(rad, al);
   vSeed = k * 40.0;
   if (uRotor < 0.003 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -939,7 +942,7 @@ export const plumeFrag = /* glsl */`
 precision highp float; in vec4 vCol; in float vSeed; layout(location = 0) out vec4 outColor;
 void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float a = max(0.0, 1.0 - dot(q, q));
   float c = cos(vSeed), s = sin(vSeed); q = mat2(c, -s, s, c) * q;
-  float lump = 0.5 + 0.5 * sin(q.x * 4.3 + vSeed) * sin(q.y * 3.7 + vSeed * 1.7); a = smoothstep(0.0, 0.75, a);
+  float lump = 0.74 + 0.26 * sin(q.x * 3.1 + vSeed) * sin(q.y * 2.7 + vSeed * 1.7); a = a * a * (3.0 - 2.0 * a);
   float al = vCol.a * a * lump; outColor = vec4(vCol.rgb * al, al); }
 `;
 // the wings themselves, beating too fast to see: a pale blur swept either side of where each wing rests
