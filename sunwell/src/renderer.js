@@ -98,8 +98,9 @@ export class Pipeline {
     // one mesh per (group, zone): shared buffers, its own draw range, bounds and reflection probe
     this.meshes = []; this.zoneProbe = meta.zones.map(() => null);
     const order = { opaque: 0, cutout: 1, decal: 10, decalB: 11, glass: 20 };
-    for (const key of ['opaque', 'cutout', 'decal', 'decalB', 'glass']) {
-      const geo = world.groups[key === 'decalB' ? 'decal' : key]; if (!geo) continue; const pos = geo.attributes.position.array, idx = geo.index.array;
+    for (const batch of ['opaque', 'flyer', 'cutout', 'decal', 'decalB', 'glass']) {
+      const key = batch==='flyer' ? 'opaque' : batch;
+      const geo = world.groups[batch === 'decalB' ? 'decal' : batch]; if (!geo) continue; const pos = geo.attributes.position.array, idx = geo.index.array;
       for (const rg of geo.userData.ranges) {
         const g = new THREE.BufferGeometry(); for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]); g.setIndex(geo.index); g.setDrawRange(rg.start, rg.count);
         const box = new THREE.Box3(), v = new THREE.Vector3();

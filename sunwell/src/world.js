@@ -1,4 +1,5 @@
 // src/world.js — fetch + unpack <dir>/world.bin.gz into BufferGeometries, the light map and the walkable-floor description
+import {craftParts,loadCraft,finishCraft} from './landing-craft.js';
 import * as THREE from '../vendor/three.module.min.js';
 
 export async function loadWorld(dir = 'data', onProgress = () => {}) {
@@ -32,18 +33,25 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
   const rd = source.pipeThrough(new DecompressionStream('gzip')).getReader();
   for (;;) { const { done, value } = await rd.read(); if (done) break; if (o + value.length > raw.length) { const n = new Uint8Array(Math.max(raw.length * 2, o + value.length)); n.set(raw.subarray(0, o)); raw = n; } raw.set(value, o); o += value.length; }
   const buf = raw.buffer, groups = {};
-  for (const g of meta.groups) {
+  const replacement = meta.groups.find(g=>g.name==='opaque')?.tris===558885;
+  const craft = replacement ? await loadCraft(dir) : null;
+  const parts = replacement ? meta.groups.filter(g=>g.name!=='glass').concat(craftParts) : meta.groups;
+  for (const g of parts) {
+    const vehicle = replacement && craftParts.includes(g);
+    const data = vehicle ? craft : buf;
     if (!g.verts) continue;
     const n = g.verts, geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(buf, g.pos, n * 3), 3));
-    geo.setAttribute('aNrm', new THREE.BufferAttribute(new Int8Array(buf, g.nrm, n * 4), 4, true));
-    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(buf, g.uv, n * 2), 2));
-    geo.setAttribute('aLM', new THREE.BufferAttribute(new Float32Array(buf, g.lm, n * 2), 2));
-    geo.setAttribute('aMT', new THREE.BufferAttribute(new Uint8Array(buf, g.mt, n * 4), 4, false));
-    geo.setAttribute('aLight', new THREE.Float16BufferAttribute(new Uint16Array(buf, g.light, n * 4), 4));
-    geo.setAttribute('aLdir', new THREE.BufferAttribute(new Int8Array(buf, g.ldir, n * 4), 4, true));
-    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, g.idx, g.tris * 3), 1));
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(data, g.pos, n * 3), 3));
+    geo.setAttribute('aNrm', new THREE.BufferAttribute(new Int8Array(data, g.nrm, n * 4), 4, true));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(data, g.uv, n * 2), 2));
+    geo.setAttribute('aLM', new THREE.BufferAttribute(new Float32Array(data, g.lm, n * 2), 2));
+    geo.setAttribute('aMT', new THREE.BufferAttribute(new Uint8Array(data, g.mt, n * 4), 4, false));
+    geo.setAttribute('aLight', new THREE.Float16BufferAttribute(new Uint16Array(data, g.light, n * 4), 4));
+    geo.setAttribute('aLdir', new THREE.BufferAttribute(new Int8Array(data, g.ldir, n * 4), 4, true));
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(data, g.idx, g.tris * 3), 1));
     geo.userData.ranges = g.ranges || [{ zone: 0, start: 0, count: g.tris * 3 }];
+    if (replacement && g.name==='opaque') geo.userData.ranges=[{zone:0,start:0,count:490534*3}];
+    if (vehicle) finishCraft(geo);
     geo.computeBoundingSphere(); geo.computeBoundingBox();
     groups[g.name] = geo;
   }

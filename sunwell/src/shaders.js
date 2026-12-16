@@ -391,6 +391,16 @@ void main(){
   }
   float NdV = max(dot(N, V), 1e-3);
   float metal = mdl ? mMetal : uMetal[layer];
+  if (!mdl && layer == ${MAT.HULL}) {
+    float blade=1.-smoothstep(.65,.70,vTint.r);
+    float weather=smoothstep(.33,.71,.62*m2.g+.38*m3.b);
+    vec3 enamel=mix(vec3(.44,.425,.365),vec3(.62,.595,.51),weather);
+    float grain=clamp(lum(ar.rgb)/.37,.67,1.24);
+    vec3 plated=enamel*grain*vTint*(.87+.13*cav);
+    albedo=mix(plated,albedo*vec3(.85,.85,.83),blade);
+    metal=mix(.13,.53,blade);
+    rough=mix(.51+.26*weather,.40+.18*weather,blade);
+  }
   metal *= 1.0 - sand;
   vec3 F0 = mix(vec3(0.04), albedo, metal), diffC = albedo * (1.0 - metal);
   float ao = 1.0;
@@ -546,8 +556,13 @@ void main(){
   vec3 dustC = vec3(0.52, 0.44, 0.32) * (bIrr + uSunE * sh * NdL / PI);
   vec3 refl = probeSpec(vP, reflect(-V, N), 0.06) * clamp(sqrt(lum(bIrr) / uProbeLum), 0.4, 1.8) * vTint;
   vec3 spec = specGGX(N, V, uSunDir, 0.12, vec3(0.07)) * uSunE * sh * NdL;
-  float a = sat(0.30 + dirt + F);
-  outColor = vec4(dustC * dirt + refl * F + spec, a);
+  vec3 R=reflect(-V,N);
+  vec2 rim=vP.xz+R.xz*(28.2-vP.y)/max(R.y,.025);
+  float opening=smoothstep(.05,.15,R.y)*(1.-smoothstep(37.,39.,length(rim)));
+  refl+=vec3(2.5,1.97,1.39)*opening;
+  dirt*=.48;
+  float a = .82+.16*F;
+  outColor = vec4((dustC*dirt + refl*(.105+.79*F)*vec3(.86,.73,.58) + spec)/a, a);
 }
 `;
 

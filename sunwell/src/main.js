@@ -24,7 +24,8 @@ async function boot() {
   camera = new THREE.PerspectiveCamera(64, 1, 0.08, 900); camera.rotation.order = 'YXZ';
   setLoad(0.02, 'Finding the light');
   world = await loadWorld(params.get('data') || 'data', (f) => setLoad(0.02 + f * 0.4, 'Raising the walls'));
-  places = world.meta.places || [];
+  places = [...(world.meta.places || []), {name:'Ornithopter',at:[-16.9,7.4],look:[-3.4,1.65,1.6]}];
+  if (params.has('craft')) state.place=places.length-1;
   setLoad(0.44, 'Sweeping the sand'); await tick();
   const Q = QUALITY[state.quality] || QUALITY.balanced;
   const { createMaterialTextures } = await import('./materials.js');
