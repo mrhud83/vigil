@@ -55,7 +55,41 @@ vec3 wakeAt(vec2 p){
 }
 `;
 
+// the flyer's four wings: hinge (world), heading on the ground (xy) and length (z); uHover = stroke phase, amplitude, -, shutter interval
+export const WINGFN = /* glsl */`
+uniform vec3 uWingH[4]; uniform vec3 uWingA[4]; uniform vec4 uHover;
+float stroke(int i, float t){ return uHover.y * sin(t + float(i % 2) * 2.2 + float(i / 2) * 0.19); }
+vec3 rotateBlade(vec3 p, vec2 dir, float angle){
+  float along = dot(p.xz, dir), c = cos(angle), s = sin(angle);
+  vec2 xz = p.xz + dir * (along * (c - 1.0) - p.y * s);
+  return vec3(xz.x, along * s + p.y * c, xz.y);
+}
+`;
+const RIGV = /* glsl */`
+  if (aRig > 0.5) { int wi = int(aRig + 0.5) - 1; float wa = stroke(wi, uHover.x); P = uWingH[wi] + rotateBlade(P - uWingH[wi], uWingA[wi].xy, wa); RN = rotateBlade(RN, uWingA[wi].xy, wa); }
+`;
 export const LIGHTFN = /* glsl */`
+${WINGFN}
+float gRig = 0.0;
+// the wings' own shadow, worked out from where they are over the exposure rather than from the shadow map: it moves and blurs with them
+float wingSun(vec3 p){
+  if (gRig > 0.5) return 1.0;
+  float cov = 0.0; vec2 sl = uSunDir.xz / uSunDir.y;
+  for (int i = 0; i < 4; i++) {
+    vec3 h = uWingH[i]; vec2 ax = uWingA[i].xy; float len = uWingA[i].z;
+    if (p.y > h.y - 0.25) continue;
+    vec2 base = h.xz - (h.y - p.y) * sl, dl = p.xz - base; float span = dot(dl, ax);
+    if (span < 0.45 || span > len + 1.8 || abs(dot(dl, vec2(-ax.y, ax.x))) > 2.6) continue;
+    for (int j = 0; j < 6; j++) {
+      float a = stroke(i, uHover.x + ((float(j) + 0.5) / 6.0 - 0.5) * uHover.w);
+      vec2 line = ax * cos(a) - sl * (sin(a) - 0.022);
+      float t = dot(dl, line) / dot(line, line), edge = length(dl - t * line);
+      float width = mix(0.42, 0.10, clamp((t - 2.0) / (len - 2.0), 0.0, 1.0));
+      cov += (1.0 - smoothstep(width - 0.055, width + 0.09, edge)) * smoothstep(1.4, 2.0, t) * (1.0 - smoothstep(len - 0.30, len + 0.04, t)) / 6.0;
+    }
+  }
+  return 1.0 - clamp(cov, 0.0, 1.0);
+}
 uniform sampler2DShadow uShadow; uniform sampler2D uShadowD; uniform mat4 uShadowM; uniform vec4 uShadowP; // world width, world height (m), depth range (m), softness (tan)
 uniform vec2 uShadowT;   // texel size (uv)
 float shadow1(vec3 P){
@@ -63,7 +97,7 @@ float shadow1(vec3 P){
   if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) return 1.0;
   return texture(uShadow, vec3(s.xy, s.z - 0.06 / uShadowP.z));
 }
-float sunShadow(vec3 P, vec3 N, float noise){
+float sunShadow0(vec3 P, vec3 N, float noise){
   float ndl = sat(dot(N, uSunDir));
   float texel = uShadowP.x * uShadowT.x;   // one shadow texel in metres: a coarse map (phones) needs its offsets scaled up or flat ground stripes itself
   vec3 s = (uShadowM * vec4(P + N * (max(0.018, texel * 0.9) + 0.05 * (1.0 - ndl)), 1.0)).xyz;
@@ -83,6 +117,7 @@ float sunShadow(vec3 P, vec3 N, float noise){
   return texture(uShadow, vec3(s.xy, s.z - bias));
 #endif
 }
+float sunShadow(vec3 P, vec3 N, float noise){ return sunShadow0(P, N, noise) * wingSun(P); }
 float D_GGX(float NdH, float a){ float a2 = a * a, d = NdH * NdH * (a2 - 1.0) + 1.0; return a2 / (PI * d * d + 1e-7); }
 vec3 specGGX(vec3 N, vec3 V, vec3 Ld, float rough, vec3 F0){
   vec3 H = normalize(V + Ld); float NdH = sat(dot(N, H)), NdV = max(dot(N, V), 1e-3), NdL = max(dot(N, Ld), 1e-3), VdH = sat(dot(V, H));
@@ -144,12 +179,14 @@ const WIND = /* glsl */`
 #endif
 `;
 export const worldVert = /* glsl */`
-in vec3 position; in vec4 aNrm; in vec2 uv; in vec2 aLM; in vec4 aMT; in vec4 aLight; in vec4 aLdir;
+in vec3 position; in vec4 aNrm; in vec2 uv; in vec2 aLM; in vec4 aMT; in vec4 aLight; in vec4 aLdir; in float aRig;
 uniform mat4 viewMatrix, projectionMatrix; uniform float uTime;
-out vec3 vP; out vec3 vN; out vec2 vUv; out vec2 vLM; flat out float vMat; out vec3 vTint; out vec3 vIrr; out vec3 vLd; out float vWet;
-void main(){ vec3 P = position;
+${WINGFN}
+flat out float vRig; out vec3 vP; out vec3 vN; out vec2 vUv; out vec2 vLM; flat out float vMat; out vec3 vTint; out vec3 vIrr; out vec3 vLd; out float vWet;
+void main(){ vec3 P = position, RN = aNrm.xyz;
 ${WIND}
-  vP = P; vN = aNrm.xyz; vWet = aNrm.w; vUv = uv; vLM = aLM; vMat = aMT.x; vTint = aMT.yzw / 127.5; vIrr = aLight.rgb; vLd = aLdir.xyz; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
+${RIGV}
+  vRig = aRig; vP = P; vN = RN; vWet = aNrm.w; vUv = uv; vLM = aLM; vMat = aMT.x; vTint = aMT.yzw / 127.5; vIrr = aLight.rgb; vLd = aLdir.xyz; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
 #ifdef DECAL
   bool bronze = (int(aMT.x + 0.5) & 7) == 2;
 #ifdef DECAL_MUL
@@ -160,7 +197,7 @@ ${WIND}
 #endif
 }
 `;
-const VARY = /* glsl */`in vec3 vP; in vec3 vN; in vec2 vUv; in vec2 vLM; flat in float vMat; in vec3 vTint; in vec3 vIrr; in vec3 vLd; in float vWet;
+const VARY = /* glsl */`flat in float vRig; in vec3 vP; in vec3 vN; in vec2 vUv; in vec2 vLM; flat in float vMat; in vec3 vTint; in vec3 vIrr; in vec3 vLd; in float vWet;
 uniform vec3 cameraPosition; uniform vec2 uRes; uniform float uBounce; uniform float uClipY; uniform mat4 viewMatrix;
 uniform sampler2D uLM; uniform sampler2D uLMD;
 layout(location = 0) out vec4 outColor;
@@ -231,6 +268,7 @@ void main(){
   if (vP.y < uClipY) discard;
 #endif
   int layer = int(vMat + 0.5); bool mdl = layer >= 128; int slot = layer - 128; if (mdl) layer = 0; float fl = float(layer);
+  gRig = vRig;
   vec3 Ng = normalize(vN);
   vec3 Vv = cameraPosition - vP; float dist = length(Vv); vec3 V = Vv / dist;
   vec2 uv = mdl ? vUv : vUv / uRep[layer];
@@ -517,13 +555,19 @@ void main(){
 
 // depth + view normal prepass; also used (DEPTH_ONLY) for the shadow map
 export const preVert = /* glsl */`
-in vec3 position; in vec4 aNrm; in vec2 uv; in vec4 aMT;
+in vec3 position; in vec4 aNrm; in vec2 uv; in vec4 aMT; in float aRig;
 uniform mat4 viewMatrix, projectionMatrix; uniform float uTime; out vec3 vN; out vec2 vUv;
-void main(){ vec3 P = position;
+${WINGFN}
+void main(){ vec3 P = position, RN = aNrm.xyz;
 #ifndef SHADOW
 ${WIND}
 #endif
-  vN = mat3(viewMatrix) * aNrm.xyz; vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0); }
+${RIGV}
+  vN = mat3(viewMatrix) * RN; vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
+#ifdef SHADOW
+  if (aRig > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // the wings' shadow is wingSun()
+#endif
+}
 `;
 export const preFrag = /* glsl */`
 precision highp float; in vec3 vN; in vec2 vUv; layout(location = 0) out vec4 outColor;
@@ -889,20 +933,19 @@ void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float a = max(0.0, 1.0 - dot(q,
 export const plumeVert = /* glsl */`
 precision highp float; precision highp sampler2DShadow;
 in vec3 position; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 uCam; uniform float uTime, uRotor; uniform vec2 uRes; uniform vec3 uSunDir, uSunE, uFlyer;
-uniform sampler2DShadow uShadow; uniform mat4 uShadowM; uniform vec4 uShadowP;
+uniform sampler2DShadow uShadow; uniform mat4 uShadowM; uniform vec4 uShadowP; uniform vec3 uWingH[4]; uniform vec3 uWingA[4];
 out vec4 vCol; out float vSeed;
 void main(){
   vec3 sd = position; float k = fract(sd.x * 91.7 + sd.z * 37.3), skirt = step(0.42, k), grit = step(fract(k * 17.0), 0.22);
   float YT = ${fl(H.Y_TOP)};
-  // nine plumes thrown out from under the wings; each a column of big soft puffs that climbs, widens and leans
-  float j = floor(sd.x * 5.0), jh = fract(sin(j * 12.9898) * 43758.5453), pa = j * 1.2566 + jh * 0.7 + 0.22 * sin(uTime * 0.11 + j * 2.1);
+  // one plume from under each wing: a column of big soft puffs that climbs, widens and leans out along the blade
+  float j = floor(sd.x * 4.0), jh = fract(sin(j * 12.9898) * 43758.5453);
   // the low cloud: twenty-six mounds, each a burst of puffs that share one birth and roll outward together
-  float c = floor(fract(sd.x * 5.0) * 26.0), ch = fract(sin(c * 78.233) * 43758.5453), ch2 = fract(ch * 57.31);
-  float life = mix(15.0 + 9.0 * sd.z, 11.0 + 9.0 * ch2, skirt), t = fract(uTime / life + mix(fract(sd.x * 5.0) * 5.31 + sd.y * 3.17, ch * 7.0 + 0.05 * sd.y, skirt)), age = t * life;
+  float c = floor(fract(sd.x * 4.0) * 26.0), ch = fract(sin(c * 78.233) * 43758.5453), ch2 = fract(ch * 57.31);
+  float life = mix(15.0 + 9.0 * sd.z, 11.0 + 9.0 * ch2, skirt), t = fract(uTime / life + mix(fract(sd.x * 4.0) * 5.31 + sd.y * 3.17, ch * 7.0 + 0.05 * sd.y, skirt)), age = t * life;
   float top = YT + 22.0 + 75.0 * sd.y * sd.y * (0.6 + 0.4 * jh);
   float y = top * (1.0 - exp(-2.6 * t)) / 0.926 + 0.4;
   float r = 6.0 + 4.0 * jh + (9.0 + 9.0 * jh) * pow(t, 0.6);
-  float ang = pa + age * 0.035;
   vec3 h3 = fract(sd.zxy * vec3(151.7, 93.1, 117.3) + sd.yzx * 71.9) - 0.5;
   float spread = 2.5 + (20.0 + 12.0 * jh) * pow(t, 0.7);
   h3 = normalize(h3 + 1e-4) * pow(fract(sd.z * 71.3 + sd.x * 13.7), 0.45) * 0.6;
@@ -910,9 +953,14 @@ void main(){
   // the skirt: a rolling sheet thrown flat across the disc and out over the steps
   float rs = 5.0 + ${fl(H.R_PAD * 1.15)} * (0.45 + 0.55 * ch2) * (1.0 - exp(-age * 0.22)), mr = 2.5 + (9.0 + 8.0 * ch) * pow(t, 0.6);
   float ys = 1.0 + mr * 0.55 + (2.0 + 16.0 * ch * ch2) * t * t;
-  float as = c * 0.2417 * 6.2831853 + ch * 2.0 + age * 0.035;
-  r = mix(r, rs, skirt); y = mix(y, ys, skirt); ang = mix(ang, as, skirt); off = mix(off, h3 / 0.6 * mr * vec3(1.0, 0.6, 1.0), skirt);
-  vec3 w = uFlyer + vec3(cos(ang) * r, y, sin(ang) * r) + off;
+  y = mix(y, ys, skirt); off = mix(off, h3 / 0.6 * mr * vec3(1.0, 0.6, 1.0), skirt);
+  // every puff starts under a blade: the wing it belongs to, where along the span, and which side the stroke throws it
+  int wi = int(mod(mix(j, c, skirt) + 0.5, 4.0)); vec2 WH = uWingH[wi].xz, WA = uWingA[wi].xy; float WL = uWingA[wi].z;
+  vec2 perp = vec2(-WA.y, WA.x) * (fract(ch * 13.7 + jh * 3.1 + sd.y * skirt * 0.0) > 0.5 ? 1.0 : -1.0);
+  vec2 oc = WH + WA * (WL * (0.45 + 0.4 * jh) + (r - 6.0) * 0.8) + perp * (sd.z - 0.5) * 3.0;
+  vec2 os = WH + WA * WL * (0.2 + 0.8 * fract(ch2 * 7.3)) + (perp * 0.8 + WA * 0.6) * (rs - 5.0) * 0.75;
+  vec2 o = mix(oc, os, skirt);
+  vec3 w = vec3(o.x, y, o.y) + off;
   w += (0.8 + 3.0 * t) * sin(vec3(0.5, 0.4, 0.6) * age + sd.yzx * 31.0) + 0.5 * sin(vec3(1.7, 1.3, 1.9) * age + sd.zxy * 57.0);
   // keep inside the opening on the way through the roof, then the wind above takes it
   float lim = mix(400.0, ${fl(H.R_OC * 0.84)}, smoothstep(YT * 0.35, YT * 0.8, w.y)) + max(w.y - YT - 4.0, 0.0) * 0.5, l = length(w.xz);
@@ -939,7 +987,7 @@ void main(){
   vec3 rad = uSunE * (sh * ph * self * 0.17 + 0.016) * vec3(1.0, 0.92, 0.78);
   float al = mix(0.10, 0.5, grit) * mix(0.42 - 0.2 * smoothstep(YT * 0.5, YT + 40.0, w.y), 0.62, skirt) * fade * uRotor * uRotor;
   al *= mix(0.5, 1.0, sh);                                                     // out of the sun it is only a thin veil
-  al *= smoothstep(7.0, 19.0, length((w - uFlyer - vec3(0.0, 2.0, 0.0)) * vec3(1.0, 1.6, 1.0)));   // the wash keeps the air round the machine itself clear
+  al *= smoothstep(5.0, 13.0, length((w - uFlyer - vec3(0.0, 2.0, 0.0)) * vec3(1.0, 1.6, 1.0)));   // the wash keeps the air round the machine itself clear
   vCol = vec4(rad, al);
   vSeed = k * 40.0;
   if (uRotor < 0.003 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -952,12 +1000,19 @@ void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float a = max(0.0, 1.0 - dot(q,
   float lump = 0.74 + 0.26 * sin(q.x * 3.1 + vSeed) * sin(q.y * 2.7 + vSeed * 1.7); a = a * a * (3.0 - 2.0 * a);
   float al = vCol.a * a * lump; outColor = vec4(vCol.rgb * al, al); }
 `;
-// the wings themselves, beating too fast to see: a pale blur swept either side of where each wing rests
+// the wings over one exposure: a ribbon swept through the stroke each wing makes while the shutter is open
 export const fanVert = /* glsl */`
-precision highp float; in vec3 position; in float aEdge; uniform mat4 viewMatrix, projectionMatrix; uniform float uTime, uRotor; out float vA;
-void main(){ vA = aEdge * uRotor * (0.75 + 0.25 * sin(uTime * 61.0 + position.x * 3.0)); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }
+precision highp float; in vec3 position; uniform mat4 viewMatrix, projectionMatrix; out vec2 vUV;
+${WINGFN}
+void main(){ int i = int(position.z + 0.5); vUV = position.xy;
+  float a = stroke(i, uHover.x + (position.y - 0.5) * uHover.w), t = mix(1.85, uWingA[i].z, position.x);
+  vec2 d = uWingA[i].xy; vec3 p = uWingH[i] + rotateBlade(vec3(d.x * t, -0.023 * t, d.y * t), d, a);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }
 `;
 export const fanFrag = /* glsl */`
-precision highp float; in float vA; layout(location = 0) out vec4 outColor;
-void main(){ outColor = vec4(vec3(1.5, 1.3, 1.0) * vA * 0.5, 1.0); }
+precision highp float; in vec2 vUV; uniform vec4 uHover; uniform vec3 uSunE; layout(location = 0) out vec4 outColor;
+void main(){ float t = vUV.y;
+  float alpha = (0.08 + 0.39 * exp(-16.0 * (t - 0.51) * (t - 0.51))) * (1.0 - 0.42 * vUV.x) * (1.0 - smoothstep(0.82, 1.0, vUV.x)) * smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.84, 1.0, t));
+  alpha *= smoothstep(0.15, 0.75, uHover.w);
+  outColor = vec4(vec3(0.19, 0.156, 0.112) * alpha, alpha); }
 `;

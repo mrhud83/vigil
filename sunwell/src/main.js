@@ -132,7 +132,7 @@ function ui() {
   $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; pipe.setQuality(QUALITY[state.quality]); resize(); };
   $('shafts').onchange = (e) => { pipe.q.vol = e.target.checked; };
   $('rotors').onchange = (e) => { pipe.rotorOn = e.target.checked; };
-  if (params.has('rotors')) { pipe.rotorOn = true; pipe.uRotor.value = 1; $('rotors').checked = true; }
+  if (params.has('rotors')) { pipe.rotorOn = true; pipe.spinT = 1; pipe.dust = 1; $('rotors').checked = true; }
   $('sound').onchange = (e) => { state.sound = e.target.checked; if (audio) audio.setEnabled(state.sound); else if (state.sound && state.mode === 'play') startAudio(); };
   $('still').onclick = () => { pipe.render(camera, 0); canvas.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'sunwell.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }, 'image/png'); };
   document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas && state.mode === 'play' && !('ontouchstart' in window)) setMode('pause'); });
