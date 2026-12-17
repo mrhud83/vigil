@@ -326,6 +326,21 @@ void main(){
     ar.rgb *= mix(vec3(1.0), big / max(mean, vec3(0.02)), 0.30);
     ar.rgb *= 0.84 + 0.32 * (m1.r * 0.6 + m2.g * 0.4);
   }
+  float padFar = 1.0;
+  // drifts lying on the disc are the same sand as the disc and are shaded as one surface with it
+  bool padLike = !mdl && (layer == ${MAT.PAD} || (layer == ${MAT.SAND} && rxz < ${fl(H.R_PAD + 1.5)} && vP.y < 2.5));
+  if (padLike) {
+    // the disc is one photograph of sand a few metres wide: seen from above its grain lines up into a grid. Two more copies,
+    // turned and at other sizes, are mixed in by world noise that never repeats, and the grain is eased off with distance.
+    vec3 q1 = texture(uNoise, vP.xz * 0.043 + 0.13).rgb, q2 = texture(uNoise, vP.xz * 0.0171 + 0.57).rgb;
+    vec2 ub = mat2(0.80, -0.60, 0.60, 0.80) * uv * 0.61 + 0.31, uc = mat2(0.55, 0.835, -0.835, 0.55) * uv * 1.43 + 0.67;
+    float kb = smoothstep(0.36, 0.64, q1.r * 0.6 + q2.g * 0.4), kc = smoothstep(0.40, 0.62, q1.g * 0.5 + q2.b * 0.5);
+    ar = mix(ar, texture(uTexA, vec3(ub, fl)), kb * 0.85); nh = mix(nh, texture(uTexN, vec3(ub, fl)), kb * 0.85);
+    ar = mix(ar, texture(uTexA, vec3(uc, fl)), kc * 0.6); nh = mix(nh, texture(uTexN, vec3(uc, fl)), kc * 0.6);
+    padFar = mix(1.0, 0.35, smoothstep(5.0, 26.0, dist));
+    if (layer == ${MAT.SAND}) ar.rgb *= vec3(1.0, 1.051, 1.176);
+    nh.rg = mix(vec2(0.5), nh.rg, padFar); ar.rgb = mix(textureLod(uTexA, vec3(uv, fl), 9.0).rgb, ar.rgb, mix(1.0, 0.55, smoothstep(8.0, 40.0, dist)));
+  }
   if (!mdl && layer == ${MAT.ROCK} && vP.y > ${fl(H.Y_TOP + 0.4)}) {
     // the cliff: one photograph of rock would repeat across a face this size. Two more copies of it, turned and at other
     // sizes, are mixed in by world noise that never repeats, and the tone drifts over tens of metres, so no patch of the
@@ -353,7 +368,7 @@ void main(){
   albedo = mix(albedo, vec3(0.50, 0.42, 0.30) * (0.8 + 0.4 * m3.g), min(0.55, foot * 0.6));
   albedo *= 1.0 - 0.55 * jm * (1.0 - upf);  rough = mix(rough, 0.95, jm);
   // ---- rotor wash: sheets of loose sand streaming outward over the floor, meandering like a fluid
-  float gustS = 0.0;
+  float gustS = 0.0, gustR = 0.0;
   if (!mdl && uGust > 0.004 && upf > 0.5 && vP.y < 4.0) {
     vec2 fp = vP.xz - uFlyerW.xz; float fr = length(fp), fa = atan(fp.y, fp.x) / 6.2831853;
     vec2 wv = texture(uNoise, vec2(fa * 2.0, fr * 0.012 - uTime * 0.021)).rg - 0.5;
@@ -361,8 +376,8 @@ void main(){
     float a2 = texture(uNoise, vec2(fa * 13.0 + wv.y * 0.34 + 0.3, fr * 0.021 - uTime * 0.150)).g;
     float a3 = texture(uNoise, vec2(fa * 3.0 - wv.x * 0.20 + 0.7, fr * 0.006 - uTime * 0.050)).b;
     float sheet = smoothstep(0.34, 0.62, a1 * 0.6 + a2 * 0.4) * (0.45 + 0.55 * smoothstep(0.3, 0.7, a3));
-    gustS = sheet * smoothstep(3.0, 9.0, fr) * (1.0 - smoothstep(42.0, 80.0, fr)) * uGust;
-    albedo = mix(albedo * (1.0 - 0.22 * uGust * smoothstep(3.0, 9.0, fr) * (1.0 - smoothstep(42.0, 80.0, fr))), vec3(0.74, 0.63, 0.46), gustS * 0.85); rough = mix(rough, 0.96, gustS);   // scoured darker between the sheets
+    gustR = smoothstep(1.0, 7.0, fr) * (1.0 - smoothstep(42.0, 80.0, fr)) * uGust; gustS = sheet * gustR;
+    albedo = mix(albedo * (1.0 - 0.22 * gustR), vec3(0.74, 0.63, 0.46) * (0.92 + 0.16 * m3.g), gustS * 0.85); rough = mix(rough, 0.96, gustS);   // scoured darker between the sheets
   }
   // ---- close-up detail: the layer's own relief again at a finer scale
   float near = 1.0 - smoothstep(1.5, 7.0, dist);
@@ -387,7 +402,7 @@ void main(){
     bool floorish = layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK};
     lvl += 0.22 * (1.0 - smoothstep(0.0, 7.0, abs(rxz - ${fl(H.STEPS[0][0] + 2.0)})));                                   // sand carried off the disc lies thick round its edge
     sand = floorish ? smoothstep(0.44, 0.86, lvl + jm * 0.30) * 0.94 : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
-    if (layer == ${MAT.PAD}) {   // the disc: packed sand, paler where the wind has scoured it, darker where it has settled deep; no edges anywhere
+    if (padLike) {   // the disc: packed sand, paler where the wind has scoured it, darker where it has settled deep; no edges anywhere
       sand = 0.0;
       float cl = texture(uNoise, vP.xz * 0.0125 + 0.21).r * 0.55 + texture(uNoise, q * vec2(0.021, 0.06)).g * 0.30 + m2.r * 0.15;
       float pale = smoothstep(0.34, 0.70, cl), sweep = texture(uNoise, q * vec2(0.008, 0.19) + 0.7).b;
@@ -399,11 +414,12 @@ void main(){
     vec4 sa = texture(uTexA, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}));
     albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
-    if (layer == ${MAT.SAND}) {   // wind ripples on the drifts
+    if (layer == ${MAT.SAND} && !padLike) {   // wind ripples on the drifts
       float rp = sin(q.x * 38.0 + texture(uNoise, q * 0.09).r * 14.0) * (1.0 - smoothstep(3.0, 16.0, dist));
       N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10); albedo *= 1.0 + 0.05 * rp;
     }
   }
+  N = normalize(mix(N, Ng, max(gustS, gustR * 0.6) * 0.75));   // moving sand hides the grain under it
   float NdV = max(dot(N, V), 1e-3);
   float metal = mdl ? mMetal : uMetal[layer];
   metal *= 1.0 - sand;
