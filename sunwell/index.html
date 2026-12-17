@@ -39,6 +39,7 @@
   /* arrival */
   #intro { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: linear-gradient(to top, rgba(8, 6, 4, .72), rgba(8, 6, 4, 0) 46%); animation: rise 1.8s ease both; }
   body.cine #intro { opacity: 0; }
+  body.film > *:not(#stage), body.film #stage > *:not(canvas) { display: none !important; }
   @keyframes rise { from { opacity: 0; } to { opacity: 1; } }
   #intro > * { pointer-events: auto; }
   .mark { position: absolute; left: 50%; bottom: 198px; transform: translateX(-50%); text-align: center; white-space: nowrap; }
@@ -139,6 +140,11 @@
         <div id="views"><button class="chip" data-shot="0">The gallery</button><button class="chip" data-shot="1">Under the opening</button><button class="chip" data-shot="2">The flyer</button><button class="chip" data-shot="3">Straight up</button></div>
         <h2 style="margin-top:20px">Move as</h2>
         <div class="modes"><button class="chip" data-shot="-1" id="afoot">On foot</button><button class="chip" id="drone">Drone</button></div>
+      </section>
+      <section>
+        <h2>Film</h2>
+        <p class="note" style="margin:0 0 8px">Five camera moves, twenty seconds, with and without the dust. Recording saves a video of exactly what the screen shows.</p>
+        <div style="display:flex;gap:8px"><button type="button" class="chip" id="filmPlay">Play</button><button type="button" class="chip" id="filmRec">Record</button></div>
       </section>
       <section>
         <h2>Light</h2>

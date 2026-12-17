@@ -73,6 +73,33 @@ const SHOTS = [
   { name: 'Looking up', p: [7.5, 2.25, -13.5], t: [13.5, 45, 6], fov: 74, drift: [0.2, 0, 0.2] },
 ];
 let shot = null, fly = null;
+
+// ---- the film: five camera moves, about twenty seconds, played in real time (and recorded from the canvas if asked) ----
+const FILM = [{"name": "establish", "frames": 96, "rotor": false, "spin": 0, "dust": 0, "pos": [[-84, 2.4, 44], [-75, 3.2, 39.5], [-66, 4.4, 35]], "look": [[5, 19, -6], [4.5, 18, -5.5], [4, 17, -5]], "fov": [48, 48]}, {"name": "orbit", "frames": 96, "rotor": false, "spin": 0, "dust": 0, "pos": [[-21, 1.5, -7], [-24, 1.8, 4], [-19, 2.3, 15]], "look": [[-2, 2.4, 2], [-2, 2.4, 2], [-1, 2.4, 3]], "fov": [38, 38]}, {"name": "spinup", "frames": 96, "rotor": true, "spin": 0.3, "dust": 0, "pos": [[-12, 27, 16], [-14, 19, 14], [-16, 12, 12]], "look": [[1, 1, 4], [1, 1.5, 4], [1, 2, 4]], "fov": [42, 42]}, {"name": "plumes", "frames": 120, "rotor": true, "spin": 1, "dust": 1, "pos": [[-72, 2, 37], [-62, 3.6, 32], [-52, 6, 28]], "look": [[4, 22, -4], [3, 26, -4], [2, 31, -4]], "fov": [46, 46]}, {"name": "hero", "frames": 72, "rotor": true, "spin": 1, "dust": 1, "pos": [[-31, 1.4, 19], [-28, 1.4, 22.5], [-25, 1.5, 26]], "look": [[0, 9, 0], [1, 12, 1], [2, 16, 2]], "fov": [54, 54]}];
+let film = null;
+const filmCR = (P, t) => { const n = P.length - 1, f = Math.min(n - 1e-6, Math.max(0, t * n)), i = Math.floor(f), u = f - i, a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n, i + 2)];
+  return b.map((_, k) => 0.5 * (2 * b[k] + (-a[k] + c[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (-a[k] + 3 * b[k] - 3 * c[k] + d[k]) * u * u * u)); };
+function startFilm(record) {
+  if (film) return; setShot(-1); fly = null; document.body.classList.add('film');
+  film = { t0: 0, shot: -1, rec: null, was: pipe.rotorOn };
+  if (record && canvas.captureStream && window.MediaRecorder) {
+    const type = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
+    const rec = new MediaRecorder(canvas.captureStream(60), { mimeType: type, videoBitsPerSecond: 60e6 }), parts = [];
+    rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    rec.onstop = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, { type })); a.download = 'sunwell-film.' + (type.includes('mp4') ? 'mp4' : 'webm'); a.click(); };
+    rec.start(); film.rec = rec;
+  }
+}
+function stopFilm() { if (!film) return; film.rec?.stop(); pipe.rotorOn = film.was; $('rotors').checked = film.was; film = null; document.body.classList.remove('film'); resize(); }
+function filmFrame(t) {
+  if (!film.t0) film.t0 = t; let u = (t - film.t0) / 1000 * 24, i = 0;
+  while (i < FILM.length && u >= FILM[i].frames) u -= FILM[i++].frames;
+  if (i >= FILM.length) { stopFilm(); return; }
+  const s = FILM[i]; if (i !== film.shot) { film.shot = i; pipe.rotorOn = !!s.rotor; pipe.spinT = s.spin === 0.3 ? 0.6 : s.spin; pipe.dust = s.dust; }
+  const x = u / (s.frames - 1), e = 0.5 * x + 0.5 * x * x * (3 - 2 * x);
+  camera.position.set(...filmCR(s.pos, e)); camera.rotation.set(0, 0, 0); camera.lookAt(...filmCR(s.look, e));
+  camera.fov = s.fov[0] + (s.fov[1] - s.fov[0]) * e; camera.updateProjectionMatrix();
+}
 function setShot(i) {
   const s = SHOTS[i]; if (!s) { shot = null; freeCam = null; document.body.classList.remove('cine'); resize(); return; }
   shot = { ...s, t0: performance.now() }; fly = null; freeCam = { p: new THREE.Vector3(...s.p), t: new THREE.Vector3(...s.t), fov: s.fov };
@@ -131,6 +158,8 @@ function ui() {
   $('drone').onclick = () => { explore(); if (!fly) toggleFly(); };
   $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; pipe.setQuality(QUALITY[state.quality]); resize(); };
   $('shafts').onchange = (e) => { pipe.q.vol = e.target.checked; };
+  { const ok = !!(canvas.captureStream && window.MediaRecorder), mp4 = ok && ['video/mp4;codecs=avc1.640033', 'video/mp4'].some((m) => MediaRecorder.isTypeSupported(m)); $('filmRec').textContent = !ok ? 'Recording not supported' : mp4 ? 'Record MP4' : 'Record WebM'; $('filmRec').disabled = !ok; }
+  $('filmPlay').onclick = () => { explore(); startFilm(false); }; $('filmRec').onclick = () => { explore(); startFilm(true); };
   $('rotors').onchange = (e) => { pipe.rotorOn = e.target.checked; };
   if (params.has('rotors')) { pipe.rotorOn = true; pipe.spinT = 1; pipe.dust = 1; $('rotors').checked = true; }
   $('sound').onchange = (e) => { state.sound = e.target.checked; if (audio) audio.setEnabled(state.sound); else if (state.sound && state.mode === 'play') startAudio(); };
@@ -149,6 +178,7 @@ function ui() {
     if (/^Digit[1-4]$/.test(k)) { setShot(+k.slice(5) - 1); return; }
     if (k === 'Digit0' || (shot && /^(Key[WASD]|Space)$/.test(k))) setShot(-1);
     if (k === 'KeyV') { toggleFly(); return; }
+    if (film) { if (k === 'Escape') stopFilm(); return; }
     if (k === 'KeyR') { pipe.rotorOn = !pipe.rotorOn; $('rotors').checked = pipe.rotorOn; return; }
     keys.add(k); if (k.startsWith('Arrow') || k === 'Space') e.preventDefault();
   });
@@ -213,6 +243,7 @@ function frame(t) {
     camera.position.copy(freeCam.p); if (shot) { const u = (t - shot.t0) / 1000, e = Math.sin(Math.min(1, u / 40) * Math.PI / 2) * 6; camera.position.x += shot.drift[0] * e; camera.position.z += shot.drift[2] * e; }
     camera.rotation.set(0, 0, 0); camera.lookAt(freeCam.t);
   }
+  if (film) filmFrame(t);
   pipe.opts.reflY = player.levelY;
   if (!t0) t0 = t; pipe.fade = Math.min(1, (t - t0) / 1600) ** 2;
   pipe.render(camera, dt);
