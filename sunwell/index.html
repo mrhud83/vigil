@@ -75,6 +75,8 @@
   .sheet h2 { font-size: 10px; font-weight: 400; letter-spacing: .34em; text-transform: uppercase; color: var(--faint); margin-bottom: 12px; }
   #views, .modes { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { height: 34px; min-width: 34px; padding: 0 13px; border-radius: 17px; border: 1px solid var(--hair); color: var(--dim); transition: all .2s; white-space: nowrap; }
+  .chip[aria-pressed="true"] { border-color: var(--sand); color: var(--sand); }
+  #lenses { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip:hover { border-color: var(--sand); color: var(--sand); }
   .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 30px; color: var(--dim); }
   .line output, .line small { color: var(--sand); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -130,7 +132,7 @@
     <div class="mark"><h1>Sunwell</h1><p class="caps">A hangar under the rock, open to the sun</p></div>
     <button id="explore" class="caps" aria-label="Enter the hangar">Enter</button>
     <div id="start" role="group" aria-label="Where to begin"></div>
-    <div class="keys"><b>W A S D</b><span>walk</span><b>Shift</b><span>hurry</span><b>1 – 4</b><span>composed views</span><b>V</b><span>drone</span><b>Esc</b><span>settings</span></div>
+    <div class="keys"><b>W A S D</b><span>walk</span><b>Shift</b><span>hurry</span><b>1 – 4</b><span>composed views</span><b>V</b><span>drone</span><b>[ ]</b><span>lens</span><b>Esc</b><span>settings</span></div>
     <span id="place"></span>
   </div>
 
@@ -144,6 +146,8 @@
         <div id="views"><button class="chip" data-shot="0">The gallery</button><button class="chip" data-shot="1">Under the opening</button><button class="chip" data-shot="2">The flyer</button><button class="chip" data-shot="3">Straight up</button></div>
         <h2 style="margin-top:20px">Move as</h2>
         <div class="modes"><button class="chip" data-shot="-1" id="afoot">On foot</button><button class="chip" id="drone">Drone</button></div>
+        <h2 style="margin-top:20px">Lens</h2>
+        <div id="lenses"><button class="chip" data-mm="0">Natural</button><button class="chip" data-mm="12">12 mm</button><button class="chip" data-mm="16">16 mm</button><button class="chip" data-mm="24">24 mm</button><button class="chip" data-mm="35">35 mm</button><button class="chip" data-mm="50">50 mm</button><button class="chip" data-mm="85">85 mm</button><button class="chip" data-mm="135">135 mm</button><button class="chip" data-mm="200">200 mm</button></div>
       </section>
       <section>
         <h2>Record</h2>
@@ -171,7 +175,7 @@
         <button class="text" id="restart">Back to the start</button>
         <button id="close" aria-label="Close"></button>
       </div>
-      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>1 – 4 composed views · 0 on foot · V drone (Space up, Q down) · F full screen</span></p>
+      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>1 – 4 composed views · 0 on foot · V drone (Space up, Q down, Shift faster) · [ ] lens · F full screen</span></p>
     </div>
   </aside>
 

@@ -249,6 +249,7 @@ vec3 modelUV(int slot, vec2 uv, out vec2 gx, out vec2 gy){
 export const worldFrag = /* glsl */`
 ${COMMON}${VARY}${LIGHTFN}${WAKEFN}${CONTACT}${MODELFN}
 uniform sampler2DArray uTexA; uniform sampler2DArray uTexN; uniform float uRep[${MATS.length}]; uniform float uMetal[${MATS.length}]; uniform float uRelief[${MATS.length}]; uniform float uParallax;
+uniform float uGust; uniform vec3 uFlyerW;
 uniform sampler2D uAO; uniform sampler2D uReflFloor; uniform float uReflOn; uniform float uReflY; uniform float uJoint[${MATS.length}];
 // coursed blocks on a plane: p in metres. returns signed distance to the nearest joint along each axis, and the block's id
 vec4 blocksAt(vec2 p, vec2 size, float stagger){
@@ -351,6 +352,18 @@ void main(){
   float foot = wallish * (1.0 - smoothstep(0.0, 1.5, vP.y - ${fl(H.Y_FLOOR)})) * (0.35 + 0.9 * m2.b) * step(vP.y, 6.0) * step(0.5, uJoint[layer]);
   albedo = mix(albedo, vec3(0.50, 0.42, 0.30) * (0.8 + 0.4 * m3.g), min(0.55, foot * 0.6));
   albedo *= 1.0 - 0.55 * jm * (1.0 - upf);  rough = mix(rough, 0.95, jm);
+  // ---- rotor wash: sheets of loose sand streaming outward over the floor, meandering like a fluid
+  float gustS = 0.0;
+  if (!mdl && uGust > 0.004 && upf > 0.5 && vP.y < 4.0) {
+    vec2 fp = vP.xz - uFlyerW.xz; float fr = length(fp), fa = atan(fp.y, fp.x) / 6.2831853;
+    vec2 wv = texture(uNoise, vec2(fa * 2.0, fr * 0.012 - uTime * 0.021)).rg - 0.5;
+    float a1 = texture(uNoise, vec2(fa * 5.0 + wv.x * 0.24, fr * 0.010 - uTime * 0.085 + wv.y * 0.02)).r;
+    float a2 = texture(uNoise, vec2(fa * 13.0 + wv.y * 0.34 + 0.3, fr * 0.021 - uTime * 0.150)).g;
+    float a3 = texture(uNoise, vec2(fa * 3.0 - wv.x * 0.20 + 0.7, fr * 0.006 - uTime * 0.050)).b;
+    float sheet = smoothstep(0.34, 0.62, a1 * 0.6 + a2 * 0.4) * (0.45 + 0.55 * smoothstep(0.3, 0.7, a3));
+    gustS = sheet * smoothstep(3.0, 9.0, fr) * (1.0 - smoothstep(42.0, 80.0, fr)) * uGust;
+    albedo = mix(albedo * (1.0 - 0.22 * uGust * smoothstep(3.0, 9.0, fr) * (1.0 - smoothstep(42.0, 80.0, fr))), vec3(0.74, 0.63, 0.46), gustS * 0.85); rough = mix(rough, 0.96, gustS);   // scoured darker between the sheets
+  }
   // ---- close-up detail: the layer's own relief again at a finer scale
   float near = 1.0 - smoothstep(1.5, 7.0, dist);
   vec4 nd = mdl ? vec4(0.5, 0.5, 0.5, 0.72) : texture(uTexN, vec3(uv * 4.3 + 0.17, fl));
@@ -902,7 +915,7 @@ void main(){
 // dust in the air: tens of thousands of motes kept in a box round the camera, each lit by the sun where the shadow map lets it through
 export const moteVert = /* glsl */`
 precision highp float; precision highp sampler2DShadow;
-in vec3 position; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 uCam; uniform float uTime; uniform vec2 uRes; uniform vec3 uSunDir, uSunE;
+in vec3 position; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 uCam; uniform float uTime, uRotor; uniform vec2 uRes; uniform vec3 uSunDir, uSunE;
 uniform sampler2DShadow uShadow; uniform mat4 uShadowM; uniform vec4 uShadowP;
 out vec3 vCol;
 void main(){
@@ -919,7 +932,7 @@ void main(){
   float px = sz * uRes.y * 0.0030 / max(d, 0.3) * projectionMatrix[1][1];
   gl_PointSize = clamp(px, 1.0, 6.0);
   float tw = 0.65 + 0.35 * sin(uTime * (1.5 + 3.0 * k) + position.y * 400.0);
-  vCol = (uSunE * sh * ph * 0.020 + vec3(0.0016, 0.0014, 0.0011)) * fade * tw * min(1.0, px * px) * vec3(1.0, 0.92, 0.78);
+  vCol = (uSunE * sh * ph * 0.020 + vec3(0.0016, 0.0014, 0.0011)) * fade * tw * min(1.0, px * px) * vec3(1.0, 0.92, 0.78) * (1.0 - uRotor);
   if (w.y > ${fl(H.Y_TOP + 0.7)} || w.y < ${fl(H.Y_FLOOR - 0.05)} || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;
@@ -936,7 +949,7 @@ in vec3 position; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 uCam; 
 uniform sampler2DShadow uShadow; uniform mat4 uShadowM; uniform vec4 uShadowP; uniform vec3 uWingH[4]; uniform vec3 uWingA[4];
 out vec4 vCol; out float vSeed;
 void main(){
-  vec3 sd = position; float k = fract(sd.x * 91.7 + sd.z * 37.3), skirt = step(0.42, k), grit = step(fract(k * 17.0), 0.22);
+  vec3 sd = position; float k = fract(sd.x * 91.7 + sd.z * 37.3), skirt = step(0.42, k), grit = 0.0;   // no loose grains: at any distance they read as speckle, not sand
   float YT = ${fl(H.Y_TOP)};
   // one plume from under each wing: a column of big soft puffs that climbs, widens and leans out along the blade
   float j = floor(sd.x * 4.0), jh = fract(sin(j * 12.9898) * 43758.5453);

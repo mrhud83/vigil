@@ -324,9 +324,18 @@ export function thopter(b, lib, opt = {}) {
     b.mat(MAT.MACH).tint(1.16); rod(b, pivot, along(0.94), 0.115, 14, 0.14);
     b.tint(0.92); rod(b, along(0.32), along(0.83), 0.147, 10, 0.16);
     b.tint(1.7); rod(b, along(0.26), along(0.34), 0.15, 14);
-    for (const sg of [-1, 1]) { const lug = s * xFoot + sg * 0.125; beam(b, [lug, 0.06, zFoot + 0.07], [lug, 0.26, zFoot], 0.072, 0.16); }
+    for (const sg of [-1, 1]) { const lug = s * xFoot + sg * 0.125; beam(b, [lug, 0.02, zFoot + 0.07], [lug, 0.26, zFoot], 0.072, 0.16); }
     b.tint(1.45); rod(b, [s * xFoot - 0.183, 0.255, zFoot], [s * xFoot + 0.183, 0.255, zFoot], 0.091, 16);
-    b.push().translate(s * xFoot, 0.005, zFoot).scale(0.32, 1, 0.62);
+    // the shoe has settled a few centimetres into the loose sand, which has drifted up round it and banked on one side
+    { const h = (n) => { const v = Math.sin((xFoot * 12.9898 + zFoot * 78.233 + s * 37.7 + n * 4.1)) * 43758.5453; return v - Math.floor(v); };
+      b.mat(MAT.PAD).tint(1.0).flags(FLAG.NOCAST);   // the same packed sand as the disc; too low to throw a shadow of its own
+      const dome = (x, z, rx, rz, hgt, turnBy) => { b.push().translate(x, 0.002, z).rotY(turnBy).scale(rx, 1, rz);
+        b.lathe([[1, 0], [0.9, hgt * 0.10], [0.72, hgt * 0.42], [0.5, hgt * 0.76], [0.25, hgt * 0.95], [0, hgt]], { segs: 22 }); b.pop(); };
+      dome(s * xFoot + (h(1) - 0.5) * 0.1, zFoot + (h(2) - 0.5) * 0.12, 0.66 + 0.14 * h(3), 1.0 + 0.2 * h(4), 0.042, (h(8) - 0.5) * 0.5);
+      dome(s * xFoot + s * (0.3 + 0.08 * h(5)), zFoot - 0.25 + 0.3 * h(6), 0.40, 0.66, 0.085, h(9));
+      dome(s * xFoot - s * 0.1, zFoot + 0.58 + 0.1 * h(7), 0.44, 0.30, 0.07, h(10) * 2.0);
+      b.mat(MAT.MACH).flags(0); }
+    b.push().translate(s * xFoot, -0.066, zFoot).scale(0.32, 1, 0.62);
     b.tint(0.90).lathe([[0, 0], [0.90, 0], [1, 0.032], [0.96, 0.069], [0.63, 0.106], [0, 0.106]], { segs: 12 });
     b.pop();
   };

@@ -81,6 +81,7 @@ const filmCR = (P, t) => { const n = P.length - 1, f = Math.min(n - 1e-6, Math.m
   return b.map((_, k) => 0.5 * (2 * b[k] + (-a[k] + c[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (-a[k] + 3 * b[k] - 3 * c[k] + d[k]) * u * u * u)); };
 // recording: whatever the canvas shows from the moment it starts (walking, the drone, the film) until Escape, then the file downloads itself
 let rec = null, lastRec = null;
+let setLens = () => {}, stepLens = () => {};
 // hand the finished video to whoever can save it: the page's host where it has one (a claude.ai artifact may not download by itself), else the browser
 async function saveRec() {
   if (!lastRec) return; const note = (t) => { $('recNote').textContent = t; };
@@ -141,13 +142,13 @@ function setShot(i) {
 }
 function toggleFly() {
   if (fly) { fly = null; return; }
-  setShot(-1); fly = { p: camera.position.clone(), v: new THREE.Vector3() };
+  setShot(-1); fly = { p: camera.position.clone(), v: new THREE.Vector3(), yaw: player.sYaw, pitch: player.sPitch };
 }
 
 function resize() {
   const q = QUALITY[state.quality], dpr = Math.min(devicePixelRatio || 1, q.dpr);
   const cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
-  camera.aspect = cw / ch; camera.fov = freeCam?.fov || (cw / ch < 1 ? 80 : 66); camera.updateProjectionMatrix();
+  camera.aspect = cw / ch; camera.fov = freeCam?.fov || (state.mm ? 2 * Math.atan(12 / state.mm) * 180 / Math.PI : (cw / ch < 1 ? 80 : 66));   // lens: full-frame focal length, 24 mm tall gate camera.updateProjectionMatrix();
   pipe.resize(cw, ch, q.scale * state.adapt);
   $('stat').textContent = `${pipe.w} × ${pipe.h} · ${state.quality[0].toUpperCase() + state.quality.slice(1)}${pipe.opts.hdr ? ' · HDR' : ''}`;
 }
@@ -190,6 +191,11 @@ function ui() {
   $('close').onclick = () => setMode('intro');
   $('ev').oninput = (e) => { pipe.opts.ev = +e.target.value; $('evv').textContent = (+e.target.value > 0 ? '+' : '') + (+e.target.value).toFixed(1).replace('.0', '') + ' EV'; };
   for (const bt of document.querySelectorAll('button[data-shot]')) bt.onclick = () => { const i = +bt.dataset.shot; explore(); setShot(i); };
+  const lensBtns = [...document.querySelectorAll('button[data-mm]')];
+  setLens = (mm) => { state.mm = mm; for (const o of lensBtns) o.setAttribute('aria-pressed', +o.dataset.mm === mm); resize(); };
+  stepLens = (d) => { const i = lensBtns.findIndex((o) => +o.dataset.mm === (state.mm || 0)); setLens(+lensBtns[Math.max(0, Math.min(lensBtns.length - 1, i + d))].dataset.mm); };
+  for (const o of lensBtns) o.onclick = () => { setLens(+o.dataset.mm); if (freeCam) setShot(-1); };
+  setLens(+(params.get('mm') || 0));
   $('drone').onclick = () => { explore(); if (!fly) toggleFly(); };
   $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; pipe.setQuality(QUALITY[state.quality]); resize(); };
   $('shafts').onchange = (e) => { pipe.q.vol = e.target.checked; };
@@ -222,6 +228,7 @@ function ui() {
     if (/^Digit[1-4]$/.test(k)) { setShot(+k.slice(5) - 1); return; }
     if (k === 'Digit0' || (shot && /^(Key[WASD]|Space)$/.test(k))) setShot(-1);
     if (k === 'KeyV') { toggleFly(); return; }
+    if (k === 'BracketLeft' || k === 'BracketRight') { stepLens(k === 'BracketLeft' ? -1 : 1); return; }
     if (k === 'KeyP') { if (rec) stopRec(); else startRec(); return; }
     if (film) { if (k === 'Escape') stopFilm(); return; }
     if (k === 'KeyR') { pipe.rotorOn = !pipe.rotorOn; $('rotors').checked = pipe.rotorOn; return; }
@@ -271,18 +278,21 @@ function frame(t) {
   if (play) {
     inp.f = k('KeyW') - k('KeyS') + touch.f; inp.s = k('KeyD') - k('KeyA') + touch.s;
     inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight'); inp.slow = keys.has('AltLeft') || keys.has('AltRight'); inp.crouch = keys.has('KeyC') || keys.has('ControlLeft');
-    inp.dyaw = -lookX * 0.00215 + (k('ArrowLeft') - k('ArrowRight')) * 1.7 * dt; inp.dpitch = -lookY * 0.00215 + (k('ArrowUp') - k('ArrowDown')) * 1.2 * dt;
+    const ls = 0.00215 * Math.min(1, camera.fov / 66);   // a long lens turns more slowly, so it can be aimed
+    inp.dyaw = -lookX * ls + (k('ArrowLeft') - k('ArrowRight')) * 1.7 * dt; inp.dpitch = -lookY * ls + (k('ArrowUp') - k('ArrowDown')) * 1.2 * dt;
   } else if (state.mode === 'intro') { inp.dyaw = Math.sin(t * 0.00017) * 0.00022; }
   lookX = lookY = 0;
   if (fly) { const f = inp.f, st = inp.s; inp.f = 0; inp.s = 0; player.update(dt, inp); inp.f = f; inp.s = st; } else player.update(dt, inp);
   if (fly) {   // drone: the same look, free of the floor
-    const sp = (inp.run ? 22 : 9) * (inp.crouch ? 0.3 : 1), cy = Math.cos(player.sYaw), sy = Math.sin(player.sYaw), cp = Math.cos(player.sPitch), spt = Math.sin(player.sPitch);
+    // a heavy camera: slow cruise, long ease in and out of every move, and the look itself glides after the mouse
+    const kl = 1 - Math.exp(-dt * 4.5); fly.yaw += (player.sYaw - fly.yaw) * kl; fly.pitch += (player.sPitch - fly.pitch) * kl;
+    const sp = (inp.run ? 11 : 4) * (inp.crouch ? 0.35 : 1), cy = Math.cos(fly.yaw), sy = Math.sin(fly.yaw), cp = Math.cos(fly.pitch), spt = Math.sin(fly.pitch);
     const up = (keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
     const want = new THREE.Vector3((-sy * cp * inp.f + cy * inp.s) * sp, (spt * inp.f + up) * sp, (-cy * cp * inp.f - sy * inp.s) * sp);
-    fly.v.lerp(want, 1 - Math.exp(-dt * 3.5)); fly.p.addScaledVector(fly.v, dt);
+    fly.v.lerp(want, 1 - Math.exp(-dt * 1.15)); fly.p.addScaledVector(fly.v, dt);
     const r = Math.hypot(fly.p.x, fly.p.z), y = fly.p.y, lim = y > 17.5 ? (y > 25 ? 150 : 24.5) : 58.2; if (r > lim) { fly.p.x *= lim / r; fly.p.z *= lim / r; }
     fly.p.y = Math.max(0.4, Math.min(r > 25 ? Math.max(16.4, Math.min(y, 16.4)) : 140, fly.p.y));
-    camera.position.copy(fly.p); camera.rotation.set(player.sPitch, player.sYaw, 0);
+    camera.position.copy(fly.p); camera.rotation.set(fly.pitch, fly.yaw, 0);
   }
   if (freeCam) {
     camera.position.copy(freeCam.p); if (shot) { const u = (t - shot.t0) / 1000, e = Math.sin(Math.min(1, u / 40) * Math.PI / 2) * 6; camera.position.x += shot.drift[0] * e; camera.position.z += shot.drift[2] * e; }

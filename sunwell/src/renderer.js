@@ -50,7 +50,7 @@ export class Pipeline {
     // uniforms shared by every world material
     this.U = {
       uSunDir: u(new THREE.Vector3(...SUN_DIR)), uSunE: u(new THREE.Vector3(...SUN_E)), uTime: u(0), uJit: u(new THREE.Vector2()),
-      uWingH: u([0, 1, 2, 3].map(() => new THREE.Vector3(0, -50, 0))), uWingA: u([0, 1, 2, 3].map(() => new THREE.Vector3(1, 0, 1))), uHover: u(new THREE.Vector4()),
+      uWingH: u([0, 1, 2, 3].map(() => new THREE.Vector3(0, -50, 0))), uWingA: u([0, 1, 2, 3].map(() => new THREE.Vector3(1, 0, 1))), uHover: u(new THREE.Vector4()), uGust: u(0), uFlyerW: u(new THREE.Vector3()),
       uShadow: u(null), uShadowD: u(null), uShadowM: u(new THREE.Matrix4()), uShadowP: u(new THREE.Vector4()), uShadowT: u(new THREE.Vector2()),
       uProbe: u(null), uProbePos: u(new THREE.Vector3(0, 6.5, 1)), uProbeMin: u(new THREE.Vector3(-30, -1.2, -9)), uProbeMax: u(new THREE.Vector3(30, 16, 9)), uProbeLum: u(0.1),
       uFlash: u(new THREE.Vector4(0, Math.cos(0.42), Math.cos(0.20), 0)), uFlashPos: u(new THREE.Vector3()), uFlashDir: u(new THREE.Vector3(0, 0, -1)),
@@ -121,12 +121,12 @@ export class Pipeline {
       for (let i = 0; i < n * 3; i++) pos[i] = rnd();
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       const mat = this._mat(S.moteVert, S.moteFrag, {}, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor },
-        { uCam: U.uCam, uTime: U.uTime, uRes: U.uRes, uSunDir: U.uSunDir, uSunE: U.uSunE, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP });
+        { uCam: U.uCam, uTime: U.uTime, uRes: U.uRes, uSunDir: U.uSunDir, uSunE: U.uSunE, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uRotor: (this.uRotor ||= { value: 0 }) });
       this.motes = new THREE.Points(g, mat); this.motes.frustumCulled = false; this.motes.renderOrder = 30; this.scene.add(this.motes);
     }
     { // rotor wash and the blur of the beating wings (off until the rotors are switched on)
       const add = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
-      this.rotorOn = false; this.uRotor = { value: 0 };
+      this.rotorOn = false; this.uRotor ||= { value: 0 };
       const n = this.q.plume ?? 10000, pos = new Float32Array(n * 3); let sd = 987; const rnd = () => ((sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296);
       for (let i = 0; i < n * 3; i++) pos[i] = rnd();
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -361,7 +361,7 @@ export class Pipeline {
       const spin = this.spinT * this.spinT * (3 - 2 * this.spinT), hv = U.uHover.value, step = Math.min(0.07, dt), target = spin * spin;
       hv.x = (hv.x + step * (2 + spin * 104)) % (Math.PI * 2); hv.y = spin * 0.129; hv.w = spin * 1.12;
       this.dust += (target - this.dust) * (1 - Math.exp(-dt / (target > this.dust ? 1.7 : 3.8)));
-      this.uRotor.value = Math.sqrt(this.dust); this.uDens.value = 0.0044 * (1 + 0.5 * this.dust);
+      this.uRotor.value = Math.sqrt(this.dust); this.U.uGust.value = Math.min(1, this.spinT * this.spinT * 1.2) * 0.5 + 0.5 * this.dust; this.U.uFlyerW.value.copy(this.plume.material.uniforms.uFlyer.value); this.uDens.value = 0.0044 * (1 + 0.5 * this.dust);
     }
     U.uBounce.value = o.bounce; U.uReflOn.value = q.refl ? 1 : 0; U.uReflY.value = o.reflY;
     U.uFlash.value.x += ((o.flash ? 85 : 0) - U.uFlash.value.x) * Math.min(1, dt * 14);
