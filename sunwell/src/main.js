@@ -108,7 +108,7 @@ function startRec(from = 0) {
   r.onerror = (e) => { why = e.error?.name || e.error?.message || 'encoder error'; };
   r.onstop = () => {
     if (rec === r) {   // it stopped by itself: the encoder gave up. Try the next format, and say so if none is left
-      rec = null; document.body.classList.remove('rec');
+      rec = null; document.body.classList.remove('rec'); applyHdr();
       if (performance.now() - t0 < 3000 && REC_TYPES.some((m, i) => i > ti && MediaRecorder.isTypeSupported(m))) { startRec(ti + 1); return; }
       note('Recording stopped by itself (' + (why || 'no reason given') + ', ' + type + ', ' + w + '×' + h + ').');
     }
@@ -117,9 +117,9 @@ function startRec(from = 0) {
     lastRec = { blob, name: `sunwell-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.` + (type.includes('mp4') ? 'mp4' : 'webm') };
     $('filmSave').hidden = false; saveRec(); };
   try { r.start(1000); } catch (e) { startRec(ti + 1); return; }
-  r.copy = copy; rec = r; document.body.classList.add('rec'); note('');
+  r.copy = copy; rec = r; document.body.classList.add('rec'); applyHdr(); note('');
 }
-function stopRec() { if (!rec) return; const r = rec; rec = null; document.body.classList.remove('rec'); if (r.state !== 'inactive') r.stop(); }
+function stopRec() { if (!rec) return; const r = rec; rec = null; document.body.classList.remove('rec'); applyHdr(); if (r.state !== 'inactive') r.stop(); }
 function startFilm() {
   if (film) return; setShot(-1); fly = null; document.body.classList.add('film');
   film = { t0: 0, shot: -1, was: pipe.rotorOn };
@@ -154,7 +154,8 @@ function resize() {
 
 // ---- HDR displays ------------------------------------------------------------------------------
 const hdrQuery = matchMedia('(dynamic-range: high)');
-function applyHdr() { const on = !!hdr && hdr.alive && (state.hdrWanted ?? hdrQuery.matches); pipe.opts.hdr = on ? 1 : 0; if (!on) hdr?.hide(); $('hdr').disabled = !hdr; $('hdr').checked = on; $('stat').textContent = $('stat').textContent.replace(' · HDR', '') + (on ? ' · HDR' : ''); }
+function applyHdr() { const on = !!hdr && hdr.alive && (state.hdrWanted ?? hdrQuery.matches); const show = on && !rec; pipe.opts.hdr = show ? 1 : 0; if (!show) hdr?.hide();   // a recording films the plain canvas, which under HDR holds a dimmed frame: show and film standard range while it runs
+  $('hdr').disabled = !hdr; $('hdr').checked = on; $('stat').textContent = $('stat').textContent.replace(' · HDR', '') + (on ? ' · HDR' : ''); }
 async function setupHdr() {
   if (params.has('hdr')) state.hdrWanted = params.get('hdr') !== '0';
   const start = async () => { if (!hdr && state.quality !== 'mobile' && (hdrQuery.matches || params.has('hdr'))) { try { const { createHdrPresenter } = await import('./hdr.js'); hdr = await createHdrPresenter(canvas, $('edr'), () => { hdr = null; applyHdr(); }); } catch (e) { console.warn('HDR output unavailable', e.message); } } applyHdr(); };
