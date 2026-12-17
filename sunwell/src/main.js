@@ -92,15 +92,32 @@ async function saveRec() {
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(lastRec.blob); a.download = lastRec.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); note('Saved ' + lastRec.name);
 }
-function startRec() {
+const REC_TYPES = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+function startRec(from = 0) {
   if (rec || !(canvas.captureStream && window.MediaRecorder)) return;
-  const type = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)), parts = [];
-  const r = new MediaRecorder(canvas.captureStream(60), { mimeType: type, videoBitsPerSecond: 60e6 });
+  const note = (t) => { $('recNote').textContent = t; };
+  const ti = REC_TYPES.findIndex((m, i) => i >= from && MediaRecorder.isTypeSupported(m)); if (ti < 0) { note('This browser could not start a recording.'); if (state.mode === 'play') setMode('pause'); return; }
+  const type = REC_TYPES[ti], parts = [], t0 = performance.now();
+  // video encoders refuse frames past about 4K, and want even sizes: a larger or odd canvas is filmed through a copy scaled to fit
+  const k = Math.min(1, 3840 / canvas.width, 2160 / canvas.height), w = Math.max(2, Math.floor(canvas.width * k / 2) * 2), h = Math.max(2, Math.floor(canvas.height * k / 2) * 2);
+  let src = canvas, copy = null;
+  if (w !== canvas.width || h !== canvas.height) { copy = document.createElement('canvas'); copy.width = w; copy.height = h; copy.ctx = copy.getContext('2d'); copy.ctx.drawImage(canvas, 0, 0, w, h); src = copy; }
+  let r, why = '';
+  try { r = new MediaRecorder(src.captureStream(60), { mimeType: type, videoBitsPerSecond: Math.min(60e6, Math.max(12e6, w * h * 7)) }); } catch (e) { startRec(ti + 1); return; }
   r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
-  r.onstop = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0');
-    lastRec = { blob: new Blob(parts, { type }), name: `sunwell-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.` + (type.includes('mp4') ? 'mp4' : 'webm') };
+  r.onerror = (e) => { why = e.error?.name || e.error?.message || 'encoder error'; };
+  r.onstop = () => {
+    if (rec === r) {   // it stopped by itself: the encoder gave up. Try the next format, and say so if none is left
+      rec = null; document.body.classList.remove('rec');
+      if (performance.now() - t0 < 3000 && REC_TYPES.some((m, i) => i > ti && MediaRecorder.isTypeSupported(m))) { startRec(ti + 1); return; }
+      note('Recording stopped by itself (' + (why || 'no reason given') + ', ' + type + ', ' + w + '×' + h + ').');
+    }
+    const blob = new Blob(parts, { type }); if (!blob.size) { if ($('recNote').textContent === '') note('Nothing was recorded (' + type + ', ' + w + '×' + h + ').'); if (state.mode === 'play') setMode('pause'); return; }
+    const d = new Date(), z = (n) => String(n).padStart(2, '0');
+    lastRec = { blob, name: `sunwell-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.` + (type.includes('mp4') ? 'mp4' : 'webm') };
     $('filmSave').hidden = false; saveRec(); };
-  r.start(1000); rec = r; document.body.classList.add('rec');
+  try { r.start(1000); } catch (e) { startRec(ti + 1); return; }
+  r.copy = copy; rec = r; document.body.classList.add('rec'); note('');
 }
 function stopRec() { if (!rec) return; const r = rec; rec = null; document.body.classList.remove('rec'); if (r.state !== 'inactive') r.stop(); }
 function startFilm() {
@@ -274,6 +291,7 @@ function frame(t) {
   pipe.opts.reflY = player.levelY;
   if (!t0) t0 = t; pipe.fade = Math.min(1, (t - t0) / 1600) ** 2;
   pipe.render(camera, dt);
+  if (rec?.copy) rec.copy.ctx.drawImage(canvas, 0, 0, rec.copy.width, rec.copy.height);
   if (MOBILE && !freed && ++drawn > 40) freeCpu();
   if (frame.probe) { frame.probe = false; try { dbgProbe(); } catch (e) { window.__swLog("probe failed " + e.message); } }
   if (pipe.opts.hdr && hdr) hdr.draw();
