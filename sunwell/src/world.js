@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 
 import { shapeSandstone } from './sandstone.js';
+import { landingGear } from './landing-gear.js';
 import { shapeRoof, roofRise, unifySoffit } from './roof-profile.js';
 
 const padScale = 0.14 / 1.285;
@@ -101,6 +102,7 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
     geo.computeBoundingSphere(); geo.computeBoundingBox();
     groups[g.name] = geo;
   }
+  if (meta.landingDisplay && groups.flyer) groups.landingGear=landingGear(groups.flyer);
   const P = meta.probes, probeData = P ? new Uint16Array(buf, P.data, P.dims[0] * P.dims[1] * P.dims[2] * 4).slice() : null;
   // light map: shared-exponent HDR irradiance + dominant light direction
   const lm = meta.lightmap, tex = {};
