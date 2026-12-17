@@ -148,7 +148,8 @@ function toggleFly() {
 function resize() {
   const q = QUALITY[state.quality], dpr = Math.min(devicePixelRatio || 1, q.dpr);
   const cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
-  camera.aspect = cw / ch; camera.fov = freeCam?.fov || (state.mm ? 2 * Math.atan(12 / state.mm) * 180 / Math.PI : (cw / ch < 1 ? 80 : 66));   // lens: full-frame focal length, 24 mm tall gate camera.updateProjectionMatrix();
+  camera.aspect = cw / ch; camera.fov = freeCam?.fov || (state.mm ? 2 * Math.atan(12 / state.mm) * 180 / Math.PI : (cw / ch < 1 ? 80 : 66));   // lens: full-frame focal length, 24 mm tall gate
+  camera.updateProjectionMatrix();
   pipe.resize(cw, ch, q.scale * state.adapt);
   $('stat').textContent = `${pipe.w} × ${pipe.h} · ${state.quality[0].toUpperCase() + state.quality.slice(1)}${pipe.opts.hdr ? ' · HDR' : ''}`;
 }
