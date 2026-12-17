@@ -79,18 +79,23 @@ const FILM = [{"name": "establish", "frames": 96, "rotor": false, "spin": 0, "du
 let film = null;
 const filmCR = (P, t) => { const n = P.length - 1, f = Math.min(n - 1e-6, Math.max(0, t * n)), i = Math.floor(f), u = f - i, a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n, i + 2)];
   return b.map((_, k) => 0.5 * (2 * b[k] + (-a[k] + c[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (-a[k] + 3 * b[k] - 3 * c[k] + d[k]) * u * u * u)); };
-function startFilm(record) {
-  if (film) return; setShot(-1); fly = null; document.body.classList.add('film');
-  film = { t0: 0, shot: -1, rec: null, was: pipe.rotorOn };
-  if (record && canvas.captureStream && window.MediaRecorder) {
-    const type = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
-    const rec = new MediaRecorder(canvas.captureStream(60), { mimeType: type, videoBitsPerSecond: 60e6 }), parts = [];
-    rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
-    rec.onstop = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, { type })); a.download = 'sunwell-film.' + (type.includes('mp4') ? 'mp4' : 'webm'); a.click(); };
-    rec.start(); film.rec = rec;
-  }
+// recording: whatever the canvas shows from the moment it starts (walking, the drone, the film) until Escape, then the file downloads itself
+let rec = null;
+function startRec() {
+  if (rec || !(canvas.captureStream && window.MediaRecorder)) return;
+  const type = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)), parts = [];
+  const r = new MediaRecorder(canvas.captureStream(60), { mimeType: type, videoBitsPerSecond: 60e6 });
+  r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+  r.onstop = () => { const a = document.createElement('a'), d = new Date(), z = (n) => String(n).padStart(2, '0'); a.href = URL.createObjectURL(new Blob(parts, { type }));
+    a.download = `sunwell-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.` + (type.includes('mp4') ? 'mp4' : 'webm'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+  r.start(1000); rec = r; document.body.classList.add('rec');
 }
-function stopFilm() { if (!film) return; film.rec?.stop(); pipe.rotorOn = film.was; $('rotors').checked = film.was; film = null; document.body.classList.remove('film'); resize(); }
+function stopRec() { if (!rec) return; const r = rec; rec = null; document.body.classList.remove('rec'); if (r.state !== 'inactive') r.stop(); }
+function startFilm() {
+  if (film) return; setShot(-1); fly = null; document.body.classList.add('film');
+  film = { t0: 0, shot: -1, was: pipe.rotorOn };
+}
+function stopFilm() { if (!film) return; pipe.rotorOn = film.was; $('rotors').checked = film.was; film = null; document.body.classList.remove('film'); resize(); }
 function filmFrame(t) {
   if (!film.t0) film.t0 = t; let u = (t - film.t0) / 1000 * 24, i = 0;
   while (i < FILM.length && u >= FILM[i].frames) u -= FILM[i++].frames;
@@ -159,12 +164,13 @@ function ui() {
   $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; pipe.setQuality(QUALITY[state.quality]); resize(); };
   $('shafts').onchange = (e) => { pipe.q.vol = e.target.checked; };
   { const ok = !!(canvas.captureStream && window.MediaRecorder), mp4 = ok && ['video/mp4;codecs=avc1.640033', 'video/mp4'].some((m) => MediaRecorder.isTypeSupported(m)); $('filmRec').textContent = !ok ? 'Recording not supported' : mp4 ? 'Record MP4' : 'Record WebM'; $('filmRec').disabled = !ok; }
-  $('filmPlay').onclick = () => { explore(); startFilm(false); }; $('filmRec').onclick = () => { explore(); startFilm(true); };
+  $('filmPlay').onclick = () => { explore(); startFilm(); }; $('filmRec').onclick = () => { explore(); startRec(); }; $('recdot').onclick = stopRec;
   $('rotors').onchange = (e) => { pipe.rotorOn = e.target.checked; };
   if (params.has('rotors')) { pipe.rotorOn = true; pipe.spinT = 1; pipe.dust = 1; $('rotors').checked = true; }
   $('sound').onchange = (e) => { state.sound = e.target.checked; if (audio) audio.setEnabled(state.sound); else if (state.sound && state.mode === 'play') startAudio(); };
   $('still').onclick = () => { pipe.render(camera, 0); canvas.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'sunwell.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }, 'image/png'); };
-  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas && state.mode === 'play' && !('ontouchstart' in window)) setMode('pause'); });
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas) stopRec();   // Escape leaves the pointer lock: that ends a recording
+    if (document.pointerLockElement !== canvas && state.mode === 'play' && !('ontouchstart' in window)) setMode('pause'); });
   canvas.addEventListener('click', () => { if (state.mode === 'play' && document.pointerLockElement !== canvas) lock(); });
   // mouse look: locked pointer, or drag when the browser refuses the lock
   document.addEventListener('mousemove', (e) => { if (state.mode !== 'play') return; if (document.pointerLockElement === canvas || (e.buttons & 1)) { lookX += e.movementX; lookY += e.movementY; } });
@@ -173,11 +179,13 @@ function ui() {
     const k = e.code;
     if (k === 'KeyF') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); return; }
     if (state.mode === 'intro' && (k === 'Enter' || k === 'Space')) { explore(); e.preventDefault(); return; }
+    if (k === 'Escape' && rec) { stopRec(); if (film) stopFilm(); return; }   // Escape ends a recording and the file downloads; you stay where you are
     if (k === 'Escape') { if (state.mode === 'pause') explore(); else if (state.mode === 'play') setMode('pause'); return; }
     if (state.mode !== 'play') return;
     if (/^Digit[1-4]$/.test(k)) { setShot(+k.slice(5) - 1); return; }
     if (k === 'Digit0' || (shot && /^(Key[WASD]|Space)$/.test(k))) setShot(-1);
     if (k === 'KeyV') { toggleFly(); return; }
+    if (k === 'KeyP') { if (rec) stopRec(); else startRec(); return; }
     if (film) { if (k === 'Escape') stopFilm(); return; }
     if (k === 'KeyR') { pipe.rotorOn = !pipe.rotorOn; $('rotors').checked = pipe.rotorOn; return; }
     keys.add(k); if (k.startsWith('Arrow') || k === 'Space') e.preventDefault();

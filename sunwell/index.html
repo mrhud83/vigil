@@ -39,7 +39,11 @@
   /* arrival */
   #intro { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: linear-gradient(to top, rgba(8, 6, 4, .72), rgba(8, 6, 4, 0) 46%); animation: rise 1.8s ease both; }
   body.cine #intro { opacity: 0; }
-  body.film > *:not(#stage), body.film #stage > *:not(canvas) { display: none !important; }
+  body.film > *:not(#stage):not(#recdot), body.film #stage > *:not(canvas) { display: none !important; }
+  #recdot { display: none; position: fixed; left: 14px; top: 14px; z-index: 50; align-items: center; gap: 8px; padding: 6px 11px; border: 0; border-radius: 999px; background: rgba(0,0,0,.45); color: #fff; font: 600 11px/1 system-ui, sans-serif; letter-spacing: .08em; cursor: pointer; }
+  #recdot i { width: 9px; height: 9px; border-radius: 50%; background: #e5372b; animation: recblink 1.2s steps(2) infinite; }
+  body.rec #recdot { display: inline-flex; }
+  @keyframes recblink { 50% { opacity: .25; } }
   @keyframes rise { from { opacity: 0; } to { opacity: 1; } }
   #intro > * { pointer-events: auto; }
   .mark { position: absolute; left: 50%; bottom: 198px; transform: translateX(-50%); text-align: center; white-space: nowrap; }
@@ -142,9 +146,9 @@
         <div class="modes"><button class="chip" data-shot="-1" id="afoot">On foot</button><button class="chip" id="drone">Drone</button></div>
       </section>
       <section>
-        <h2>Film</h2>
-        <p class="note" style="margin:0 0 8px">Five camera moves, twenty seconds, with and without the dust. Recording saves a video of exactly what the screen shows.</p>
-        <div style="display:flex;gap:8px"><button type="button" class="chip" id="filmPlay">Play</button><button type="button" class="chip" id="filmRec">Record</button></div>
+        <h2>Record</h2>
+        <p class="note" style="margin:0 0 8px">Record starts filming as you move: walk, fly the drone, switch the rotors. Press Esc to stop and the video downloads. P starts and stops it too. Camera moves plays five set shots.</p>
+        <div style="display:flex;gap:8px"><button type="button" class="chip" id="filmRec">Record</button><button type="button" class="chip" id="filmPlay">Camera moves</button></div>
       </section>
       <section>
         <h2>Light</h2>
@@ -178,5 +182,6 @@
   addEventListener("unhandledrejection", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = String(e.reason && e.reason.message || e.reason); });
 </script>
 <script type="module" src="./src/main.js"></script>
+<button type="button" id="recdot" aria-label="Stop recording"><i></i>REC · Esc to stop</button>
 </body>
 </html>
