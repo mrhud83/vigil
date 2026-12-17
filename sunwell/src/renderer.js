@@ -4,7 +4,7 @@
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
 import * as S from './shaders.js';
-import { MATS, SUN_DIR, SUN_E } from '../world/defs.js';
+import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder } from '../world/kit.js';
 import { makeLib } from '../world/lib.js';
@@ -50,7 +50,7 @@ export class Pipeline {
     // uniforms shared by every world material
     this.U = {
       uSunDir: u(new THREE.Vector3(...SUN_DIR)), uSunE: u(new THREE.Vector3(...SUN_E)), uTime: u(0), uJit: u(new THREE.Vector2()),
-      uWingH: u([0, 1, 2, 3].map(() => new THREE.Vector3(0, -50, 0))), uWingA: u([0, 1, 2, 3].map(() => new THREE.Vector3(1, 0, 1))), uHover: u(new THREE.Vector4()), uGust: u(0), uFlyerW: u(new THREE.Vector3()),
+      uWingH: u([0, 1, 2, 3].map(() => new THREE.Vector3(0, -50, 0))), uWingA: u([0, 1, 2, 3].map(() => new THREE.Vector3(1, 0, 1))), uHover: u(new THREE.Vector4()), uGust: u(0), uFlyerW: u(new THREE.Vector3()), uBody: u(new THREE.Matrix4()), uBodyI: u(new THREE.Matrix4()), uBodyCast: u(1),
       uShadow: u(null), uShadowD: u(null), uShadowM: u(new THREE.Matrix4()), uShadowP: u(new THREE.Vector4()), uShadowT: u(new THREE.Vector2()),
       uProbe: u(null), uProbePos: u(new THREE.Vector3(0, 6.5, 1)), uProbeMin: u(new THREE.Vector3(-30, -1.2, -9)), uProbeMax: u(new THREE.Vector3(30, 16, 9)), uProbeLum: u(0.1),
       uFlash: u(new THREE.Vector4(0, Math.cos(0.42), Math.cos(0.20), 0)), uFlashPos: u(new THREE.Vector3()), uFlashDir: u(new THREE.Vector3(0, 0, -1)),
@@ -138,11 +138,24 @@ export class Pipeline {
       const fp = [], fi = [];
       for (let wing = 0; wing < 4; wing++) { const base = fp.length / 3; for (let j = 0; j <= 24; j++) for (let k = 0; k < 2; k++) fp.push(k, j / 24, wing); for (let j = 0; j < 24; j++) { const q = base + 2 * j; fi.push(q, q + 1, q + 3, q, q + 3, q + 2); } }
       const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(fp), 3)); fg.setIndex(fi);
-      this.fans = new THREE.Mesh(fg, this._mat(S.fanVert, S.fanFrag, {}, { ...add, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide }, { uWingH: U.uWingH, uWingA: U.uWingA, uHover: U.uHover, uSunE: U.uSunE })); this.fans.frustumCulled = false; this.fans.renderOrder = 22; this.scene.add(this.fans);
+      this.fans = new THREE.Mesh(fg, this._mat(S.fanVert, S.fanFrag, {}, { ...add, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide }, { uWingH: U.uWingH, uWingA: U.uWingA, uHover: U.uHover, uSunE: U.uSunE, uBody: U.uBody })); this.fans.frustumCulled = false; this.fans.renderOrder = 22; this.scene.add(this.fans);
       this.spinT = 0; this.dust = 0;
       // the four blades are built here, not baked, so that they can move (world/thopter.js): each vertex carries its wing's number
       makeLib().then((lib) => {
-        const wings = [], bl = []; thopter(new Builder(), lib, { wings, blade: (i) => (bl[i] = new Builder()) });
+        const wings = [], bl = [], hull = new Builder(); thopter(hull, lib, { wings, blade: (i) => (bl[i] = new Builder()) });
+        { // the body is baked with the hall (so it carries the hall's light) and picked out here so that it can fly: every vertex
+          // of a machine material inside the flyer's own bounds is numbered 5 and follows uBody
+          const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+          for (const gm of hull.finalize(4)) if (gm) for (let v = 0; v < gm.pos.length; v += 3) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], gm.pos[v + c]); hi[c] = Math.max(hi[c], gm.pos[v + c]); }
+          const craft = new Set([MAT.HULL, MAT.MACH, MAT.BLACK, MAT.FABRIC, MAT.GLOW]);
+          for (const key of ['opaque', 'glass']) { const geo = world.groups[key]; if (!geo) continue;
+            const ps = geo.attributes.position.array, mt = geo.attributes.aMT.array, rig = new Float32Array(ps.length / 3);
+            for (let v = 0; v < rig.length; v++) { const x = ps[3 * v], y = ps[3 * v + 1], z = ps[3 * v + 2];
+              if (x > lo[0] - 0.06 && x < hi[0] + 0.06 && y > lo[1] - 0.06 && y < hi[1] + 0.06 && z > lo[2] - 0.06 && z < hi[2] + 0.06 && (key === 'glass' || craft.has(mt[4 * v]))) rig[v] = 5; }
+            const at = new THREE.BufferAttribute(rig, 1); for (const m of this.meshes) if (m.userData.key === key && !m.geometry.attributes.aRig) { m.geometry.setAttribute('aRig', at); m.frustumCulled = false; } }
+          const f = this.flight = { t: 0, was: false, pivot: new THREE.Vector3((lo[0] + hi[0]) / 2, 2.0, (lo[2] + hi[2]) / 2), fwd: new THREE.Vector3(sa, 0, ca), cols: [] };
+          for (const c of world.meta.colliders || []) if (c[0] > lo[0] - 1 && c[2] < hi[0] + 1 && c[1] > lo[2] - 1 && c[3] < hi[2] + 1 && c[4] >= -0.1 && c[5] < 5) f.cols.push([c, c[5]]);
+        }
         const src = world.groups.opaque.attributes, sp = src.position.array, sl = src.aLight.array, hf = THREE.DataUtils.fromHalfFloat;
         wings.forEach((wg, i) => {
           const h = W(wg.hub); h[1] *= 0.88; const d0 = W([wg.dir[0] - 0, 0, wg.dir[2]]), o0 = W([0, 0, 0]), dx = d0[0] - o0[0], dz = d0[2] - o0[2], dl = Math.hypot(dx, dz);
@@ -284,6 +297,12 @@ export class Pipeline {
   }
   _fs(mat, target) { this.fsMesh.material = mat; this.r.setRenderTarget(target); this.r.render(this.fsScene, this.fsCam); }
 
+  _shadowDraw() {   // also run again each frame while the flyer is moving inside the hall
+    const r = this.r; for (const m of this.meshes || []) m.visible = true;
+    this._pass('shadow');
+    for (const t of [this.shadowRT, this.shadowDRT]) { r.setRenderTarget(t); r.clear(true, true, false); r.render(this.scene, this.shadowCam); }
+    r.setRenderTarget(null);
+  }
   _shadow() {
     for (const m of this.meshes || []) m.visible = true;
     const r = this.r, U = this.U, sun = new THREE.Vector3(...SUN_DIR);
@@ -299,9 +318,7 @@ export class Pipeline {
     const mkRT = (s, cmp) => { const d = new THREE.DepthTexture(s, s, big ? THREE.UnsignedShortType : THREE.UnsignedIntType); if (cmp) { d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; } else d.minFilter = d.magFilter = THREE.NearestFilter; return new THREE.WebGLRenderTarget(s, s, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: d, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); };
     this.shadowRT?.dispose(); this.shadowDRT?.dispose();
     this.shadowRT = mkRT(SZ, true); this.shadowDRT = mkRT(Math.min(2048, SZ / 2), false);
-    this._pass('shadow');
-    for (const t of [this.shadowRT, this.shadowDRT]) { r.setRenderTarget(t); r.clear(true, true, false); r.render(this.scene, cam); }
-    r.setRenderTarget(null);
+    this.shadowCam = cam; this._shadowDraw();
     U.uShadow.value = this.shadowRT.depthTexture; U.uShadowD.value = this.shadowDRT.depthTexture;
     U.uShadowM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
     U.uShadowP.value.set(mx[0] - mn[0], mx[1] - mn[1], cam.far - cam.near, 0.0085); U.uShadowT.value.set(1 / SZ, 1 / SZ);
@@ -362,6 +379,32 @@ export class Pipeline {
       hv.x = (hv.x + step * (2 + spin * 104)) % (Math.PI * 2); hv.y = spin * 0.129; hv.w = spin * 1.12;
       this.dust += (target - this.dust) * (1 - Math.exp(-dt / (target > this.dust ? 1.7 : 3.8)));
       this.uRotor.value = Math.sqrt(this.dust); this.U.uGust.value = Math.min(1, this.spinT * this.spinT * 1.2) * 0.5 + 0.5 * this.dust; this.U.uFlyerW.value.copy(this.plume.material.uniforms.uFlyer.value); this.uDens.value = 0.0044 * (1 + 0.5 * this.dust);
+      // ---- take-off: ten seconds after the rotors start the flyer lifts, nose dipping as it comes unstuck, levels, climbs
+      // out through the opening, then drops its nose again and leaves
+      const f = this.flight;
+      if (f) {
+        f.t = this.rotorOn ? f.t + dt : 0; if (this.flyAt != null) f.t = this.flyAt;
+        const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+        const tau = Math.max(0, f.t - 10), TC = 17, HC = H.Y_TOP + 44, t2 = Math.max(0, tau - TC - 0.8), gone = t2 > 15;
+        const kc = Math.min(1, tau / TC), climb = HC * kc * kc * kc * (kc * (kc * 6 - 15) + 10);
+        const run = t2 < 9 ? 3.6 * t2 * t2 : 291.6 + 64.8 * (t2 - 9), air = ss(0, 3, tau);
+        const alt = climb + run * 0.10 + 0.16 * Math.sin(f.t * 0.9) * air;
+        const dip = 0.16 * ss(0, 2.2, tau) * (1 - ss(3.6, 8.5, tau)) + 0.30 * ss(0, 2.6, t2);
+        const along = 5.0 * ss(0.5, 9, tau) + run;
+        const Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(f.fwd.z, 0, -f.fwd.x), dip)
+          .multiply(new THREE.Quaternion().setFromAxisAngle(f.fwd, 0.022 * Math.sin(f.t * 1.3) * air))
+          .premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.012 * Math.sin(f.t * 0.7) * air));
+        const pos = f.pivot.clone().addScaledVector(f.fwd, along); pos.y += gone ? -1e5 : alt;
+        const M = U.uBody.value.compose(pos, Q, new THREE.Vector3(1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(-f.pivot.x, -f.pivot.y, -f.pivot.z));
+        U.uBodyI.value.copy(M).invert();
+        const cast = !gone && alt < H.Y_TOP + 30 ? 1 : 0, moving = tau > 0 && cast;
+        if (moving || f.was || cast !== U.uBodyCast.value) { U.uBodyCast.value = cast; this._shadowDraw(); }
+        f.was = moving;
+        for (const [c, top] of f.cols) c[5] = tau > 1 ? -1 : top;   // nothing left to walk into once it has gone up
+        const ground = gone ? 0 : Math.exp(-alt / 20);                 // the wash loses its grip on the floor as the machine climbs
+        this.uRotor.value *= ground; this.U.uGust.value *= ground; this.U.uFlyerW.value.addScaledVector(f.fwd, Math.min(along, 30));
+        if (gone) hv.w = 0;
+      }
     }
     U.uBounce.value = o.bounce; U.uReflOn.value = q.refl ? 1 : 0; U.uReflY.value = o.reflY;
     U.uFlash.value.x += ((o.flash ? 85 : 0) - U.uFlash.value.x) * Math.min(1, dt * 14);

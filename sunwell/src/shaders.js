@@ -58,6 +58,7 @@ vec3 wakeAt(vec2 p){
 // the flyer's four wings: hinge (world), heading on the ground (xy) and length (z); uHover = stroke phase, amplitude, -, shutter interval
 export const WINGFN = /* glsl */`
 uniform vec3 uWingH[4]; uniform vec3 uWingA[4]; uniform vec4 uHover;
+uniform mat4 uBody, uBodyI; uniform float uBodyCast;   // the flyer's flight: where its parked shape is now, the way back, and whether it still throws a shadow into the hall
 float stroke(int i, float t){ return uHover.y * sin(t + float(i % 2) * 2.2 + float(i / 2) * 0.19); }
 vec3 rotateBlade(vec3 p, vec2 dir, float angle){
   float along = dot(p.xz, dir), c = cos(angle), s = sin(angle);
@@ -66,15 +67,17 @@ vec3 rotateBlade(vec3 p, vec2 dir, float angle){
 }
 `;
 const RIGV = /* glsl */`
-  if (aRig > 0.5) { int wi = int(aRig + 0.5) - 1; float wa = stroke(wi, uHover.x); P = uWingH[wi] + rotateBlade(P - uWingH[wi], uWingA[wi].xy, wa); RN = rotateBlade(RN, uWingA[wi].xy, wa); }
+  if (aRig > 0.5 && aRig < 4.5) { int wi = int(aRig + 0.5) - 1; float wa = stroke(wi, uHover.x); P = uWingH[wi] + rotateBlade(P - uWingH[wi], uWingA[wi].xy, wa); RN = rotateBlade(RN, uWingA[wi].xy, wa); }
+  if (aRig > 0.5) { P = (uBody * vec4(P, 1.0)).xyz; RN = mat3(uBody) * RN; }   // 1-4: a wing, 5: the body; all of it flies together
 `;
 export const LIGHTFN = /* glsl */`
 ${WINGFN}
 float gRig = 0.0;
 // the wings' own shadow, worked out from where they are over the exposure rather than from the shadow map: it moves and blurs with them
-float wingSun(vec3 p){
-  if (gRig > 0.5) return 1.0;
-  float cov = 0.0; vec2 sl = uSunDir.xz / uSunDir.y;
+float wingSun(vec3 pw){
+  if ((gRig > 0.5 && gRig < 4.5) || uBodyCast < 0.5) return 1.0;
+  vec3 p = (uBodyI * vec4(pw, 1.0)).xyz, sd = mat3(uBodyI) * uSunDir;   // worked out in the flyer's own parked frame
+  float cov = 0.0; vec2 sl = sd.xz / max(sd.y, 0.2);
   for (int i = 0; i < 4; i++) {
     vec3 h = uWingH[i]; vec2 ax = uWingA[i].xy; float len = uWingA[i].z;
     if (p.y > h.y - 0.25) continue;
@@ -182,8 +185,9 @@ export const worldVert = /* glsl */`
 in vec3 position; in vec4 aNrm; in vec2 uv; in vec2 aLM; in vec4 aMT; in vec4 aLight; in vec4 aLdir; in float aRig;
 uniform mat4 viewMatrix, projectionMatrix; uniform float uTime;
 ${WINGFN}
-flat out float vRig; out vec3 vP; out vec3 vN; out vec2 vUv; out vec2 vLM; flat out float vMat; out vec3 vTint; out vec3 vIrr; out vec3 vLd; out float vWet;
+flat out float vRig; out float vBladeFade; out vec3 vP; out vec3 vN; out vec2 vUv; out vec2 vLM; flat out float vMat; out vec3 vTint; out vec3 vIrr; out vec3 vLd; out float vWet;
 void main(){ vec3 P = position, RN = aNrm.xyz;
+  vBladeFade = 0.0; if (aRig > 0.5 && aRig < 4.5) { int bi = int(aRig + 0.5) - 1; vBladeFade = smoothstep(1.3, 2.1, dot(position.xz - uWingH[bi].xz, uWingA[bi].xy)) * smoothstep(0.25, 0.62, uHover.w); }   // at speed the blade itself cannot be seen, only its blur
 ${WIND}
 ${RIGV}
   vRig = aRig; vP = P; vN = RN; vWet = aNrm.w; vUv = uv; vLM = aLM; vMat = aMT.x; vTint = aMT.yzw / 127.5; vIrr = aLight.rgb; vLd = aLdir.xyz; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
@@ -197,7 +201,7 @@ ${RIGV}
 #endif
 }
 `;
-const VARY = /* glsl */`flat in float vRig; in vec3 vP; in vec3 vN; in vec2 vUv; in vec2 vLM; flat in float vMat; in vec3 vTint; in vec3 vIrr; in vec3 vLd; in float vWet;
+const VARY = /* glsl */`flat in float vRig; in float vBladeFade; in vec3 vP; in vec3 vN; in vec2 vUv; in vec2 vLM; flat in float vMat; in vec3 vTint; in vec3 vIrr; in vec3 vLd; in float vWet;
 uniform vec3 cameraPosition; uniform vec2 uRes; uniform float uBounce; uniform float uClipY; uniform mat4 viewMatrix;
 uniform sampler2D uLM; uniform sampler2D uLMD;
 layout(location = 0) out vec4 outColor;
@@ -270,6 +274,7 @@ void main(){
 #endif
   int layer = int(vMat + 0.5); bool mdl = layer >= 128; int slot = layer - 128; if (mdl) layer = 0; float fl = float(layer);
   gRig = vRig;
+  if (vBladeFade > 0.02 && vBladeFade > ign(gl_FragCoord.xy) * 0.98) discard;
   vec3 Ng = normalize(vN);
   vec3 Vv = cameraPosition - vP; float dist = length(Vv); vec3 V = Vv / dist;
   vec2 uv = mdl ? vUv : vUv / uRep[layer];
@@ -567,43 +572,53 @@ export const glassFrag = /* glsl */`
 ${COMMON}${VARY}${LIGHTFN}
 // canopy glazing: amber-tinted, dusty, mirrors the opening above
 void main(){
+  gRig = vRig;
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(cameraPosition - vP); float NdV = max(dot(N, V), 0.0);
-  vec2 mp = vP.xz + vP.y * 0.7;
-  float dirt = sat(texture(uNoise, mp * 0.9).r * 0.8 + texture(uNoise, mp * 4.1).g * 0.4 - 0.42) * 0.6 + 0.10;
-  float F = 0.07 + 0.93 * pow(1.0 - NdV, 5.0);
+  vec3 pb = vRig > 4.5 ? (uBodyI * vec4(vP, 1.0)).xyz : vP;   // dirt and scratches stay on the glass when the machine flies
+  vec2 mp = pb.xz + pb.y * 0.7;
+  float dirt = sat(texture(uNoise, mp * 0.9).r * 0.5 + texture(uNoise, mp * 4.1).g * 0.25 - 0.22) * 0.30 + 0.16;   // an even film of dust, not blotches
+  // years of blown sand: fine scratches in a few directions, thickest where the dirt is; they catch the light
+  float scr = 0.0;
+  for (int i = 0; i < 3; i++) { float an = 0.35 + float(i) * 1.13; vec2 d = vec2(cos(an), sin(an)), q = vec2(dot(mp, d) * 0.9, dot(mp, vec2(-d.y, d.x)) * 46.0) + float(i) * 0.37;
+    scr += smoothstep(0.70, 0.80, texture(uNoise, q).r) * smoothstep(0.35, 0.65, texture(uNoise, mp * 1.7 + float(i) * 0.21).b); }
+  scr = min(scr, 1.0) * (0.5 + 0.5 * NdV);
+  float F = 0.16 + 0.84 * pow(1.0 - NdV, 4.0);
   vec3 bIrr, bLd; baked(bIrr, bLd);
   float sh = sunShadow(vP, N, ign(gl_FragCoord.xy)), NdL = max(dot(N, uSunDir), 0.0);
   vec3 dustC = vec3(0.52, 0.44, 0.32) * (bIrr + uSunE * sh * NdL / PI);
-  vec3 refl = probeSpec(vP, reflect(-V, N), 0.06) * clamp(sqrt(lum(bIrr) / uProbeLum), 0.4, 1.8) * vTint;
-  vec3 spec = specGGX(N, V, uSunDir, 0.12, vec3(0.07)) * uSunE * sh * NdL;
-  float a = sat(0.30 + dirt + F);
-  outColor = vec4(dustC * dirt + refl * F + spec, a);
+  vec3 refl = probeSpec(vP, reflect(-V, N), 0.04) * clamp(sqrt(lum(bIrr) / uProbeLum), 0.5, 2.2) * vTint * 1.5;
+  vec3 spec = specGGX(N, V, uSunDir, 0.09, vec3(0.16)) * uSunE * sh * NdL;
+  vec3 scrC = vec3(0.80, 0.74, 0.62) * (bIrr * 0.7 + uSunE * sh * (0.10 + 0.25 * pow(max(dot(reflect(-V, N), uSunDir), 0.0), 6.0))) * scr * 0.55;
+  float a = sat(0.30 + dirt + F + scr * 0.25);
+  outColor = vec4(dustC * dirt + refl * F + spec + scrC, a);
 }
 `;
 
 // depth + view normal prepass; also used (DEPTH_ONLY) for the shadow map
 export const preVert = /* glsl */`
 in vec3 position; in vec4 aNrm; in vec2 uv; in vec4 aMT; in float aRig;
-uniform mat4 viewMatrix, projectionMatrix; uniform float uTime; out vec3 vN; out vec2 vUv;
+uniform mat4 viewMatrix, projectionMatrix; uniform float uTime; out vec3 vN; out vec2 vUv; out float vBladeFade;
 ${WINGFN}
 void main(){ vec3 P = position, RN = aNrm.xyz;
+  vBladeFade = 0.0; if (aRig > 0.5 && aRig < 4.5) { int bi = int(aRig + 0.5) - 1; vBladeFade = smoothstep(1.3, 2.1, dot(position.xz - uWingH[bi].xz, uWingA[bi].xy)) * smoothstep(0.25, 0.62, uHover.w); }   // at speed the blade itself cannot be seen, only its blur
 #ifndef SHADOW
 ${WIND}
 #endif
 ${RIGV}
   vN = mat3(viewMatrix) * RN; vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
 #ifdef SHADOW
-  if (aRig > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // the wings' shadow is wingSun()
+  if ((aRig > 0.5 && aRig < 4.5) || (aRig > 4.5 && uBodyCast < 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // the wings' shadow is wingSun()
 #endif
 }
 `;
 export const preFrag = /* glsl */`
-precision highp float; in vec3 vN; in vec2 vUv; layout(location = 0) out vec4 outColor;
+precision highp float; in vec3 vN; in vec2 vUv; in float vBladeFade; layout(location = 0) out vec4 outColor;
 #ifdef CUTOUT
 precision highp sampler2DArray; uniform sampler2D uCutout; uniform sampler2DArray uModelA; uniform vec4 uModelRect[${NMODEL}];
 #endif
 void main(){
+  if (vBladeFade > 0.5) discard;
 #ifdef CUTOUT
   float a;
   if (vUv.x >= 4.0) {   // scanned plant leaf (see MODELFN)
@@ -1036,12 +1051,13 @@ ${WINGFN}
 void main(){ int i = int(position.z + 0.5); vUV = position.xy;
   float a = stroke(i, uHover.x + (position.y - 0.5) * uHover.w), t = mix(1.85, uWingA[i].z, position.x);
   vec2 d = uWingA[i].xy; vec3 p = uWingH[i] + rotateBlade(vec3(d.x * t, -0.023 * t, d.y * t), d, a);
+  p = (uBody * vec4(p, 1.0)).xyz;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }
 `;
 export const fanFrag = /* glsl */`
 precision highp float; in vec2 vUV; uniform vec4 uHover; uniform vec3 uSunE; layout(location = 0) out vec4 outColor;
 void main(){ float t = vUV.y;
-  float alpha = (0.08 + 0.39 * exp(-16.0 * (t - 0.51) * (t - 0.51))) * (1.0 - 0.42 * vUV.x) * (1.0 - smoothstep(0.82, 1.0, vUV.x)) * smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.84, 1.0, t));
-  alpha *= smoothstep(0.15, 0.75, uHover.w);
-  outColor = vec4(vec3(0.19, 0.156, 0.112) * alpha, alpha); }
+  float alpha = (0.08 + 0.28 * exp(-16.0 * (t - 0.51) * (t - 0.51)) + 0.24 * (exp(-90.0 * (t - 0.16) * (t - 0.16)) + exp(-90.0 * (t - 0.84) * (t - 0.84)))) * (1.0 - 0.42 * vUV.x) * (1.0 - smoothstep(0.82, 1.0, vUV.x)) * smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.84, 1.0, t));
+  alpha = min(0.8, alpha * 2.4) * smoothstep(0.15, 0.75, uHover.w);
+  outColor = vec4(vec3(0.060, 0.050, 0.038) * alpha, alpha); }   // a dark smear: against sunlit sand a blade in motion only darkens what is behind it
 `;
