@@ -181,8 +181,15 @@ function ui() {
   if (params.has('rotors')) { pipe.rotorOn = true; pipe.spinT = 1; pipe.dust = 1; $('rotors').checked = true; }
   $('sound').onchange = (e) => { state.sound = e.target.checked; if (audio) audio.setEnabled(state.sound); else if (state.sound && state.mode === 'play') startAudio(); };
   $('still').onclick = () => { pipe.render(camera, 0); canvas.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'sunwell.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }, 'image/png'); };
-  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas) stopRec();   // Escape leaves the pointer lock: that ends a recording
-    if (document.pointerLockElement !== canvas && state.mode === 'play' && !('ontouchstart' in window)) setMode('pause'); });
+  // Leaving the pointer lock (Escape) opens the menu and ends a recording, but only a lock that was really held: where the host
+  // refuses the lock or takes it straight back, carry on without it (drag to look) instead of bouncing back to the menu.
+  let lockAt = 0;
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === canvas) { lockAt = performance.now(); return; }
+    const held = lockAt ? performance.now() - lockAt : 0; lockAt = 0;
+    if (held < 700) return;
+    stopRec(); if (state.mode === 'play' && !('ontouchstart' in window)) setMode('pause');
+  });
   canvas.addEventListener('click', () => { if (state.mode === 'play' && document.pointerLockElement !== canvas) lock(); });
   // mouse look: locked pointer, or drag when the browser refuses the lock
   document.addEventListener('mousemove', (e) => { if (state.mode !== 'play') return; if (document.pointerLockElement === canvas || (e.buttons & 1)) { lookX += e.movementX; lookY += e.movementY; } });
