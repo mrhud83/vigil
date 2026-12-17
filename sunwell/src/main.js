@@ -80,14 +80,26 @@ let film = null;
 const filmCR = (P, t) => { const n = P.length - 1, f = Math.min(n - 1e-6, Math.max(0, t * n)), i = Math.floor(f), u = f - i, a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n, i + 2)];
   return b.map((_, k) => 0.5 * (2 * b[k] + (-a[k] + c[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (-a[k] + 3 * b[k] - 3 * c[k] + d[k]) * u * u * u)); };
 // recording: whatever the canvas shows from the moment it starts (walking, the drone, the film) until Escape, then the file downloads itself
-let rec = null;
+let rec = null, lastRec = null;
+// hand the finished video to whoever can save it: the page's host where it has one (a claude.ai artifact may not download by itself), else the browser
+async function saveRec() {
+  if (!lastRec) return; const note = (t) => { $('recNote').textContent = t; };
+  let dl = null; try { dl = await Promise.race([window.claude?.use?.('downloads'), new Promise((r) => setTimeout(() => r(null), 4000))]); } catch (e) { dl = null; }
+  if (dl) {
+    try { note('Saving ' + lastRec.name + ' …'); await dl.save({ filename: lastRec.name, data: lastRec.blob }); note('Saved ' + lastRec.name); }
+    catch (e) { note(e?.code === 'declined' ? 'Not saved. Press Save last recording to try again.' : 'Could not save (' + (e?.code || 'error') + '). Press Save last recording to try again.'); if (state.mode === 'play') setMode('pause'); }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(lastRec.blob); a.download = lastRec.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); note('Saved ' + lastRec.name);
+}
 function startRec() {
   if (rec || !(canvas.captureStream && window.MediaRecorder)) return;
   const type = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m)), parts = [];
   const r = new MediaRecorder(canvas.captureStream(60), { mimeType: type, videoBitsPerSecond: 60e6 });
   r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
-  r.onstop = () => { const a = document.createElement('a'), d = new Date(), z = (n) => String(n).padStart(2, '0'); a.href = URL.createObjectURL(new Blob(parts, { type }));
-    a.download = `sunwell-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.` + (type.includes('mp4') ? 'mp4' : 'webm'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+  r.onstop = () => { const d = new Date(), z = (n) => String(n).padStart(2, '0');
+    lastRec = { blob: new Blob(parts, { type }), name: `sunwell-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.` + (type.includes('mp4') ? 'mp4' : 'webm') };
+    $('filmSave').hidden = false; saveRec(); };
   r.start(1000); rec = r; document.body.classList.add('rec');
 }
 function stopRec() { if (!rec) return; const r = rec; rec = null; document.body.classList.remove('rec'); if (r.state !== 'inactive') r.stop(); }
@@ -164,7 +176,7 @@ function ui() {
   $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; pipe.setQuality(QUALITY[state.quality]); resize(); };
   $('shafts').onchange = (e) => { pipe.q.vol = e.target.checked; };
   { const ok = !!(canvas.captureStream && window.MediaRecorder), mp4 = ok && ['video/mp4;codecs=avc1.640033', 'video/mp4'].some((m) => MediaRecorder.isTypeSupported(m)); $('filmRec').textContent = !ok ? 'Recording not supported' : mp4 ? 'Record MP4' : 'Record WebM'; $('filmRec').disabled = !ok; }
-  $('filmPlay').onclick = () => { explore(); startFilm(); }; $('filmRec').onclick = () => { explore(); startRec(); }; $('recdot').onclick = stopRec;
+  $('filmPlay').onclick = () => { explore(); startFilm(); }; $('filmRec').onclick = () => { explore(); startRec(); }; $('recdot').onclick = stopRec; $('filmSave').onclick = saveRec;
   $('rotors').onchange = (e) => { pipe.rotorOn = e.target.checked; };
   if (params.has('rotors')) { pipe.rotorOn = true; pipe.spinT = 1; pipe.dust = 1; $('rotors').checked = true; }
   $('sound').onchange = (e) => { state.sound = e.target.checked; if (audio) audio.setEnabled(state.sound); else if (state.sound && state.mode === 'play') startAudio(); };

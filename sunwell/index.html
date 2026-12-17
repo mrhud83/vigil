@@ -148,7 +148,8 @@
       <section>
         <h2>Record</h2>
         <p class="note" style="margin:0 0 8px">Record starts filming as you move: walk, fly the drone, switch the rotors. Press Esc to stop and the video downloads. P starts and stops it too. Camera moves plays five set shots.</p>
-        <div style="display:flex;gap:8px"><button type="button" class="chip" id="filmRec">Record</button><button type="button" class="chip" id="filmPlay">Camera moves</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="chip" id="filmRec">Record</button><button type="button" class="chip" id="filmPlay">Camera moves</button><button type="button" class="chip" id="filmSave" hidden>Save last recording</button></div>
+        <p class="note" id="recNote" style="margin:8px 0 0" aria-live="polite"></p>
       </section>
       <section>
         <h2>Light</h2>
