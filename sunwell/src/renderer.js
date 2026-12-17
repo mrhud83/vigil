@@ -385,18 +385,24 @@ export class Pipeline {
       if (f) {
         f.t = this.rotorOn ? f.t + dt : 0; if (this.flyAt != null) f.t = this.flyAt;
         const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
-        const tau = Math.max(0, f.t - 10), TC = 17, HC = H.Y_TOP + 44, t2 = Math.max(0, tau - TC - 0.8), gone = t2 > 15;
-        const kc = Math.min(1, tau / TC), climb = HC * kc * kc * kc * (kc * (kc * 6 - 15) + 10);
-        const run = t2 < 9 ? 3.6 * t2 * t2 : 291.6 + 64.8 * (t2 - 9), air = ss(0, 3, tau);
+        // out and back: climb (TC), fly out and round in a wide turn and return (UT), hold a moment, then let down the way it rose (TD)
+        const tau = Math.max(0, f.t - 10), TC = 17, HC = H.Y_TOP + 44, UT = 27, TD = 20, gone = false;
+        const u = Math.min(1, Math.max(0, (tau - TC - 0.8) / UT)), t2 = 11 * Math.sin(Math.PI * u), t4 = Math.max(0, tau - TC - 0.8 - UT - 1.2), back = u > 0.5;
+        const kc = t4 > 0 ? Math.max(0, 1 - t4 / TD) : Math.min(1, tau / TC), climb = HC * kc * kc * kc * (kc * (kc * 6 - 15) + 10);
+        const run = t2 < 9 ? 3.6 * t2 * t2 : 291.6 + 64.8 * (t2 - 9), air = ss(0, 3, tau) * (t4 > 0 ? ss(TD, TD - 3, t4) : 1);
         const alt = climb + run * 0.10 + 0.16 * Math.sin(f.t * 0.9) * air;
-        const dip = 0.16 * ss(0, 2.2, tau) * (1 - ss(3.6, 8.5, tau)) + 0.30 * ss(0, 2.6, t2);
-        const along = 5.0 * ss(0.5, 9, tau) + run;
-        const Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(f.fwd.z, 0, -f.fwd.x), dip)
-          .multiply(new THREE.Quaternion().setFromAxisAngle(f.fwd, 0.022 * Math.sin(f.t * 1.3) * air))
-          .premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.012 * Math.sin(f.t * 0.7) * air));
-        const pos = f.pivot.clone().addScaledVector(f.fwd, along); pos.y += gone ? -1e5 : alt;
+        let dip = 0.16 * ss(0, 2.2, tau) * (1 - ss(3.6, 8.5, tau));                                                    // nose down as it comes unstuck
+        dip += back ? 0.10 * ss(5, 8, t2) - 0.22 * ss(5, 2.2, t2) * ss(0, 1.2, t2) : 0.30 * ss(0, 2.6, t2) * (1 - ss(0.30, 0.5, u));   // away nose-down; home with a flare
+        dip -= 0.06 * ss(TD - 7, TD - 3, t4) * (1 - ss(TD - 1.6, TD - 0.1, t4));                                         // a little nose-up to settle
+        const turn = ss(0.36, 0.64, u), yaw = Math.PI * (t4 > 0 ? 1 - ss(0.5, 10, t4) : turn);                         // round at the far end, and round again over the pad
+        const along = (t4 > 0 ? 5.0 * (1 - ss(0, TD * 0.8, t4)) : 5.0 * ss(0.5, 9, tau)) + run;
+        const Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw + 0.012 * Math.sin(f.t * 0.7) * air)
+          .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(f.fwd.z, 0, -f.fwd.x), dip))
+          .multiply(new THREE.Quaternion().setFromAxisAngle(f.fwd, 0.022 * Math.sin(f.t * 1.3) * air + 0.5 * Math.sin(Math.PI * turn)));
+        const pos = f.pivot.clone().addScaledVector(f.fwd, along); pos.y += alt;
         const M = U.uBody.value.compose(pos, Q, new THREE.Vector3(1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(-f.pivot.x, -f.pivot.y, -f.pivot.z));
         U.uBodyI.value.copy(M).invert();
+        if (t4 >= TD && this.flyAt == null) { this.rotorOn = false; f.t = 0; this.onRotor?.(false); }   // down: engines off, and the wings run down to a stop
         const cast = !gone && alt < H.Y_TOP + 30 ? 1 : 0, moving = tau > 0 && cast;
         if (moving || f.was || cast !== U.uBodyCast.value) { U.uBodyCast.value = cast; this._shadowDraw(); }
         f.was = moving;
