@@ -272,6 +272,29 @@ ${COMMON}${VARY}${LIGHTFN}${WAKEFN}${CONTACT}${MODELFN}
 uniform sampler2DArray uTexA; uniform sampler2DArray uTexN; uniform float uRep[${MATS.length}]; uniform float uMetal[${MATS.length}]; uniform float uRelief[${MATS.length}]; uniform float uParallax;
 uniform float uGust; uniform vec3 uFlyerW;
 uniform sampler2D uAO; uniform sampler2D uReflFloor; uniform float uReflOn; uniform float uReflY; uniform float uJoint[${MATS.length}];
+// Each vertex of a triangular lattice selects a different part of the
+// photograph. Neighbours share samples along their edge. Filter with the
+// continuous world derivatives and return slopes in the original frame.
+void stoneScan(vec2 p, vec2 dx, vec2 dy, float id, out vec4 color, out vec4 relief){
+  vec2 lattice=vec2(p.x-.57735*p.y,1.1547*p.y)*1.76;
+  vec2 base=floor(lattice), f=fract(lattice);
+  float side=step(1.,f.x+f.y);
+  vec3 w=vec3(abs(1.-f.x-f.y),abs(f.x-side),abs(f.y-side));
+  w=w*w; w/=dot(w,vec3(1.));
+  color=vec4(0.); relief=vec4(0.);
+  for(int i=0;i<3;i++){
+    vec2 k=base+(i==0?vec2(side):(i==1?vec2(1.-side,side):vec2(side,1.-side)));
+    vec2 shift=vec2(hash12(k+2.71),hash12(k.yx-8.45));
+    float angle=6.283185*hash12(k+31.9);
+    mat2 rot=mat2(cos(angle),sin(angle),-sin(angle),cos(angle));
+    vec3 st=vec3(rot*p+shift,id);
+    vec4 h=textureGrad(uTexN,st,rot*dx,rot*dy);
+    h.xy=transpose(rot)*(h.xy-.5)+.5;
+    relief+=h*w[i];
+    color+=textureGrad(uTexA,st,rot*dx,rot*dy)*w[i];
+  }
+  relief.xy=.5+(relief.xy-.5)*inversesqrt(dot(w,w));
+}
 // coursed blocks on a plane: p in metres. returns signed distance to the nearest joint along each axis, and the block's id
 vec4 blocksAt(vec2 p, vec2 size, float stagger){
   float row = floor(p.y / size.y), x = p.x + (mod(row, 2.0) * 0.5 + hash12(vec2(row, 3.7)) * 0.31) * size.x * stagger, col = floor(x / size.x);
@@ -299,6 +322,9 @@ void main(){
   float jt = uJoint[layer], jm = 0.0, jtone = 0.5, jdist = 1.0; vec3 jtilt = vec3(0.0); vec2 jid = vec2(0.0), joff = vec2(0.0);
   float rxz = length(vP.xz); vec3 rad = vec3(vP.x, 0.0, vP.z) / max(rxz, 1e-3), tan_ = vec3(-rad.z, 0.0, rad.x);
   bool riser=layer==${MAT.ROCK} && vP.y<.01 && rxz>43.4 && rxz<46.91;
+  bool padLike=!mdl && (layer==${MAT.PAD} || (layer==${MAT.SAND} && rxz<45. && vP.y<2.5));
+  bool bed=!mdl && vRig<.5 && Ng.y>.55 && vP.y<2.5 && (padLike || layer==${MAT.FLOOR} || layer==${MAT.SAND});
+  vec2 ground=vP.xz, dx=dFdx(ground), dy=dFdy(ground);
   if (jt > 0.5) {
     vec4 jb; vec3 Tu, Tv; float hw = 0.008;
     if (abs(Ng.y) > 0.5) { jb = ringsAt(vP.xz, jt > 2.5 ? vec2(4.4, 4.4) : jt > 1.5 ? vec2(3.1, 3.1) : vec2(3.2, 3.2)); Tu = tan_; Tv = rad;
@@ -321,7 +347,7 @@ void main(){
 #ifdef PASS_MAIN
   if (!mdl) {
   // ---- relief: march the height field along the view ray (parallax occlusion), then towards the sun for self-shadowing
-  float pk = (riser ? 0. : uRelief[layer]) / uRep[layer] * uParallax * (1.0 - smoothstep(7.0, 13.0, dist));
+  float pk = (riser || bed ? 0. : uRelief[layer]) / uRep[layer] * uParallax * (1.0 - smoothstep(7.0, 13.0, dist));
   if (pk > 2e-5) {
     vec3 vt = vec3(dot(V, TB[0]), dot(V, TB[1]), max(dot(V, Ng), 0.0));
     float ns = mix(18.0, 7.0, vt.z); vec2 duv = -vt.xy / max(vt.z, 0.22) * pk / ns;
@@ -348,35 +374,16 @@ void main(){
     ar = textureGrad(uModelA, mu, mgx, mgy); vec4 mn = textureGrad(uModelN, mu, mgx, mgy);
     nh = vec4(mn.rg, 0.5, mn.a); mMetal = mn.b;
     ar.rgb *= 0.88 + 0.24 * (m1.r * 0.6 + m2.g * 0.4);   // a whisper of world tone so it sits in the same weather
+  } else if(bed){
+    stoneScan(ground*.46,dx*.46,dy*.46,${fl(MAT.FLOOR)},ar,nh);
+    ar.rgb=max(vec3(.065),vec3(.351,.306,.25)+(ar.rgb-vec3(.385,.335,.262))*2.04);
+    ar.rgb*=.82+.22*m1.b+.14*m2.r;
   } else {
     ar = textureGrad(uTexA, vec3(uv, fl), gx, gy); nh = textureGrad(uTexN, vec3(uv, fl), gx, gy);
     // ---- break up the tiling: a much larger copy of the same layer drifts the value, world noise drifts the tone
     vec3 big = textureLod(uTexA, vec3(uv * 0.173 + 0.37, fl), 3.0).rgb, mean = textureLod(uTexA, vec3(uv, fl), 9.0).rgb;
     ar.rgb *= mix(vec3(1.0), big / max(mean, vec3(0.02)), 0.30);
     ar.rgb *= 0.84 + 0.32 * (m1.r * 0.6 + m2.g * 0.4);
-  }
-  float padFar = 1.0;
-  // drifts lying on the disc are the same sand as the disc and are shaded as one surface with it
-  bool padLike = !mdl && (layer == ${MAT.PAD} || (layer == ${MAT.SAND} && rxz < ${fl(H.R_PAD + 1.5)} && vP.y < 2.5));
-  if (padLike) {
-    // the disc is one photograph of sand a few metres wide: seen from above its grain lines up into a grid. Two more copies,
-    // turned and at other sizes, are mixed in by world noise that never repeats, and the grain is eased off with distance.
-    vec3 q1 = texture(uNoise, vP.xz * 0.043 + 0.13).rgb, q2 = texture(uNoise, vP.xz * 0.0171 + 0.57).rgb;
-    mat2 rb=mat2(.80,-.60,.60,.80),rc=mat2(.55,.835,-.835,.55);
-    vec2 ub=rb*uv*.54+.31, uc=rc*uv*2.15+.67;
-    float kb = smoothstep(0.36, 0.64, q1.r * 0.6 + q2.g * 0.4), kc = smoothstep(0.40, 0.62, q1.g * 0.5 + q2.b * 0.5);
-    // Rotate each sampled slope back to the tread frame before blending.
-    vec4 nb=texture(uTexN,vec3(ub,fl)),nc=texture(uTexN,vec3(uc,fl));
-    nb.xy=transpose(rb)*(nb.xy-.5)+.5;
-    nc.xy=transpose(rc)*(nc.xy-.5)+.5;
-    ar=mix(ar,texture(uTexA,vec3(ub,fl)),.78*kb);
-    ar=mix(ar,texture(uTexA,vec3(uc,fl)),.30+.42*kc);
-    nh=mix(mix(nh,nb,.78*kb),nc,.30+.42*kc);
-    padFar=mix(1.,.49,smoothstep(9.,43.,dist));
-    nh.rg=mix(vec2(.5),nh.rg,padFar);
-    vec3 mean=textureLod(uTexA,vec3(uv,fl),9.).rgb;
-    ar.rgb=max(mean*.39,mean+(ar.rgb-mean)*(1.15+padFar*.72));
-    if(layer==${MAT.SAND})ar.rgb*=vec3(1.,1.051,1.176);
   }
   if (!mdl && layer == ${MAT.ROCK} && vP.y > ${fl(H.Y_TOP + 0.4)}) {
     // the cliff: one photograph of rock would repeat across a face this size. Two more copies of it, turned and at other
@@ -426,7 +433,7 @@ void main(){
   }
   // ---- close-up detail: the layer's own relief again at a finer scale
   float near = 1.0 - smoothstep(1.5, 7.0, dist);
-  vec4 nd = mdl ? vec4(0.5, 0.5, 0.5, 0.72) : texture(uTexN, vec3(uv * 4.3 + 0.17, fl));
+  vec4 nd = (mdl || bed) ? vec4(0.5, 0.5, 0.5, 0.72) : texture(uTexN, vec3(uv * 4.3 + 0.17, fl));
 #ifdef PASS_REFL
   vec3 N = Ng;
 #else
@@ -438,17 +445,50 @@ void main(){
   albedo *= 1.0 + (nd.a - 0.72) * 0.55 * near; cav *= mix(1.0, nd.a, 0.5 * near);
   // ---- blown sand: lies in the joints, in the hollows of the surface, in long tongues downwind, banked at steps and walls
   float sand = 0.0; int wi = -1; float wet = 0.0;
-  if (Ng.y > 0.55) {
-    vec2 wd = vec2(0.86, 0.5), q = vec2(dot(vP.xz, wd), dot(vP.xz, vec2(-wd.y, wd.x)));
-    float tongues = texture(uNoise, q * vec2(0.013, 0.085) + 0.3).r * 0.6 + texture(uNoise, q * vec2(0.05, 0.31)).g * 0.4;
-    float lvl = tongues * 0.62 + m1.r * 0.30 + m2.g * 0.22 + m3.b * 0.10 - height * 0.22;
-    lvl += 0.16 * smoothstep(${fl(H.R_HALL - 9)}, ${fl(H.R_HALL - 1)}, rxz) + 0.14 * (1.0 - smoothstep(0.0, 3.5, abs(rxz - ${fl(H.STEPS[2][0] + 1.5)}))) + 0.05 * (1.0 - smoothstep(20.0, 30.0, rxz));
-    lvl += smoothstep(${fl(H.Y_LIP)}, ${fl(H.Y_LIP + 1)}, vP.y) * 0.25;
-    bool floorish = layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK};
-    lvl += 0.22 * (1.0 - smoothstep(0.0, 7.0, abs(rxz - ${fl(H.STEPS[0][0] + 2.0)})));                                   // sand carried off the disc lies thick round its edge
-    sand = floorish ? smoothstep(0.44, 0.86, lvl + jm * 0.30) * 0.94 : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
-    if (padLike) {   // the disc: packed sand, paler where the wind has scoured it, darker where it has settled deep; no edges anywhere
-      sand = 0.0;
+  if(bed){
+    // Sand follows the prevailing wind. Bend the flow before sampling long
+    // streamers and centimetre-scale tails so they share the same course.
+    vec2 wd=normalize(vec2(.86,.5)), crosswind=vec2(-wd.y,wd.x);
+    vec2 q=vec2(dot(ground,wd),dot(ground,crosswind));
+    q.y+=1.48*(m1.g-.5)+.13*(m2.b-.5)+.018*(m3.a-.5);
+    vec4 drift=texture(uNoise,q*vec2(.0153,.054)+.24);
+    vec4 stream=texture(uNoise,q*vec2(.048,.346)+drift.gb*.085);
+    vec4 tail=texture(uNoise,q*vec2(.157,1.37)+stream.ba*.077);
+    vec4 powder,grain;
+    stoneScan(ground*.93+3.97,dx*.93,dy*.93,${fl(MAT.PAD)},powder,grain);
+    // Eroded stone. Match pores, occlusion and exposed aggregate to the
+    // same scan. Small variations in level break up the sand boundary.
+    vec2 pits=nh.xy-.5;
+    vec2 grit=grain.xy-.5;
+    float hollow=clamp(.56-height+.44*(1.-cav),-.35,.8);
+    float back=min(abs(rxz-43.5),min(abs(rxz-45.15),abs(rxz-46.8)));
+    float bank=exp(-back*(3.+5.*m2.r))*step(.06,-vP.y);
+    float cover=.24*drift.r+.175*stream.g+.085*tail.b+.26*m1.a+.14*m2.r+.10*m3.g
+              +.17*hollow+.24*bank+.13*jm+.19*smoothstep(80.,90.,rxz);
+    float baseY=rxz<43.5?0.:(rxz<45.15?-.225:(rxz<46.8?-.45:-.675));
+    float deposit=smoothstep(.006,.102,(vP.y-baseY)*(.63+.74*m3.b));
+    // Foot traffic scours the tread and leaves a fillet at the back.
+    cover-=.105*step(.1,-vP.y)*(1.-bank)*(1.-smoothstep(46.8,48.,rxz));
+    cover-=.053*(1.-smoothstep(4.,11.,rxz));
+    vec4 fines=texture(uNoise,ground*3.42+stream.ab*.29+m3.rg*.26);
+    cover+=.054*(fines.b-.5)*near;
+    sand=max(deposit,smoothstep(.558,.783,cover));
+    float dust=smoothstep(.32,.62,cover);
+    float pore=smoothstep(.14,.43,hollow)*(.38+.62*near);
+    vec3 limestone=albedo*vec3(.98,1.,1.045)*(1.-.32*pore);
+    limestone*=.92+.16*m3.r+.16*(tail.a-.5)*near;
+    vec3 dune=powder.rgb*vec3(.91,.858,.774)*vTint*(.86+.18*drift.b+.13*stream.r);
+    albedo=mix(limestone,dune,.15*dust+.85*sand);
+    albedo*=1.-.22*exp(-back*15.)*step(.06,-vP.y);
+    float speck=smoothstep(.68,.93,.63*fines.a+.37*fines.r)*near;
+    albedo*=1.+near*(.15*(fines.r-.5)+.09*(fines.g-.5))-.46*speck;
+    albedo=mix(albedo,vec3(.61,.51,.36),gustS*.48);
+    rough=mix(clamp(ar.a*.82+.07,.51,.84),.946,sand);
+    cav=mix(cav*(1.-.34*pore),grain.a,sand);
+    vec2 slope=mix(2.55*pits+grit*.44,grit*1.28+crosswind*(tail.r-.5)*.061,sand);
+    slope+=.16*near*(fines.rg-.5);
+    N=normalize(Ng+vec3(slope.x,0.,slope.y)+jtilt*(1.-sand));
+    if(padLike && rxz<12.){
       // Footprints stay behind on takeoff. Their compressed centres are
       // darker than the fresh, loose grains thrown up along the edges.
       vec2 pad = mat2(-.46107,-.88736,.88736,-.46107)*(vP.xz-vec2(-3.2,1.4));
@@ -457,38 +497,16 @@ void main(){
       float mark=1.0-smoothstep(.74,1.12,radius);
       albedo *= 1.0-.29*mark+.065*exp(-pow(abs(radius-1.2)*3.0,2.0));
       N=normalize(mix(N,Ng,.68*mark));
-      float cl = texture(uNoise, vP.xz * 0.0125 + 0.21).r * 0.55 + texture(uNoise, q * vec2(0.021, 0.06)).g * 0.30 + m2.r * 0.15;
-      float pale = smoothstep(0.34, 0.70, cl), sweep = texture(uNoise, q * vec2(0.008, 0.19) + 0.7).b;
-      albedo *= mix(0.86, 1.10, pale) * (0.95 + 0.10 * sweep) * mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pale);
-      // Intermittent wind streaks, shaped by crosswinds. No periodic ridges.
-      vec2 warp=texture(uNoise,q*.048+.214).rg-.5;
-      vec2 field=q+warp*.38;
-      vec4 wind=texture(uNoise,field*vec2(.44,.105)+.19);
-      vec4 grit=texture(uNoise,vP.xz*1.38+.32);
-      float scoured=smoothstep(.25,.73,cl*.55+m2.g*.45);
-      float trough=smoothstep(.41,.76,wind.r*.77+wind.b*.23)*(1.-scoured*.86);
-      float gravel=smoothstep(.58,.85,grit.b*.67+height*.33)*near;
-      float sandDetail=(1.-mark)*(1.-gustS);
-      float duneSlope=(wind.g-.5)*(.06+.09*trough)*padFar;
-      vec2 micro=(grit.rg-.5)*near*.115;
-      N=normalize(N+vec3(wd.x*duneSlope+micro.x,0.,wd.y*duneSlope+micro.y)*sandDetail);
-      albedo*=mix(vec3(.72,.60,.50),vec3(.86,.81,.74),pale);
-      albedo*=1.-sandDetail*(.24*trough+.46*gravel+.16*(grit.r-.5)*near);
-      cav*=1.-.31*gravel;
-      rough=mix(.97,.82,pale);
-      // Deposits are darkest along the back of each tread, fading to bare aggregate.
-      float back=min(abs(rxz-43.5),min(abs(rxz-45.15),abs(rxz-46.8)));
-      float joint=exp(-back*(11.+13.*m2.g));
-      albedo*=1.-.33*joint;
-      if(rxz>43.46&&vP.y<-.07){
-        float exposed=smoothstep(.38,.75,.44*m2.b+.38*wind.g+.18*m3.g);
-        vec2 bedUV=vP.xz*.52;
-        vec4 aggregate=texture(uTexA,vec3(bedUV,${fl(MAT.BLOCK)}));
-        vec2 rockN=texture(uTexN,vec3(bedUV,${fl(MAT.BLOCK)})).rg-.5;
-        albedo=mix(albedo,aggregate.rgb*vec3(1.07,1.04,.98),.85*exposed);
-        N=normalize(N+vec3(rockN.x,0.,rockN.y)*exposed*1.35);
-      }
     }
+  } else if (Ng.y > 0.55) {
+    vec2 wd = vec2(0.86, 0.5), q = vec2(dot(vP.xz, wd), dot(vP.xz, vec2(-wd.y, wd.x)));
+    float tongues = texture(uNoise, q * vec2(0.013, 0.085) + 0.3).r * 0.6 + texture(uNoise, q * vec2(0.05, 0.31)).g * 0.4;
+    float lvl = tongues * 0.62 + m1.r * 0.30 + m2.g * 0.22 + m3.b * 0.10 - height * 0.22;
+    lvl += 0.16 * smoothstep(${fl(H.R_HALL - 9)}, ${fl(H.R_HALL - 1)}, rxz) + 0.14 * (1.0 - smoothstep(0.0, 3.5, abs(rxz - ${fl(H.STEPS[2][0] + 1.5)}))) + 0.05 * (1.0 - smoothstep(20.0, 30.0, rxz));
+    lvl += smoothstep(${fl(H.Y_LIP)}, ${fl(H.Y_LIP + 1)}, vP.y) * 0.25;
+    bool floorish = layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK};
+    lvl += 0.22 * (1.0 - smoothstep(0.0, 7.0, abs(rxz - ${fl(H.STEPS[0][0] + 2.0)})));                                   // sand carried off the disc lies thick round its edge
+    sand = floorish ? smoothstep(0.44, 0.86, lvl + jm * 0.30) * 0.94 : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
     vec4 sa = texture(uTexA, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}));
     albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
@@ -509,15 +527,19 @@ void main(){
     float seam=abs(fract(arc+.5)-.5)*2.95;
     float width=clamp(fwidth(seam),.001,.05);
     float cut=(1.-smoothstep(.001,.007+width,seam))*.007/(.007+width);
-    vec2 st=vUv*vec2(.29,.48);
-    vec3 stone=texture(uTexA,vec3(st,${fl(MAT.BLOCK)})).rgb;
-    vec3 dust=texture(uTexA,vec3(st*.73,${fl(MAT.PAD)})).rgb;
-    vec2 grain=texture(uTexN,vec3(st,${fl(MAT.BLOCK)})).rg-.5;
+    vec2 st=vUv*vec2(.205,.32);
+    vec4 rock,face;
+    stoneScan(st,dFdx(st),dFdy(st),${fl(MAT.BLOCK)},rock,face);
+    vec3 stone=rock.rgb*(.88+.2*m2.b);
+    vec3 dust=vec3(.501,.413,.292)*(.88+.24*m3.b);
+    vec2 grain=face.rg-.5;
     float toe=smoothstep(.11,.23,drop+.031*(m3.g-.5));
     float powder=clamp(.17+.33*bevel+.42*toe+.14*m2.g,0.,1.);
     albedo=mix(stone,dust,powder)*vTint*(.92+.16*m3.r)*(1.-.38*cut);
+    float patina=texture(uNoise,st*vec2(1.6,4.3)+m3.rg*.16).r;
+    albedo*=.81+.38*patina;
     cav=.96-.16*toe;
-    N=normalize(Ng+tan_*(grain.x*.46+cut*.16)+vec3(0.,grain.y*.38,0.));
+    N=normalize(Ng+tan_*(grain.x*1.26+cut*.16)+vec3(0.,grain.y*1.12,0.));
     rough=.92;
     stepFill=(.96+.14*bevel-.35*toe)*(.92+.08*m1.r);
   }
@@ -589,7 +611,7 @@ void main(){
   float k = clamp(sqrt(lum(bIrr) / uProbeLum), 0.25, 1.8);
   vec3 env = probeSpec(vP, R, rough) * k * mix(0.25, 1.0, uBounce);
 #ifdef PASS_MAIN
-  if (!padLike && uReflOn > 0.5 && Ng.y > 0.9 && abs(vP.y - uReflY) < 0.06) {
+  if (!bed && !padLike && uReflOn > 0.5 && Ng.y > 0.9 && abs(vP.y - uReflY) < 0.06) {
     float a = rough * rough;
     vec3 dn = N - Ng; vec2 ruv = gl_FragCoord.xy / uRes + vec2(dot(dn, vec3(viewMatrix[0].x, viewMatrix[1].x, viewMatrix[2].x)), dot(dn, vec3(viewMatrix[0].y, viewMatrix[1].y, viewMatrix[2].y))) * 0.5 / (1.0 + dist * 0.06);
     env = min(textureLod(uReflFloor, ruv, log2(1.0 + a * 110.0)).rgb, vec3(48.0));
