@@ -1,6 +1,6 @@
 // src/main.js — boot, UI, input, frame loop
 import * as THREE from '../vendor/three.module.min.js';
-import { Pipeline } from './renderer.js?v=17';
+import { Pipeline } from './renderer.js?v=18';
 import { loadWorld } from './world.js';
 import { Player } from './player.js?v=17';
 
@@ -20,10 +20,6 @@ const state = { mode: 'load', quality: Object.hasOwn(QUALITY, params.get('q')) ?
 let pipe, player, audio = null, camera, world, places = [], hdr = null, freeCam = null;
 
 async function boot() {
-  if (params.has('formation')) {
-    const { start } = await import('./formation.js?v=15');
-    start(); return;
-  }
   try { pipe = new Pipeline(canvas); } catch (e) { return fail('This browser could not start WebGL 2.'); }
   camera = new THREE.PerspectiveCamera(64, 1, 0.08, 900); camera.rotation.order = 'YXZ';
   setLoad(0.02, 'Finding the light');

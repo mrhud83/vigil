@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=17';
+import * as S from './shaders.js?v=18';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
@@ -119,7 +119,7 @@ function stepEdges(geo) {
     };
     const profile=[];
     for(let j=0;j<count;j++){
-      const a=tau*j/count,chip=.003+random()**6*.022;
+      const a=tau*j/count,chip=.002+random()**5*.005;
       const drift=Math.max(0,.34+.34*Math.sin(17*a+k)+.27*Math.sin(39*a+4*k)+.19*Math.sin(87*a)+random()*.18);
       profile.push({chip,drift});
     }
@@ -127,8 +127,8 @@ function stepEdges(geo) {
       const base=pos.length/3;
       for(let j=0;j<=count;j++){
         const {chip,drift}=profile[j%count],a=tau*j/count;
-        const section=wall?[[.001,y+.001,126],[.027-chip*.5,y-.013-chip,144],[.029,y-.059,127],[.03,floor-.004,93]]:
-          [[.018,floor+.009+.077*drift,97],[.055+.055*drift,floor+.006+.038*drift,112],[.105+.24*drift,floor+.002+.008*drift,119],[.155+.32*drift,floor-.008,124]];
+        const section=wall?[[.0005,y,128],[.019,y-.009-chip,132],[.028,y-.032,128],[.029,floor-.003,114]]:
+          [[.014,floor+.038+.093*drift,113],[.071+.068*drift,floor+.019+.052*drift,121],[.137+.25*drift,floor+.005+.013*drift,126],[.197+.36*drift,floor-.009,128]];
         for(const [d,h,t] of section)point(a,d,h,wall?MAT.ROCK:MAT.PAD,t,wall);
         if(j)for(let i=0;i<3;i++){
           const b=base+4*j+i;

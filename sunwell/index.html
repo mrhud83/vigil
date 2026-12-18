@@ -118,8 +118,6 @@
   body.film #leaveFilm { display:block; }
   #leaveFilm:hover, #watch:hover { opacity:1; color:white; }
   @media (max-width:700px), (max-height:520px) { #watch { top:16px; left:12px; bottom:auto; transform:none; } }
-  #flightLink { position:absolute; left:28px; top:32px; color:var(--sand); text-decoration:none; }
-  @media(max-width:700px),(max-height:520px){#flightLink{top:62px;left:22px}}
 </style>
 </head>
 <body>
@@ -138,7 +136,6 @@
   </div>
 
   <div id="intro" hidden>
-    <a href="?formation&amp;v=17" id="flightLink" class="caps">Desert flight ↗</a>
     <div class="mark"><h1>Sunwell</h1><p class="caps">A hangar under the rock, open to the sun</p></div>
     <button id="explore" class="caps" aria-label="Enter the hangar">Enter</button>
     <button id="watch" class="caps">Inspect aircraft</button>
@@ -200,7 +197,7 @@
   addEventListener("error", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = e.message || "Something failed to load"; });
   addEventListener("unhandledrejection", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = String(e.reason && e.reason.message || e.reason); });
 </script>
-<script type="module" src="./src/main.js?v=17"></script>
+<script type="module" src="./src/main.js?v=18"></script>
 <button type="button" id="recdot" aria-label="Stop recording"><i></i>REC · Esc to stop</button>
 </body>
 </html>
