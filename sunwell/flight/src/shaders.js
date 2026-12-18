@@ -298,6 +298,7 @@ void main(){
   // ---- masonry: every block and slab is its own piece (own stretch of the photograph, own tone), with a real joint between
   float jt = uJoint[layer], jm = 0.0, jtone = 0.5, jdist = 1.0; vec3 jtilt = vec3(0.0); vec2 jid = vec2(0.0), joff = vec2(0.0);
   float rxz = length(vP.xz); vec3 rad = vec3(vP.x, 0.0, vP.z) / max(rxz, 1e-3), tan_ = vec3(-rad.z, 0.0, rad.x);
+  bool riser=layer==${MAT.ROCK} && vP.y<.01 && rxz>43.4 && rxz<46.91;
   if (jt > 0.5) {
     vec4 jb; vec3 Tu, Tv; float hw = 0.008;
     if (abs(Ng.y) > 0.5) { jb = ringsAt(vP.xz, jt > 2.5 ? vec2(4.4, 4.4) : jt > 1.5 ? vec2(3.1, 3.1) : vec2(3.2, 3.2)); Tu = tan_; Tv = rad;
@@ -320,7 +321,7 @@ void main(){
 #ifdef PASS_MAIN
   if (!mdl) {
   // ---- relief: march the height field along the view ray (parallax occlusion), then towards the sun for self-shadowing
-  float pk = uRelief[layer] / uRep[layer] * uParallax * (1.0 - smoothstep(7.0, 13.0, dist));
+  float pk = (riser ? 0. : uRelief[layer]) / uRep[layer] * uParallax * (1.0 - smoothstep(7.0, 13.0, dist));
   if (pk > 2e-5) {
     vec3 vt = vec3(dot(V, TB[0]), dot(V, TB[1]), max(dot(V, Ng), 0.0));
     float ns = mix(18.0, 7.0, vt.z); vec2 duv = -vt.xy / max(vt.z, 0.22) * pk / ns;
@@ -497,18 +498,28 @@ void main(){
     }
   }
   N = normalize(mix(N, Ng, max(gustS, gustR * 0.6) * 0.75));   // moving sand hides the grain under it
-  if(layer==${MAT.ROCK} && vP.y<.01 && rxz>43.4 && rxz<46.91){
+  // Hone the sandstone at the lip. Keep the vertical grain separate from the
+  // sand on the treads and avoid parallax stretching across the roundover.
+  float stepFill=0.;
+  if(riser){
     float stepTop=rxz<44.3?0.:(rxz<46.?-.225:-.45);
-    float drop=stepTop-vP.y;
-    float edge=1.-smoothstep(.004,.03,drop+.015*(m3.g-.5));
-    float seam=abs(fract(atan(vP.z,vP.x)*(96./(2.*PI))+.5)-.5)*2.95;
-    float cut=(1.-smoothstep(.002,.011+fwidth(seam)*.5,seam))*(1.-smoothstep(.015,.08,fwidth(seam)));
-    vec3 stone=texture(uTexA,vec3(vUv*vec2(.53,.68),${fl(MAT.BLOCK)})).rgb;
-    albedo=mix(albedo,stone,.65);
-    albedo*=vec3(.81,.71,.58)*(.71+.41*m2.r+.26*edge)*(1.-.54*cut);
-    cav*=1.-.39*smoothstep(.145,.225,drop);
-    N=normalize(N+vec3(0.,edge*.38,0.)+tan_*cut*.24);
-    rough=.88;
+    float drop=max(0.,stepTop-vP.y);
+    float bevel=1.-smoothstep(.002,.037,drop);
+    float arc=atan(vP.z,vP.x)*(96./(2.*PI));
+    float seam=abs(fract(arc+.5)-.5)*2.95;
+    float width=clamp(fwidth(seam),.001,.05);
+    float cut=(1.-smoothstep(.001,.007+width,seam))*.007/(.007+width);
+    vec2 st=vUv*vec2(.29,.48);
+    vec3 stone=texture(uTexA,vec3(st,${fl(MAT.BLOCK)})).rgb;
+    vec3 dust=texture(uTexA,vec3(st*.73,${fl(MAT.PAD)})).rgb;
+    vec2 grain=texture(uTexN,vec3(st,${fl(MAT.BLOCK)})).rg-.5;
+    float toe=smoothstep(.11,.23,drop+.031*(m3.g-.5));
+    float powder=clamp(.17+.33*bevel+.42*toe+.14*m2.g,0.,1.);
+    albedo=mix(stone,dust,powder)*vTint*(.92+.16*m3.r)*(1.-.38*cut);
+    cav=.96-.16*toe;
+    N=normalize(Ng+tan_*(grain.x*.46+cut*.16)+vec3(0.,grain.y*.38,0.));
+    rough=.92;
+    stepFill=(.96+.14*bevel-.35*toe)*(.92+.08*m1.r);
   }
   // Recessed joints trap oxide. Exposed bevels polish with wear.
   if (vRig > 8.5 && (layer == ${MAT.HULL} || layer == ${MAT.MACH})) {
@@ -563,6 +574,14 @@ void main(){
   }
   float dk = max(0.15, 1.0 + 2.4 * dot(N - Ng, bLd));
   vec3 irr = mix(vec3(0.018, 0.032, 0.058), bIrr * dk, uBounce);
+  // Sand around the steps reflects diffuse light up into their shaded faces.
+  // Prevent the narrow contact shadow from swallowing the entire riser.
+  if(riser || (padLike && rxz>43.48 && vP.y<-.06)){
+    vec3 fill=vec3(.46,.375,.285)*mix(.24,1.,uBounce);
+    float amount=riser?stepFill:.66;
+    irr=max(irr,fill*amount);
+    aoc=mix(aoc,1.,riser?.51:.28);
+  }
   col += diffC * irr * aoc;
 #ifndef PASS_PROBE
   // ---- indirect specular
