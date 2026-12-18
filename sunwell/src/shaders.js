@@ -1,4 +1,4 @@
-import { glazing } from './glazing.js?v=15';
+import { glazing } from './glazing.js?v=16';
 // src/shaders.js — all GLSL (ES 3.00). Materials are THREE.RawShaderMaterial with glslVersion GLSL3.
 import { SKY, MATS, MAT, H } from '../world/defs.js';
 const fl = (x) => Number(x).toFixed(4);
@@ -654,17 +654,26 @@ void main(){
 }
 `;
 
-// canopy glass: alpha-blended after the opaque pass
+// Exterior mirror laminate. The reflection and the depth belong to the near pane.
 export const glassFrag = /* glsl */`
 ${COMMON}${VARY}${LIGHTFN}
 ${glazing}
 void main(){
+#ifdef PASS_REFL
+  if(vP.y<uClipY)discard;
+#endif
   gRig=vRig;
   vec3 V=normalize(cameraPosition-vP), N=normalize(vN);
   if(dot(N,V)<0.)N=-N;
   vec3 parked=(uBodyI*vec4(vP,1.)).xyz;
   vec4 wear=weatherPane(parked,vUv.x,N);
   float nv=sat(dot(N,V));
+  // A slight crown in the broad cheek laminate rolls highlights across it.
+  vec3 vertical=mat3(uBody)*vec3(0.,1.,0.);
+  float cheek=step(1.15,vTint.r)*smoothstep(.8,1.5,length(parked.xz-vec2(-3.2,1.4)));
+  float along=dot(parked.xz-vec2(-3.2,1.4),vec2(-.88736,-.46107));
+  cheek*=1.-smoothstep(5.29,5.52,along);
+  N=normalize(N+vertical*cheek*(.064*(parked.y-1.96)+.016*(along-3.6)));
   vec3 R=reflect(-V,N);
   float roof=${fl(H.Y_TOP)}, lip=${fl(H.Y_LIP)};
   vec2 slope=R.xz/max(R.y,0.001);
@@ -672,11 +681,43 @@ void main(){
                 length(vP.xz+slope*max(lip-vP.y,0.0))-39.0);
   float visible=1.0-smoothstep(-0.65,0.65,rim);
   visible=mix(visible,1.0,smoothstep(roof-1.0,roof+2.0,vP.y))*smoothstep(0.0,0.04,R.y);
-  vec3 room=probeSpec(vP,R,.009+.08*wear.y+.017*wear.w);
-  vec3 sky=mix(vec3(1.68,1.48,1.20),vec3(.63,.78,.92),sqrt(max(R.y,0.0)));
-  sky*=0.44+0.082*uSunE.g;
-  vec3 reflected=mix(room,sky,visible);
-  float F=.54+.46*pow(1.-nv,3.2);
+  // Project onto the pad before looking up the hall cube. The zone bounds
+  // extend below the pad, which otherwise moves the sunlight across the glass.
+  float below=1.-smoothstep(-.055,-.008,R.y);
+  float rayLength=max(0.,vP.y)/max(.001,-R.y);
+  vec3 pad=vP+rayLength*R;
+  float inPad=below*(1.-smoothstep(40.,44.,length(pad.xz)));
+  float indoors=1.-smoothstep(19.,38.,vP.y);
+  float blur=.009+.066*wear.y+.012*wear.w;
+  vec3 room=probeSpec(vP,R,blur);
+  vec3 floorColor=textureLod(uProbe,pad-uProbePos,sqrt(blur)*5.).rgb;
+  vec2 solar=uSunDir.xz/max(.1,uSunDir.y);
+  float pool=1.-smoothstep(-.64,.64,max(length(pad.xz+solar*roof)-40.95,
+                                        length(pad.xz+solar*lip)-39.));
+  vec3 litSand=vec3(.076,.088,.104)*uSunE*uSunDir.y;
+  floorColor=max(floorColor,vec3(.06,.043,.031)+litSand*pool);
+  room=mix(room,floorColor,inPad*indoors);
+  vec3 sky=mix(vec3(1.68,1.48,1.20),vec3(.45,.67,.92),sqrt(max(R.y,0.0)));
+  sky*=.68+.11*uSunE.g;
+  // Reconstruct the drum at the ray hit. The low-resolution cube loses the
+  // narrow lit reveals between bays, especially close to the reflected horizon.
+  vec2 lateral=normalize(R.xz+vec2(1e-6));
+  float proj=dot(vP.xz,lateral);
+  float reach=sqrt(max(0.,proj*proj+8100.-dot(vP.xz,vP.xz)))-proj;
+  vec3 wall=vP+R*reach/max(.001,length(R.xz));
+  float sector=atan(wall.z,wall.x)*(32./(2.*PI));
+  float rib=abs(fract(sector+.5)-.5);
+  float beam=1.-smoothstep(.023,.053,rib);
+  float lintel=1.-smoothstep(.24,1.12,abs(wall.y-13.8));
+  float bay=smoothstep(.1,.21,rib)*(1.-smoothstep(11.,13.8,wall.y));
+  float sunlit=max(0.,dot(-lateral,uSunDir.xz));
+  float horizon=exp(-abs(R.y-.025)*13.);
+  float drum=indoors*smoothstep(-.025,.013,R.y)*(1.-smoothstep(.25,.34,R.y));
+  vec3 bounce=vec3(.105,.15,.215)*(.55+.45*N.y)+vec3(.055,.065,.075)*uSunE*horizon;
+  vec3 reveal=vec3(.76,.68,.53)*(beam*.37+lintel*.64)*(.52+sunlit);
+  bounce=bounce*(1.-drum*bay*.69)+drum*reveal;
+  vec3 reflected=mix(room+bounce,sky,visible);
+  float F=.75+.25*pow(1.-nv,3.2);
   float sun=max(dot(N,uSunDir),0.)*sunShadow(vP,N,.5);
   float glancing=max(dot(R,uSunDir),0.);
   float rough=.082+.055*wear.w+.105*wear.y;
@@ -686,8 +727,7 @@ void main(){
   vec3 radiance=reflected*laminate*F*(.91+.18*wear.w)+glint;
   radiance+=vec3(.014,.011,.009)+vec3(.55,.36,.20)*(.28+sun*uSunE/PI)*
     (.19*wear.y+wear.z*(.42+3.*pow(glancing,9.)));
-  float transmission=exp(-2.55/max(.46,nv))*(1.-F)*exp(-wear.y*2.);
-  outColor=vec4(mix(radiance,vec3(.006,.005,.004),wear.x),1.-transmission*(1.-wear.x));
+  outColor=vec4(mix(radiance,vec3(.006,.005,.004),wear.x),1.);
 }
 `;
 

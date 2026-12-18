@@ -1,6 +1,6 @@
 // src/main.js — boot, UI, input, frame loop
 import * as THREE from '../vendor/three.module.min.js';
-import { Pipeline } from './renderer.js?v=15';
+import { Pipeline } from './renderer.js?v=16';
 import { loadWorld } from './world.js';
 import { Player } from './player.js';
 
