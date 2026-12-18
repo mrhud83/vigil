@@ -1,4 +1,4 @@
-import { glazing } from './glazing.js?v=14';
+import { glazing } from './glazing.js?v=15';
 import * as T from '../vendor/three.module.min.js';
 import {Builder} from '../world/kit.js';
 import {airframe,socket,visibility} from '../world/airframe.js?v=14';
@@ -68,23 +68,26 @@ void main(){
      vec4 wear=weatherPane(local,st.x,n);
      R=reflect(-V,n);
      h=max(dot(R,L),0.);
-     float fresnel=.17+.83*pow(max(0.,1.-abs(dot(n,V))),4.5);
+     float fresnel=.52+.48*pow(max(0.,1.-abs(dot(n,V))),3.2);
      float slope=max(.085,-R.y);
      float travelRay=(P.y+33.)/slope;
      vec2 terrain=reflectedSand(P.xz+R.xz*travelRay,1.);
      travelRay=mix(travelRay,(P.y+44.-terrain.r*40.)/slope,.57);
      float lod=clamp(log2(1.+travelRay*(.005+.014*wear.y+dist*.00023)),0.,5.);
+     // Filter the rapidly compressed reflection near the horizon.
+     lod+=1.15*(1.-smoothstep(.08,.37,slope));
      float shade=reflectedSand(P.xz+R.xz*travelRay,lod).g;
-     vec3 sand=mix(vec3(.065,.031,.016),vec3(1.15,.59,.30),shade);
-     sand=mix(sand,haze,smoothstep(80.,410.,travelRay)*.76);
-     vec3 sky=mix(vec3(1.85,1.42,.88),vec3(.4,.61,.82),sqrt(max(0.,R.y)));
+     vec3 sand=mix(vec3(.038,.028,.026),vec3(1.26,.75,.40),smoothstep(.045,.83,shade));
+     sand=mix(sand,haze,smoothstep(80.,410.,travelRay)*.58);
+     vec3 sky=mix(vec3(1.78,1.32,.83),vec3(.23,.39,.57),sqrt(max(0.,R.y)));
      vec3 refl=mix(sand,sky,smoothstep(-.09,.035,R.y));
-     float shine=pow(h,28.);
+     refl+=vec3(.65,.50,.31)*exp(-abs(R.y+.028)*29.);
+     float shine=pow(h,22.);
      c=refl*fresnel*(.84+.27*wear.w)+vec3(.009,.007,.006);
-     c+=vec3(1.,.83,.55)*(.68*shine+7.*pow(h,410./(1.+wear.y*3.)));
+     c+=vec3(1.,.83,.55)*(1.34*shine+13.*pow(h,410./(1.+wear.y*3.)));
      c+=vec3(.56,.34,.16)*(.19*wear.y+wear.z*(.49+3.*shine));
      c=mix(c,vec3(.006,.005,.004),wear.x);
-     alpha=1.-.052*(1.-fresnel)*(1.-wear.x)*exp(-wear.y*2.);
+     alpha=1.-.036*(1.-fresnel)*(1.-wear.x)*exp(-wear.y*2.);
    }else if(id>14.5){
      c=vec3(.044,.034,.025);
      alpha=(.16+.24*exp(-38.*pow(abs(st.y-.51),2.)))*pow(max(0.,1.-st.x),.87)*smoothstep(0.,.09,st.y)*smoothstep(0.,.09,1.-st.y);
@@ -245,7 +248,7 @@ export function start(){
  canvas.onpointermove=e=>{if(!drag)return;az-=(e.clientX-drag[0])*.005;el=T.MathUtils.clamp(el+(e.clientY-drag[1])*.005,-.4,1.36);drag=[e.clientX,e.clientY];};
  canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=()=>{drag=null;};
  canvas.onwheel=e=>{e.preventDefault();target=T.MathUtils.clamp(target*Math.exp(e.deltaY*.001),9,45);};
- addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)paused=!paused;}if(e.code==='Escape')location.href='./?inspect&v=14';});
+ addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)paused=!paused;}if(e.code==='Escape')location.href='./?inspect&v=15';});
  const frame=now=>{
    const dt=Math.min(.05,(now-last)*.001);last=now;if(!paused)elapsed+=dt;
    d+=(target-d)*(1-Math.exp(-dt*9));aim(camera,az,el,d);

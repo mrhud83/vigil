@@ -1,4 +1,4 @@
-import { glazing } from './glazing.js?v=14';
+import { glazing } from './glazing.js?v=15';
 // src/shaders.js — all GLSL (ES 3.00). Materials are THREE.RawShaderMaterial with glslVersion GLSL3.
 import { SKY, MATS, MAT, H } from '../world/defs.js';
 const fl = (x) => Number(x).toFixed(4);
@@ -672,17 +672,17 @@ void main(){
                 length(vP.xz+slope*max(lip-vP.y,0.0))-39.0);
   float visible=1.0-smoothstep(-0.65,0.65,rim);
   visible=mix(visible,1.0,smoothstep(roof-1.0,roof+2.0,vP.y))*smoothstep(0.0,0.04,R.y);
-  vec3 room=probeSpec(vP,R,.023+.11*wear.y+.033*wear.w);
+  vec3 room=probeSpec(vP,R,.009+.08*wear.y+.017*wear.w);
   vec3 sky=mix(vec3(1.68,1.48,1.20),vec3(.63,.78,.92),sqrt(max(R.y,0.0)));
   sky*=0.44+0.082*uSunE.g;
   vec3 reflected=mix(room,sky,visible);
-  float F=.175+.825*pow(1.-nv,4.5);
+  float F=.54+.46*pow(1.-nv,3.2);
   float sun=max(dot(N,uSunDir),0.)*sunShadow(vP,N,.5);
   float glancing=max(dot(R,uSunDir),0.);
   float rough=.082+.055*wear.w+.105*wear.y;
-  vec3 glint=min(vec3(22.),specGGX(N,V,uSunDir,rough,vec3(.052))*uSunE*sun);
-  glint+=uSunE*sun*(.095*pow(glancing,33.)+.025*pow(glancing,7.));
-  vec3 laminate=mix(vec3(.88,.68,.51),vec3(.94,.97,1.),smoothstep(-.16,.33,R.y));
+  vec3 glint=min(vec3(22.),specGGX(N,V,uSunDir,rough,vec3(.135))*uSunE*sun);
+  glint+=uSunE*sun*(.17*pow(glancing,33.)+.035*pow(glancing,7.));
+  vec3 laminate=mix(vec3(.97,.83,.68),vec3(.94,.97,1.),smoothstep(-.16,.33,R.y));
   vec3 radiance=reflected*laminate*F*(.91+.18*wear.w)+glint;
   radiance+=vec3(.014,.011,.009)+vec3(.55,.36,.20)*(.28+sun*uSunE/PI)*
     (.19*wear.y+wear.z*(.42+3.*pow(glancing,9.)));
