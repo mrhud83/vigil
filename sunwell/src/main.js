@@ -1,6 +1,6 @@
 // src/main.js — boot, UI, input, frame loop
 import * as THREE from '../vendor/three.module.min.js';
-import { Pipeline } from './renderer.js';
+import { Pipeline } from './renderer.js?v=8';
 import { loadWorld } from './world.js';
 import { Player } from './player.js';
 
@@ -12,7 +12,7 @@ const MOBILE = params.has('mobile') || (matchMedia('(pointer: coarse)').matches 
 const QUALITY = {
   mobile: { plume: 5000, scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, msaa: 0, tex: 512, decal: 2048 },
   performance: { scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, msaa: 0, tex: 512 },
-  balanced: { scale: 0.86, dpr: 2, shadowTaps: 12, shadowSize: 4096, aoTaps: 8, volSteps: 28, reflScale: 0.5, msaa: 2, tex: 1024 },
+  balanced: { scale: 1, dpr: 2, shadowTaps: 12, shadowSize: 4096, aoTaps: 8, volSteps: 28, reflScale: 0.5, msaa: 2, tex: 1024 },
   native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 40, reflScale: 0.5, msaa: 4, tex: 1024 },
   ultra: { scale: 1, dpr: 2, shadowTaps: 24, shadowSize: 8192, aoTaps: 14, volSteps: 64, reflScale: 0.75, msaa: 4, tex: 1024 },
 };
@@ -24,7 +24,8 @@ async function boot() {
   camera = new THREE.PerspectiveCamera(64, 1, 0.08, 900); camera.rotation.order = 'YXZ';
   setLoad(0.02, 'Finding the light');
   world = await loadWorld(params.get('data') || 'data', (f) => setLoad(0.02 + f * 0.4, 'Raising the walls'));
-  places = world.meta.places || [];
+  places = [...(world.meta.places || [])];
+  places.unshift({ name: 'Flight line', at: [-16, 9], look: [-2, 2.45, 2], y: 0 });
   setLoad(0.44, 'Sweeping the sand'); await tick();
   const Q = QUALITY[state.quality] || QUALITY.balanced;
   const { createMaterialTextures } = await import('./materials.js');
@@ -34,6 +35,9 @@ async function boot() {
   const cutout = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); cutout.needsUpdate = true;
   setLoad(0.93, 'Opening the roof'); await tick();
   pipe.setQuality(Q);
+  const light = $('light');
+  if (['amber','noon','dusk'].includes(params.get('light'))) light.value = params.get('light');
+  pipe.setLight(light.value);
   pipe.setWorld(world, { albedoRough: mt.albedoRough, normalHeight: mt.normalHeight, decal, cutout });
   player = new Player(camera, world.meta);
   player.onStep = (x, z, speed, side, crouch, surface, gy, strength) => {
@@ -46,11 +50,11 @@ async function boot() {
   resize(); addEventListener('resize', resize);
   setLoad(1, 'Ready'); window.__swStarted = true;
   ui(); setupHdr(); requestAnimationFrame(frame);
-  setTimeout(() => { $('loader').classList.add('gone'); $('intro').hidden = false; $('gear').hidden = false; state.mode = params.has('play') ? 'play' : 'intro'; if (params.has('film')) { setMode('play'); startFilm(); } else if (state.mode === 'play') { $('intro').hidden = true; $('dial').hidden = !(MOBILE || 'ontouchstart' in window); } }, 350);
+  setTimeout(() => { $('loader').classList.add('gone'); $('intro').hidden = false; $('gear').hidden = false; state.mode = params.has('play') ? 'play' : 'intro'; if (params.has('inspect') || params.has('film')) { setMode('play'); orbitOn(); } else if (state.mode === 'play') { $('intro').hidden = true; $('dial').hidden = !(MOBILE || 'ontouchstart' in window); } }, 350);
   window.__sunwell = { pipe, player, camera, state, goto, view, world, THREE, free: () => { freeCam = null; }, walk, setShot, toggleFly };
 }
 function fail(msg) { window.__swLog?.('FAIL ' + msg); $('loading').textContent = msg; }
-function goto(i) { const p = places[i] || places[0]; if (!p) return; state.place = i; freeCam = null; shot = null; fly = null; document.body.classList.remove('cine'); player.place(p.at[0], p.at[1], ...p.look, p.y ?? 0.3); $('place').textContent = p.name; }
+function goto(i) { orbitOff(); const p = places[i] || places[0]; if (!p) return; state.place = i; freeCam = null; shot = null; fly = null; document.body.classList.remove('cine'); player.place(p.at[0], p.at[1], ...p.look, p.y ?? 0.3); $('place').textContent = p.name; }
 // walk test: follow straight legs between [x, z] waypoints from feet height y; reports where the walker gets stuck (or the end point)
 function walk(points, y = null) {
   let [x, z] = points[0]; const g0 = player.support(x, z, y ?? 0.3); if (!g0) return { ok: false, stuck: [x, z], why: 'no floor at start' }; let fy = g0.y;
@@ -179,9 +183,26 @@ function composeShot(pos) {
   camera.updateProjectionMatrix();
 }
 function setShot(i) {
+  orbitOff();
   const s = SHOTS[i]; if (!s) { shot = null; freeCam = null; document.body.classList.remove('cine'); resize(); return; }
   shot = { ...s, t0: performance.now() }; fly = null; freeCam = { p: new THREE.Vector3(...s.p), t: new THREE.Vector3(...s.t), fov: s.fov };
   document.body.classList.add('cine'); $('shot').textContent = s.name; resize();
+}
+// Orbit in world space so banking never tips the horizon.
+let orbit = null;
+function orbitOff() {
+  if (!orbit) return;
+  orbit = null; pipe.follow = null; cutCamera(); resize();
+}
+function orbitOn() {
+  setShot(-1); fly = null; keys.clear(); cutCamera();
+  orbit = { az: -1.05, el: 0.065, radius: 17, desired: 17 }; resize();
+  pipe.follow = pos => {
+    const r = orbit.radius, horizontal = Math.cos(orbit.el)*r;
+    camera.position.set(pos.x + Math.sin(orbit.az)*horizontal,
+      Math.max(0.36, pos.y + Math.sin(orbit.el)*r), pos.z + Math.cos(orbit.az)*horizontal);
+    camera.lookAt(pos.x, pos.y + 0.25, pos.z);
+  };
 }
 function toggleFly() {
   if (fly) { fly = null; return; }
@@ -189,9 +210,11 @@ function toggleFly() {
 }
 
 function resize() {
-  const q = QUALITY[state.quality], dpr = Math.min(devicePixelRatio || 1, q.dpr);
+  const q = QUALITY[state.quality];
+  const cap = state.quality === 'balanced' ? Math.sqrt(3200000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)) : q.dpr;
+  const dpr = Math.min(devicePixelRatio || 1, q.dpr, cap);
   const cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
-  camera.aspect = cw / ch; camera.fov = freeCam?.fov || (state.mm ? 2 * Math.atan(12 / state.mm) * 180 / Math.PI : (cw / ch < 1 ? 80 : 66));   // lens: full-frame focal length, 24 mm tall gate
+  camera.aspect = cw / ch; camera.fov = freeCam?.fov || (state.mm ? 2 * Math.atan(12 / state.mm) * 180 / Math.PI : (cw / ch < 1 ? 80 : (orbit ? 39 : 50)));   // lens: full-frame focal length, 24 mm tall gate
   camera.updateProjectionMatrix();
   pipe.resize(cw, ch, q.scale * state.adapt);
   $('stat').textContent = `${pipe.w} × ${pipe.h} · ${state.quality[0].toUpperCase() + state.quality.slice(1)}${pipe.opts.hdr ? ' · HDR' : ''}`;
@@ -245,7 +268,15 @@ function ui() {
   $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; pipe.setQuality(QUALITY[state.quality]); resize(); };
   $('shafts').onchange = (e) => { pipe.q.vol = e.target.checked; };
   { const ok = !!(canvas.captureStream && window.MediaRecorder), mp4 = ok && ['video/mp4;codecs=avc1.640033', 'video/mp4'].some((m) => MediaRecorder.isTypeSupported(m)); $('filmRec').textContent = !ok ? 'Recording not supported' : mp4 ? 'Record MP4' : 'Record WebM'; $('filmRec').disabled = !ok; }
-  $('watch').onclick = $('filmPlay').onclick = () => { startAudio(); setMode('play'); canvas.focus(); startFilm(); };
+  $('light').onchange = () => pipe.setLight($('light').value);
+  $('haze').oninput = () => { pipe.opts.haze = +$('haze').value; };
+  $('watch').onclick = $('orbit').onclick = () => { explore(); orbitOn(); };
+  canvas.addEventListener('wheel', e => {
+    if (!orbit || state.mode !== 'play') return;
+    e.preventDefault();
+    orbit.desired = THREE.MathUtils.clamp(orbit.desired * Math.exp(e.deltaY*0.001), 5.5, 30);
+  }, {passive:false});
+  $('filmPlay').onclick = () => { startAudio(); setMode('play'); canvas.focus(); startFilm(); };
   $('leaveFilm').onclick = () => { stopRec(); setMode('intro'); }; $('filmRec').onclick = () => { explore(); startRec(); }; $('recdot').onclick = stopRec; $('filmSave').onclick = saveRec;
   $('rotors').onchange = (e) => { pipe.rotorOn = e.target.checked; }; pipe.onRotor = (on) => { $('rotors').checked = on; };
   if (params.has('fly')) pipe.flyAt = +params.get('fly');
@@ -273,6 +304,12 @@ function ui() {
     if (k === 'Escape' && rec) { stopRec(); if (film) stopFilm(); return; }   // Escape ends a recording and the file downloads; you stay where you are
     if (k === 'Escape') { if (state.mode === 'pause') explore(); else if (state.mode === 'play') setMode('pause'); return; }
     if (state.mode !== 'play') return;
+    if (k === 'KeyO') { if (!e.repeat) orbit ? orbitOff() : orbitOn(); return; }
+    if (k === 'KeyL') {
+      if (!e.repeat) { const l = $('light'); l.selectedIndex = (l.selectedIndex+1)%l.length; l.onchange(); }
+      return;
+    }
+    if (orbit && /^(Key[WASD]|Space)$/.test(k)) orbitOff();
     if (/^Digit[1-4]$/.test(k)) { setShot(+k.slice(5) - 1); return; }
     if (k === 'Digit0' || (shot && /^(Key[WASD]|Space)$/.test(k))) setShot(-1);
     if (k === 'KeyV') { toggleFly(); return; }
@@ -326,9 +363,15 @@ function frame(t) {
   if (play && !film) {
     inp.f = k('KeyW') - k('KeyS') + touch.f; inp.s = k('KeyD') - k('KeyA') + touch.s;
     inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight'); inp.slow = keys.has('AltLeft') || keys.has('AltRight'); inp.crouch = keys.has('KeyC') || keys.has('ControlLeft');
-    const ls = 0.00215 * Math.min(1, camera.fov / 66);   // a long lens turns more slowly, so it can be aimed
+    const ls = 0.00215 * Math.min(1, camera.fov / 50);   // a long lens turns more slowly, so it can be aimed
     inp.dyaw = -lookX * ls + (k('ArrowLeft') - k('ArrowRight')) * 1.7 * dt; inp.dpitch = -lookY * ls + (k('ArrowUp') - k('ArrowDown')) * 1.2 * dt;
   } else if (state.mode === 'intro') { inp.dyaw = Math.sin(t * 0.00017) * 0.00022; }
+  if (orbit) {
+    orbit.az += inp.dyaw;
+    orbit.el = THREE.MathUtils.clamp(orbit.el - inp.dpitch, -0.85, 1.48);
+    orbit.radius += (orbit.desired - orbit.radius) * (1 - Math.exp(-dt*10));
+    inp.f = inp.s = inp.dyaw = inp.dpitch = 0;
+  }
   lookX = lookY = 0;
   if (fly) { const f = inp.f, st = inp.s; inp.f = 0; inp.s = 0; player.update(dt, inp); inp.f = f; inp.s = st; } else player.update(dt, inp);
   if (fly) {   // drone: the same look, free of the floor

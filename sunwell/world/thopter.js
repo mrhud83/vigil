@@ -25,7 +25,7 @@ for (let i = 0; i < KEY.length - 1; i++) for (let k = 0; k < SUB; k++) {
 }
 ST.push(KEY[KEY.length - 1]);
 
-// The four blades move, so they are not part of the baked world: opt.blade(i) hands back a builder for blade i (the page builds them
+// The eight blades move, so they are not part of the baked world: opt.blade(i) hands back a builder for blade i (the page builds them
 // at load), and opt.wings collects each hinge and heading. Without opt.blade the blades are left out.
 export function thopter(b, lib, opt = {}) {
   const { MAT, GROUP, FLAG, rng, V } = lib, R = rng(77);
@@ -273,17 +273,26 @@ export function thopter(b, lib, opt = {}) {
     // turret, knuckle, and the ribbed sleeve over the actuator
     b.mat(MAT.MACH).tint(1.2); turn([hub[0], hub[1] - 0.2, hub[2]], [0, 1, 0], [[0.23, 0], [0.23, 0.07], [0.18, 0.12], [0.18, 0.2], [0.15, 0.24], [0, 0.24]], 20);
     b.tint(1.45).blob(hub[0], hub[1] + 0.06, hub[2], 0.15, 0.15, 0.15, { segs: 14, jitter: 0, flat: false });
-    const L = 14.8 - k * 0.55, c0 = 0.46, c1 = 0.105, th0 = 0.034, NSPAN = 18, NSEC = 12, ph = (0.13 + 0.12 * k) * s, cph = Math.cos(ph), sph = Math.sin(ph), t0 = 1.9;
+    // Retain the baked shoulder sockets and the random sequence of the hull.
+    const tone0 = R(), socket = hub;
+    for (let pair = 0; pair < 2; pair++) {
+      const lane = 2*k + pair;
+      const hub = [socket[0],socket[1] + (pair ? -0.095 : 0.095),socket[2] + (pair ? -0.22 : 0.22)];
+      const rake = (4 - lane * 10.5) * Math.PI/180;
+      const dir = V.norm([s*Math.cos(rake),-0.009,Math.sin(rake)]);
+      const side = V.norm(V.cross([0,1,0],dir)), upv = V.cross(dir,side);
+      const at = (t,u=0,v=0) => V.add(V.add(V.add(hub,V.mul(dir,t)),V.mul(side,u)),V.mul(upv,v));
+    const L = 14.8 - lane * 0.54, c0 = 0.35, c1 = 0.105, th0 = 0.034, NSPAN = 40, NSEC = 16, ph = (0.11 + 0.055 * lane) * s, cph = Math.cos(ph), sph = Math.sin(ph), t0 = 1.9;
     const ring = (m) => {
-      const f = m / NSPAN, t = t0 + (L - t0) * f, w = (c0 + (c1 - c0) * Math.pow(f, 1.3)) * (f < 0.06 ? 0.45 + 0.55 * f / 0.06 : 1) * (f > 0.97 ? 0.6 : 1), th = th0 * (1 - 0.55 * f), sag = -0.016 * f * f * L, out = [];
+      const f = m / NSPAN, t = t0 + (L - t0) * f, w = (c0 + (c1 - c0) * Math.pow(f, 1.3)) * (f < 0.06 ? 0.45 + 0.55 * f / 0.06 : 1) * (f > 0.97 ? 0.6 : 1), th = th0 * (1 - 0.55 * f), sag = -0.010 * f * f * L, out = [];
       for (let e = 0; e <= NSEC; e++) {
         const a = e / NSEC * Math.PI * 2, u = w * Math.cos(a), v = th * Math.sin(a), nu = Math.cos(a) / w, nv = Math.sin(a) / th;
         out.push({ p: at(t, u * cph - v * sph, u * sph + v * cph + sag), n: V.norm(V.add(V.mul(side, nu * cph - nv * sph), V.mul(upv, nu * sph + nv * cph))), uv: [a * w, t] });
       }
       return out;
     };
-    const tone0 = R();
-    const L0 = 14.8 - k * 0.55;
+
+    const L0 = 14.8 - lane * 0.54;
     opt.wings?.push({ hub, dir, len: L0 });
     const w = opt.blade?.(wi++);
     if (w) {
@@ -293,14 +302,23 @@ export function thopter(b, lib, opt = {}) {
     w.tint(1.25); turn(at(1.68), dir, [[0.1, 0], [0.135, 0.03], [0.135, 0.2], [0.1, 0.26], [0.07, 0.42]], 18, w);                                           // blade clamp
     w.tint(1.9); rod(w, at(0.22, 0.17, 0.03), at(1.72, 0.15, 0.0), 0.02, 8); w.tint(1.0); rod(w, at(0.22, 0.17, 0.03), at(0.95, 0.16, 0.015), 0.034, 10);   // push rod in its cylinder
     // the blade: 12 m, a thin lens in section, tapered, feathered a little, sagging towards its tip under its own weight
-    const tone = 0.60 + 0.05 * tone0; w.mat(MAT.HULL).tint(tone, tone * 0.985, tone * 0.94);
+    const tone = 0.46 + 0.09 * tone0; w.mat(MAT.HULL).tint(tone, tone * 0.985, tone * 0.94);
     let prev = ring(0);
     for (let m = 1; m <= NSPAN; m++) { const cur = ring(m); for (let e = 0; e < NSEC; e++) { const a = prev[e], c = prev[e + 1], d = cur[e + 1], g = cur[e]; w.quad(a.p, c.p, d.p, g.p, [a.uv, c.uv, d.uv, g.uv], [a.n, c.n, d.n, g.n]); } prev = cur; }
-    { const tip = at(L + 0.05, 0, -0.016 * L); for (let e = 0; e < NSEC; e++) w.tri(prev[e].p, prev[e + 1].p, tip, [prev[e].n, prev[e + 1].n, dir]); }
+    { const tip = at(L + 0.05, 0, -0.010 * L); for (let e = 0; e < NSEC; e++) w.tri(prev[e].p, prev[e + 1].p, tip, [prev[e].n, prev[e + 1].n, dir]); }
     // the spar that carries it, let into the upper face for two thirds of its length
-    w.mat(MAT.MACH).tint(1.15); { const pts = []; for (let m = 0; m <= 10; m++) { const f = m / 10 * 0.68, t = t0 + (L - t0) * f; pts.push(at(t, -sph * (th0 + 0.012), cph * (th0 + 0.012) - 0.016 * f * f * L)); } w.tube(pts, (q) => 0.03 - 0.016 * q, { segs: 8 }); }
+    w.mat(MAT.MACH).tint(1.15); { const pts = []; for (let m = 0; m <= 10; m++) { const f = m / 10 * 0.68, t = t0 + (L - t0) * f; pts.push(at(t, -sph * (th0 + 0.012), cph * (th0 + 0.012) - 0.010 * f * f * L)); } w.tube(pts, (q) => 0.03 - 0.010 * q, { segs: 8 }); }
+      // Clamp bands, clevis pins and hydraulic return on each moving yoke.
+      w.mat(MAT.MACH).tint(1.55);
+      for (const t of [0.55, 1.33, 1.78]) {
+        turn(at(t), dir, [[0.12,0],[0.149,0.012],[0.149,0.052],[0.12,0.064]],24,w);
+      }
+      rod(w,at(1.8,-0.18),at(1.8,0.18),0.042,12);
+      w.tint(0.46).tube([at(0.08,0,-0.06),at(0.48,-0.09,-0.16),at(1.18,-0.09,-0.17),at(1.65,0,-0.07)],0.024,{segs:8});
       w.pop();
     }
+  }
+
   }
 
   // ---- legs: four jointed struts on turned joints, each with its ram and a round pad -----------------------------

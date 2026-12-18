@@ -3,12 +3,12 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js';
+import * as S from './shaders.js?v=8';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder } from '../world/kit.js';
 import { makeLib } from '../world/lib.js';
-import { thopter } from '../world/thopter.js';
+import { thopter } from '../world/thopter.js?v=8';
 
 const HF = THREE.HalfFloatType;
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: HF, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
@@ -50,7 +50,7 @@ export class Pipeline {
     // uniforms shared by every world material
     this.U = {
       uSunDir: u(new THREE.Vector3(...SUN_DIR)), uSunE: u(new THREE.Vector3(...SUN_E)), uTime: u(0), uJit: u(new THREE.Vector2()),
-      uWingH: u([0, 1, 2, 3].map(() => new THREE.Vector3(0, -50, 0))), uWingA: u([0, 1, 2, 3].map(() => new THREE.Vector3(1, 0, 1))), uHover: u(new THREE.Vector4()), uGust: u(0), uFlyerW: u(new THREE.Vector3()), uBody: u(new THREE.Matrix4()), uBodyI: u(new THREE.Matrix4()), uBodyCast: u(1),
+      uWingH: u([0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector3(0, -50, 0))), uWingA: u([0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector3(1, 0, 1))), uHover: u(new THREE.Vector4()), uGust: u(0), uFlyerW: u(new THREE.Vector3()), uBody: u(new THREE.Matrix4()), uBodyI: u(new THREE.Matrix4()), uBodyCast: u(1),
       uShadow: u(null), uShadowD: u(null), uShadowM: u(new THREE.Matrix4()), uShadowP: u(new THREE.Vector4()), uShadowT: u(new THREE.Vector2()),
       uProbe: u(null), uProbePos: u(new THREE.Vector3(0, 6.5, 1)), uProbeMin: u(new THREE.Vector3(-30, -1.2, -9)), uProbeMax: u(new THREE.Vector3(30, 16, 9)), uProbeLum: u(0.1),
       uFlash: u(new THREE.Vector4(0, Math.cos(0.42), Math.cos(0.20), 0)), uFlashPos: u(new THREE.Vector3()), uFlashDir: u(new THREE.Vector3(0, 0, -1)),
@@ -132,28 +132,30 @@ export class Pipeline {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       const ca = Math.cos(-2.05), sa = Math.sin(-2.05), W = (p) => [p[0] * ca + p[2] * sa - 3.2, p[1], -p[0] * sa + p[2] * ca + 1.4];   // the flyer's own frame to the hall's (world/thopter.js)
       const mat = this._mat(S.plumeVert, S.plumeFrag, {}, { ...add, blendDst: THREE.OneMinusSrcAlphaFactor },
-        { uCam: U.uCam, uTime: U.uTime, uRes: U.uRes, uSunDir: U.uSunDir, uSunE: U.uSunE, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uRotor: this.uRotor, uWingH: U.uWingH, uWingA: U.uWingA, uFlyer: { value: new THREE.Vector3(...W([0, 0, -3.5])) } });
+        { uCam: U.uCam, uTime: U.uTime, uRes: U.uRes, uSunDir: U.uSunDir, uSunE: U.uSunE, uShadow: U.uShadow, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uRotor: this.uRotor, uBody: U.uBody, uWingH: U.uWingH, uWingA: U.uWingA, uFlyer: { value: new THREE.Vector3(...W([0, 0, -3.5])) } });
       this.plume = new THREE.Points(g, mat); this.plume.frustumCulled = false; this.plume.renderOrder = 31; this.scene.add(this.plume);
       // the wing ribbons: each wing's sweep over one exposure (position = across the blade root-to-tip, through the shutter, wing)
       const fp = [], fi = [];
-      for (let wing = 0; wing < 4; wing++) { const base = fp.length / 3; for (let j = 0; j <= 24; j++) for (let k = 0; k < 2; k++) fp.push(k, j / 24, wing); for (let j = 0; j < 24; j++) { const q = base + 2 * j; fi.push(q, q + 1, q + 3, q, q + 3, q + 2); } }
+      for (let wing = 0; wing < 8; wing++) { const base = fp.length / 3; for (let j = 0; j <= 24; j++) for (let k = 0; k < 2; k++) fp.push(k, j / 24, wing); for (let j = 0; j < 24; j++) { const q = base + 2 * j; fi.push(q, q + 1, q + 3, q, q + 3, q + 2); } }
       const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(fp), 3)); fg.setIndex(fi);
       this.fans = new THREE.Mesh(fg, this._mat(S.fanVert, S.fanFrag, {}, { ...add, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide }, { uWingH: U.uWingH, uWingA: U.uWingA, uHover: U.uHover, uSunE: U.uSunE, uBody: U.uBody })); this.fans.frustumCulled = false; this.fans.renderOrder = 22; this.scene.add(this.fans);
       this.spinT = 0; this.dust = 0;
-      // the four blades are built here, not baked, so that they can move (world/thopter.js): each vertex carries its wing's number
+      // the eight blades are built here, not baked, so that they can move (world/thopter.js): each vertex carries its wing's number
       makeLib().then((lib) => {
         const wings = [], bl = [], hull = new Builder(); thopter(hull, lib, { wings, blade: (i) => (bl[i] = new Builder()) });
         { // the body is baked with the hall (so it carries the hall's light) and picked out here so that it can fly: every vertex
-          // of a machine material inside the flyer's own bounds is numbered 5 and follows uBody
+          // of a machine material inside the flyer's own bounds is numbered 9 and follows uBody
           const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
           for (const gm of hull.finalize(4)) if (gm) for (let v = 0; v < gm.pos.length; v += 3) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], gm.pos[v + c]); hi[c] = Math.max(hi[c], gm.pos[v + c]); }
           const craft = new Set([MAT.HULL, MAT.MACH, MAT.BLACK, MAT.FABRIC, MAT.GLOW]);
           for (const key of ['opaque', 'glass']) { const geo = world.groups[key]; if (!geo) continue;
             const ps = geo.attributes.position.array, mt = geo.attributes.aMT.array, rig = new Float32Array(ps.length / 3);
             for (let v = 0; v < rig.length; v++) { const x = ps[3 * v], y = ps[3 * v + 1], z = ps[3 * v + 2];
-              if (x > lo[0] - 0.06 && x < hi[0] + 0.06 && y > lo[1] - 0.06 && y < hi[1] + 0.06 && z > lo[2] - 0.06 && z < hi[2] + 0.06 && (key === 'glass' || craft.has(mt[4 * v]))) rig[v] = 5; }
+              if (x > lo[0] - 0.06 && x < hi[0] + 0.06 && y > lo[1] - 0.06 && y < hi[1] + 0.06 && z > lo[2] - 0.06 && z < hi[2] + 0.06 && (key === 'glass' || craft.has(mt[4 * v]))) rig[v] = 9; }
             const at = new THREE.BufferAttribute(rig, 1); for (const m of this.meshes) if (m.userData.key === key && !m.geometry.attributes.aRig) { m.geometry.setAttribute('aRig', at); m.frustumCulled = false; } }
           const f = this.flight = { t: 0, was: false, pivot: new THREE.Vector3((lo[0] + hi[0]) / 2, 2.0, (lo[2] + hi[2]) / 2), fwd: new THREE.Vector3(sa, 0, ca), cols: [] };
+          f.contact = new THREE.Vector3();
+          f.shoes = [-1,1].flatMap(s => [[2.3*s,0,2.7],[2.1*s,0,-2.5]].map(v => new THREE.Vector3(...W(v))));
           for (const c of world.meta.colliders || []) if (c[0] > lo[0] - 1 && c[2] < hi[0] + 1 && c[1] > lo[2] - 1 && c[3] < hi[2] + 1 && c[4] >= -0.1 && c[5] < 5) f.cols.push([c, c[5]]);
         }
         const src = world.groups.opaque.attributes, sp = src.position.array, sl = src.aLight.array, hf = THREE.DataUtils.fromHalfFloat;
@@ -303,9 +305,27 @@ export class Pipeline {
     for (const t of [this.shadowRT, this.shadowDRT]) { r.setRenderTarget(t); r.clear(true, true, false); r.render(this.scene, this.shadowCam); }
     r.setRenderTarget(null);
   }
+  setLight(name) {
+    // Elevation, azimuth, direct irradiance, relative sky fill and aerosol density.
+    const presets = {
+      amber: [49, 216, [12.6, 7.65, 3.68], 0.63, 1.28],
+      noon: [74, 184, [11.4, 10.6, 9.65], 1.0, 0.73],
+      dusk: [46, 191, [7.5, 3.35, 1.64], 0.47, 1.58],
+    };
+    const [el,az,rgb,fill,density] = presets[name] || presets.amber;
+    const e = el*Math.PI/180, a = az*Math.PI/180;
+    this.U.uSunDir.value.set(Math.cos(e)*Math.cos(a), Math.sin(e), Math.cos(e)*Math.sin(a));
+    this.U.uSunE.value.fromArray(rgb);
+    this.opts.bounce = fill;
+    this.air = density;
+    if (this.world) {
+      this._shadow(); this._probes();
+      this.histValid = this._meterInit = false;
+    }
+  }
   _shadow() {
     for (const m of this.meshes || []) m.visible = true;
-    const r = this.r, U = this.U, sun = new THREE.Vector3(...SUN_DIR);
+    const r = this.r, U = this.U, sun = U.uSunDir.value;
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
     // fit to the built zones (plus room for what stands outside them and still throws a shadow in)
     const zb = this.zones.filter((z) => z.built).map((z) => z.bounds);
@@ -336,7 +356,8 @@ export class Pipeline {
       if (P) { const ix = (c, i) => Math.max(0, Math.min(P.dims[i] - 1, Math.floor((c - P.min[i]) / (P.max[i] - P.min[i]) * P.dims[i]))); const o = (ix(pos.x, 0) + P.dims[0] * (ix(pos.y, 1) + P.dims[1] * ix(pos.z, 2))) * 4; lum = Math.max(0.01, 0.2126 * hf(d[o]) + 0.7152 * hf(d[o + 1]) + 0.0722 * hf(d[o + 2])); }
       const crt = new THREE.WebGLCubeRenderTarget(192, { type: HF, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
       const cc = new THREE.CubeCamera(0.1, 400, crt); cc.position.copy(pos); cc.update(r, this.scene);
-      this.zoneProbe[zi] = { tex: crt.texture, pos, min: new THREE.Vector3(b[0], b[1], b[2]), max: new THREE.Vector3(b[3], b[4], b[5]), lum };
+      this.zoneProbe[zi]?.target?.dispose();
+      this.zoneProbe[zi] = { target: crt, tex: crt.texture, pos, min: new THREE.Vector3(b[0], b[1], b[2]), max: new THREE.Vector3(b[3], b[4], b[5]), lum };
     });
     r.setRenderTarget(null); this._probing = false;
     const first = this.zoneProbe.find(Boolean); if (first) U.uProbe.value = first.tex;
@@ -376,9 +397,9 @@ export class Pipeline {
     { // the wings come up to speed over a few seconds; the dust follows them, quicker to rise than to settle
       this.spinT = Math.min(1, Math.max(0, this.spinT + (this.rotorOn ? dt / 6 : -dt / 8)));
       const spin = this.spinT * this.spinT * (3 - 2 * this.spinT), hv = U.uHover.value, step = Math.min(0.07, dt), target = spin * spin;
-      hv.x = (hv.x + step * (2 + spin * 104)) % (Math.PI * 2); hv.y = spin * 0.129; hv.w = spin * 1.12;
+      hv.x = (hv.x + step * (2 + spin * 104)) % (Math.PI * 2); hv.y = spin * 0.112; hv.w = spin * 1.64;
       this.dust += (target - this.dust) * (1 - Math.exp(-dt / (target > this.dust ? 1.7 : 3.8)));
-      this.uRotor.value = Math.sqrt(this.dust); this.U.uGust.value = Math.min(1, this.spinT * this.spinT * 1.2) * 0.5 + 0.5 * this.dust; this.U.uFlyerW.value.copy(this.plume.material.uniforms.uFlyer.value); this.uDens.value = 0.0044 * (1 + 0.5 * this.dust);
+      this.uRotor.value = Math.sqrt(this.dust); this.U.uGust.value = Math.min(1, this.spinT * this.spinT * 1.2) * 0.5 + 0.5 * this.dust; this.U.uFlyerW.value.copy(this.plume.material.uniforms.uFlyer.value); this.uDens.value = 0.0044 * (this.air ?? 1) * (this.opts.haze ?? 1) * (1 + 0.24 * this.dust);
       // ---- take-off: ten seconds after the rotors start the flyer lifts, nose dipping as it comes unstuck, levels, climbs
       // out through the opening, then drops its nose again and leaves
       const f = this.flight;
@@ -389,18 +410,32 @@ export class Pipeline {
         const tau = Math.max(0, f.t - 10), TC = 17, HC = H.Y_TOP + 44, UT = 27, TD = 20, gone = false;
         const u = Math.min(1, Math.max(0, (tau - TC - 0.8) / UT)), t2 = 11 * Math.sin(Math.PI * u), t4 = Math.max(0, tau - TC - 0.8 - UT - 1.2), back = u > 0.5;
         const kc = t4 > 0 ? Math.max(0, 1 - t4 / TD) : Math.min(1, tau / TC), climb = HC * kc * kc * kc * (kc * (kc * 6 - 15) + 10);
-        const run = t2 < 9 ? 3.6 * t2 * t2 : 291.6 + 64.8 * (t2 - 9), air = ss(0, 3, tau) * (t4 > 0 ? ss(TD, TD - 3, t4) : 1);
+        const run = 258 * (t2/11)**2, air = ss(0, 3, tau) * (t4 > 0 ? ss(TD, TD - 3, t4) : 1);
         const alt = climb + run * 0.10 + 0.16 * Math.sin(f.t * 0.9) * air;
         let dip = 0.16 * ss(0, 2.2, tau) * (1 - ss(3.6, 8.5, tau));                                                    // nose down as it comes unstuck
         dip += back ? 0.10 * ss(5, 8, t2) - 0.22 * ss(5, 2.2, t2) * ss(0, 1.2, t2) : 0.30 * ss(0, 2.6, t2) * (1 - ss(0.30, 0.5, u));   // away nose-down; home with a flare
         dip -= 0.06 * ss(TD - 7, TD - 3, t4) * (1 - ss(TD - 1.6, TD - 0.1, t4));                                         // a little nose-up to settle
-        const turn = ss(0.36, 0.64, u), yaw = Math.PI * (t4 > 0 ? 1 - ss(0.5, 10, t4) : turn);                         // round at the far end, and round again over the pad
+        // A teardrop turn stays over the sand mesh. Yaw follows its tangent.
+        const sn = Math.sin(Math.PI*u), cs = Math.cos(Math.PI*u);
+        const lateral = -106 * cs * sn**4;
+        const heading = Math.atan2(106*sn**2*(sn**2-4*cs**2),516*cs);
+        const turn = ss(0.29,0.71,u);
+        const yaw = t4 > 0 ? Math.PI * (1 - ss(0.5,10,t4)) : heading;                         // round at the far end, and round again over the pad
         const along = (t4 > 0 ? 5.0 * (1 - ss(0, TD * 0.8, t4)) : 5.0 * ss(0.5, 9, tau)) + run;
         const Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw + 0.012 * Math.sin(f.t * 0.7) * air)
           .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(f.fwd.z, 0, -f.fwd.x), dip))
           .multiply(new THREE.Quaternion().setFromAxisAngle(f.fwd, 0.022 * Math.sin(f.t * 1.3) * air + 0.5 * Math.sin(Math.PI * turn)));
-        const pos = f.pivot.clone().addScaledVector(f.fwd, along); pos.y += alt;
+        const pos = f.pivot.clone().addScaledVector(f.fwd, along); pos.x += lateral*f.fwd.z; pos.z -= lateral*f.fwd.x;
+        pos.y += Math.max(0,alt);
+        // Keep both forward and aft shoes above the pad while pitching on liftoff.
+        if (alt < 2) {
+          for (const shoe of f.shoes) {
+            const dy = f.contact.copy(shoe).sub(f.pivot).applyQuaternion(Q).y;
+            pos.y = Math.max(pos.y,-dy);
+          }
+        }
         this.trackCamera?.(pos);
+        this.follow?.(pos);
         const M = U.uBody.value.compose(pos, Q, new THREE.Vector3(1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(-f.pivot.x, -f.pivot.y, -f.pivot.z));
         U.uBodyI.value.copy(M).invert();
         if (t4 >= TD && this.flyAt == null) { this.rotorOn = false; f.t = 0; this.onRotor?.(false); }   // down: engines off, and the wings run down to a stop
@@ -408,8 +443,8 @@ export class Pipeline {
         if (moving || f.was || cast !== U.uBodyCast.value) { U.uBodyCast.value = cast; this._shadowDraw(); }
         f.was = moving;
         for (const [c, top] of f.cols) c[5] = tau > 1 ? -1 : top;   // nothing left to walk into once it has gone up
-        const ground = gone ? 0 : Math.exp(-alt / 20);                 // the wash loses its grip on the floor as the machine climbs
-        this.uRotor.value *= ground; this.U.uGust.value *= ground; this.U.uFlyerW.value.addScaledVector(f.fwd, Math.min(along, 30));
+        const ground = Math.exp(-Math.max(0,alt) / 17) * (1 - ss(21,40,along));                 // the wash loses its grip on the floor as the machine climbs
+        this.uRotor.value *= Math.sqrt(ground); this.U.uGust.value *= ground; this.U.uFlyerW.value.applyMatrix4(M);
         if (gone) hv.w = 0;
       }
     }
@@ -432,7 +467,7 @@ export class Pipeline {
     U.uFlashDir.value.set(-e[8], -e[9], -e[10]).normalize();
     U.uFlashPos.value.copy(U.uCam.value).addScaledVector(new THREE.Vector3(e[0], e[1], e[2]), 0.16).addScaledVector(new THREE.Vector3(e[4], e[5], e[6]), -0.22);
     // where the sun sits on screen (for the flare)
-    { const s = new THREE.Vector4(U.uCam.value.x + SUN_DIR[0] * 1e4, U.uCam.value.y + SUN_DIR[1] * 1e4, U.uCam.value.z + SUN_DIR[2] * 1e4, 1).applyMatrix4(vp); this.sunUV.set(s.x / s.w * 0.5 + 0.5, s.y / s.w * 0.5 + 0.5, s.w > 0 ? 1 : 0); }
+    { const s = new THREE.Vector4(U.uCam.value.x + U.uSunDir.value.x * 1e4, U.uCam.value.y + U.uSunDir.value.y * 1e4, U.uCam.value.z + U.uSunDir.value.z * 1e4, 1).applyMatrix4(vp); this.sunUV.set(s.x / s.w * 0.5 + 0.5, s.y / s.w * 0.5 + 0.5, s.w > 0 ? 1 : 0); }
 
     // 1. depth + normals
     this._pass('pre'); r.setRenderTarget(T.pre); r.setClearColor(0x8080ff, 1); r.clear(true, true, false); r.render(this.scene, camera);
