@@ -271,7 +271,7 @@ export const worldFrag = /* glsl */`
 ${COMMON}${VARY}${LIGHTFN}${WAKEFN}${CONTACT}${MODELFN}
 uniform sampler2DArray uTexA; uniform sampler2DArray uTexN; uniform float uRep[${MATS.length}]; uniform float uMetal[${MATS.length}]; uniform float uRelief[${MATS.length}]; uniform float uParallax;
 uniform float uGust; uniform vec3 uFlyerW;
-uniform sampler2D uAO; uniform sampler2D uReflFloor; uniform float uReflOn; uniform float uReflY; uniform float uJoint[${MATS.length}];
+uniform sampler2D uAO; uniform float uJoint[${MATS.length}];
 // Each vertex of a triangular lattice selects a different part of the
 // photograph. Neighbours share samples along their edge. Filter with the
 // continuous world derivatives and return slopes in the original frame.
@@ -605,13 +605,6 @@ void main(){
   vec3 R = reflect(-V, N);
   float k = clamp(sqrt(lum(bIrr) / uProbeLum), 0.25, 1.8);
   vec3 env = probeSpec(vP, R, rough) * k * mix(0.25, 1.0, uBounce);
-#ifdef PASS_MAIN
-  if (!bed && !padLike && uReflOn > 0.5 && Ng.y > 0.9 && abs(vP.y - uReflY) < 0.06) {
-    float a = rough * rough;
-    vec3 dn = N - Ng; vec2 ruv = gl_FragCoord.xy / uRes + vec2(dot(dn, vec3(viewMatrix[0].x, viewMatrix[1].x, viewMatrix[2].x)), dot(dn, vec3(viewMatrix[0].y, viewMatrix[1].y, viewMatrix[2].y))) * 0.5 / (1.0 + dist * 0.06);
-    env = min(textureLod(uReflFloor, ruv, log2(1.0 + a * 110.0)).rgb, vec3(48.0));
-  }
-#endif
   col += env * envBRDF(F0, rough, NdV) * min(1.0, aoc + 0.15);
   // ---- flashlight
   if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(vP, Lf); float nl = max(dot(N, Lf), 0.0); col += (diffC / PI + specGGX(N, V, Lf, rough, F0)) * f * nl; }
@@ -1040,7 +1033,7 @@ void main(){
   float reject=max(smoothstep(.08,.38,mismatch),smoothstep(.07,.38,delta)*smoothstep(.25,2.,motion));
   w*=1.-.90*reject;
   vec3 h = clamp(raw, mn, mx);
-  w *= 1.0 - smoothstep(0.0, 60.0, length((old - vUv) / uTexel)) * 0.35;
+  w *= 1.0 - smoothstep(1., 24., motion) * .44;
   outColor = vec4(itm(mix(c, h, w)),1.-centerDepth);
 }
 `;
@@ -1048,13 +1041,13 @@ void main(){
 export const bloomDownFrag = /* glsl */`
 precision highp float; in vec2 vUv; uniform sampler2D uTex; uniform vec2 uTexel; uniform float uFirst; uniform float uEx; uniform float uAdapt; uniform sampler2D uExpo; layout(location = 0) out vec4 outColor;
 // rgb: only what is bright after exposure (sunlit patches, sky, glints) so the shade stays clean. a: plain luminance for the light meter.
-float adaptGain(float L, float k){ L = clamp(L, 0.0012, 4.0); return pow(max(0.05 / L, 1.0), 0.24) / pow(L, k); }
+float adaptGain(float L, float k){ L = clamp(L, .012, 4.0); return pow(max(.05 / L, 1.), .12) / pow(L, k); }
 vec4 s(vec2 o){
   vec4 c = texture(uTex, vUv + o * uTexel);
   if (uFirst > 0.5) {
     c.rgb = min(c.rgb, vec3(300.0)); c.a = min(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), 40.0);
     float y = max(max(c.r, c.g), c.b) * uEx * adaptGain(texture(uExpo, vec2(0.5)).r, uAdapt);
-    c.rgb *= smoothstep(0.16, 1.15, y) * min(1.0, 8.0 / max(1e-4, y));
+    c.rgb *= smoothstep(0.34, 1.32, y) * min(1.0, 8.0 / max(1e-4, y));
   }
   return c;
 }
@@ -1100,8 +1093,11 @@ float rnd(vec2 p){ vec3 q = fract(p.xyx * vec3(.1031, .103, .0973)); q += dot(q,
 vec3 film(vec3 x){   // filmic shoulder with a small toe; on an HDR display the shoulder carries on above paper white
   x = max(vec3(0.0), x - 0.002);
   vec3 m = x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14);
-  vec3 extra = 2.3 * (1.0 - exp(-0.23 * max(vec3(0.0), x - 0.89)));
-  return clamp(m + uHDRout * extra, 0.0, 1.0 + 2.4 * uHDRout);
+  // A single luminance shoulder keeps bright amber reflections from
+  // changing hue. Midtones are identical on the two presentation paths.
+  float excess = max(lum(x)-1.0,0.);
+  float boost = 1.36 * (1. - exp(-.25*excess));
+  return min(m * (1. + uHDRout * boost), vec3(1. + 1.45*uHDRout));
 }
 // what a small wide lens does with the sun in frame: a ten-point star from the iris and a veil of glow
 vec3 sunFlare(vec2 st, float visible, float asp){
@@ -1113,7 +1109,7 @@ vec3 sunFlare(vec2 st, float visible, float asp){
   vec3 color = vec3(1.0, 0.80, 0.52) * (blades + glow);
   return color * visible;
 }
-float adaptGain(float L, float k){ L = clamp(L, 0.0012, 4.0); return pow(max(0.05 / L, 1.0), 0.24) / pow(L, k); }
+float adaptGain(float L, float k){ L = clamp(L, .012, 4.0); return pow(max(.05 / L, 1.), .12) / pow(L, k); }
 void main(){
   vec2 p = vUv * 2.0 - 1.0; float asp = uRes.x / uRes.y; vec2 as = vec2(asp, 1.0);
   float r2 = dot(p * as, p * as) / dot(as, as);
@@ -1131,8 +1127,8 @@ void main(){
   if (dot(uBlur,uBlur)>1e-9) {
     // Symmetric shutter taps avoid random bright flecks on moving edges.
     vec3 smearColor=vec3(0.);
-    for(int i=0;i<8;i++)smearColor+=texture(uHDR,st+uBlur*((float(i)+.5)/8.-.5)).rgb;
-    c=mix(c,smearColor*.125,1.-.8*silhouette);
+    for(int i=0;i<4;i++)smearColor+=texture(uHDR,st+uBlur*((float(i)+.5)/4.-.5)).rgb;
+    c=mix(c,smearColor*.25,1.-.8*silhouette);
   }else{
     // Sharpen low-contrast detail only, with no overshoot or channel separation.
     c=clamp(c+(c-around)*uSharp*(1.-silhouette),lo,hi);
@@ -1160,7 +1156,8 @@ void main(){
   vec3 balance = mix(vec3(1.055, 1.0, 0.89), vec3(0.83, 0.995, 1.19), shade);
   c = mix(vec3(l), c, 0.78 - 0.24 * hot) * balance;
   c = film(max(c, vec3(0.0)));
-  c = pow(c + vec3(0.00023, 0.00035, 0.00046), vec3(1.0 / 2.2));
+  c += vec3(.00023,.00035,.00046);
+  c = mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));
   float noise = rnd(gl_FragCoord.xy + fract(uTime) * 61.0) - rnd(gl_FragCoord.yx - fract(uTime) * 37.0 + 14.0);
   c += noise * 0.007 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
   // soft fall-off at the edge of the image circle and the rounded housing of a small body camera
@@ -1169,7 +1166,7 @@ void main(){
   float corner = length(max(dq, vec2(0.0))) - 0.158 * min(1.0, asp);
   float bound = (1.0 - smoothstep(-0.032, 0.003, corner)) * smoothstep(-0.003, 0.009, edge);
   c *= mix(1.0, (0.97 + 0.03 * bound) * bound, 0.0 * uLens);
-  c /= mix(1.0, pow(3.4, 1.0 / 2.2), uHDRout);   // HDR: fit 3.4x paper white into the 8-bit canvas; the presenter scales it back up
+  c /= mix(1.,1.5,uHDRout); // extended sRGB transport, paired with hdr.js
   outColor = vec4(c * uFade, 1.0);
 }
 `;

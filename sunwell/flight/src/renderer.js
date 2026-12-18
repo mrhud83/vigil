@@ -1,9 +1,9 @@
 // src/renderer.js — the frame pipeline:
 //   static sun shadow map + one specular cube probe per zone (at load) →
-//   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
+//   jittered depth/normal prepass → SSAO → optional pool reflection → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=23';
+import * as S from './shaders.js?v=24';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
@@ -131,7 +131,7 @@ export class Pipeline {
     r.autoClear = false; r.setPixelRatio(1); r.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.gl = r.getContext();
     this.q = { shadowTaps: 14, shadowSize: 4096, aoTaps: 10, volSteps: 40, reflScale: 0.5, refl: true, vol: true, ao: true, taa: true, msaa: 4 };
-    this.opts = { ev: 0, lens: 0.7, sharp: 0.42, bounce: 1, flash: 0, hdr: 0, reflY: 0 };
+    this.opts = { ev: 0, lens: 0.7, sharp: 0.42, bounce: 1, flash: 0, hdr: 0 };
     this.time = 0; this.w = 2; this.h = 2; this.cw = 2; this.ch = 2; this.scale = 1; this.fade = 0; this.frame = 0; this.still = 0;
     this.scene = new THREE.Scene(); this.fsScene = new THREE.Scene(); this.fsCam = new THREE.Camera();
     const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -150,7 +150,7 @@ export class Pipeline {
       uNoise: u(noiseTexture()), uWaterRect: u(v4s(S.NWATER)), uWaterInfo: u(v4s(S.NWATER).map((v) => v.set(0, 0, 0, 0))), uWaterBox: u(v4s(S.NWATER)), uWake: u(v4s(S.NWAKE)),
       uTexA: u(null), uTexN: u(null), uRep: u(MATS.map((m) => m.rep)), uRelief: u(MATS.map((m, i) => m.relief ?? MAT_RELIEF[i] ?? 0)), uParallax: u(1.5), uMetal: u(MATS.map((m) => m.metal)), uJoint: u(MATS.map((m) => m.joint || 0)),
       uLM: u(white), uLMD: u(white),
-      uAO: u(white), uReflFloor: u(white), uReflOn: u(1), uReflY: u(0), uRes: u(new THREE.Vector2(2, 2)), uBounce: u(1), uClipY: u(-100),
+      uAO: u(white), uReflOn: u(1), uRes: u(new THREE.Vector2(2, 2)), uBounce: u(1), uClipY: u(-100),
       uDecal: u(null), uCutout: u(white),
       uModelA: u(null), uModelN: u(null), uModelRect: u(Array.from({ length: S.NMODEL }, () => new THREE.Vector4(0, 0, 0.001, 0.001))),   // scanned-model atlas (see _modelTextures)
       uProbeVol: u(null), uVolMin: u(new THREE.Vector3()), uVolMax: u(new THREE.Vector3(1, 1, 1)),
@@ -377,7 +377,7 @@ export class Pipeline {
     const light = { uShadow: U.uShadow, uShadowD: U.uShadowD, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uShadowT: U.uShadowT, uProbe: U.uProbe, uProbePos: U.uProbePos, uProbeMin: U.uProbeMin, uProbeMax: U.uProbeMax, uProbeLum: U.uProbeLum, uFlash: U.uFlash, uFlashPos: U.uFlashPos, uFlashDir: U.uFlashDir, uNoise: U.uNoise, uWaterRect: U.uWaterRect, uWaterInfo: U.uWaterInfo, uWaterBox: U.uWaterBox, uWake: U.uWake };
     const fx = this.fx || {}; for (const k in fx) fx[k].dispose();
     const meterBlend = { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
-    const key = u(0.19), adapt = u(0.62);
+    const key = u(0.19), adapt = u(0.56);
     this.fx = {
       ssao: fs(S.ssaoFrag, { ...recon, uNormal: u(null), uProj: u(new THREE.Matrix4()), uRes: u(new THREE.Vector2()), uRadius: u(0.75) }, { AO_TAPS: q.aoTaps }),
       aoBlur: fs(S.aoBlurFrag, { uTex: u(null), uDir: u(new THREE.Vector2()) }),
@@ -388,7 +388,7 @@ export class Pipeline {
       down: fs(S.bloomDownFrag, { uTex: u(null), uTexel: u(new THREE.Vector2()), uFirst: u(0), uEx: u(0.19), uAdapt: adapt, uExpo: u(null) }),
       up: fs(S.bloomUpFrag, { uTex: u(null), uPrev: u(null), uTexel: u(new THREE.Vector2()), uMix: u(0.5) }),
       meter: fs(S.meterFrag, { uTex: u(null), uDepth: U.uDepth, uSunUV: u(this.sunUV), uAspect: u(1), uRate: u(1), uMode: u(0) }, {}, meterBlend),
-      final: fs(S.finalFrag, { uBlur: u(new THREE.Vector2()), uHDR: u(null), uBloom: u(null), uExpo: u(null), uFlare: u(null), uNoise: U.uNoise, uRes: u(new THREE.Vector2()), uSunUV: u(this.sunUV), uEV: u(0), uLens: u(1), uSharp: u(0.5), uTime: U.uTime, uHalo: u(0.32), uFade: u(1), uKey: key, uAdapt: adapt, uHDRout: u(0), uFlareAmt: u(0.58) }),
+      final: fs(S.finalFrag, { uBlur: u(new THREE.Vector2()), uHDR: u(null), uBloom: u(null), uExpo: u(null), uFlare: u(null), uNoise: U.uNoise, uRes: u(new THREE.Vector2()), uSunUV: u(this.sunUV), uEV: u(0), uLens: u(1), uSharp: u(0.5), uTime: U.uTime, uHalo: u(0.225), uFade: u(1), uKey: key, uAdapt: adapt, uHDRout: u(0), uFlareAmt: u(0.46) }),
     };
   }
 
@@ -474,26 +474,26 @@ export class Pipeline {
     const first = this.zoneProbe.find(Boolean); if (first) U.uProbe.value = first.tex;
   }
 
-  resize(cw, ch, scale) { this.cw = cw; this.ch = ch; this.scale = scale; this.r.setSize(cw, ch, false); this._alloc(); }
+  resize(cw, ch, scale) { this.cw = cw; this.ch = ch; this.scale = scale; if (this.r.domElement.width !== cw || this.r.domElement.height !== ch) this.r.setSize(cw, ch, false); this._alloc(); }
   _alloc() {
     const w = Math.max(2, Math.round(this.cw * this.scale)), h = Math.max(2, Math.round(this.ch * this.scale));
     const rs = this.q.reflScale, key = [w, h, rs, this.q.msaa].join();
     if (key === this._ak) return; this._ak = key; this.w = w; this.h = h;
-    const T = this.T || {}; for (const k in T) { if (Array.isArray(T[k])) T[k].forEach((t) => t.dispose()); else T[k].dispose(); }
+    // Preserve adapted brightness and flare across render-scale changes.
+    const T = this.T || {}; for (const k in T) { if (k === 'expo' || k === 'sun') continue; if (Array.isArray(T[k])) T[k].forEach((t) => t.dispose()); else T[k].dispose(); }
     const hw = w >> 1, hh = h >> 1, samples = Math.min(this.q.msaa, this.r.capabilities.maxSamples);
     const depth = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); depth.minFilter = depth.magFilter = THREE.NearestFilter;
     this.T = {
       pre: new THREE.WebGLRenderTarget(w, h, { depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }),
       aoA: rt(hw, hh), aoB: rt(hw, hh),
-      reflF: rt(w * rs, h * rs, { depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }),
-      reflW: rt(w * rs, h * rs, { depthBuffer: true }),
       main: rt(w, h, { depthBuffer: true, samples }),
       volA: rt(hw, hh), volB: rt(hw, hh),
       comp: rt(w, h), hist: [rt(w, h), rt(w, h)],
       down: [], up: [],
-      expo: rt(1, 1), sun: rt(1, 1),
+      expo: T.expo || rt(1, 1), sun: T.sun || rt(1, 1),
     };
-    this._meterInit = false; this.histValid = false;
+    if (!T.expo) this._meterInit = false;
+    this.histValid = false;
     let bw = hw, bh = hh;
     for (let i = 0; i < 6; i++) { this.T.down.push(rt(bw, bh)); if (i < 5) this.T.up.push(rt(bw, bh)); bw = Math.max(1, bw >> 1); bh = Math.max(1, bh >> 1); }
     this.U.uRes.value.set(w, h);
@@ -560,7 +560,7 @@ export class Pipeline {
         if (gone) hv.w = 0;
       }
     }
-    U.uBounce.value = o.bounce; U.uReflOn.value = q.refl ? 1 : 0; U.uReflY.value = o.reflY;
+    U.uBounce.value = o.bounce; U.uReflOn.value = q.refl ? 1 : 0;
     U.uFlash.value.x += ((o.flash ? 85 : 0) - U.uFlash.value.x) * Math.min(1, dt * 14);
     if (U.uFlash.value.x < 0.05) U.uFlash.value.x = 0;
     camera.updateMatrixWorld(); this._cull(camera);
@@ -592,19 +592,31 @@ export class Pipeline {
       fx.aoBlur.uniforms.uTex.value = T.aoB.texture; fx.aoBlur.uniforms.uDir.value.set(0, 1 / T.aoA.height); this._fs(fx.aoBlur, T.aoA);
       U.uAO.value = T.aoA.texture;
     } else U.uAO.value = this.white;
-    // 3. planar reflections: the floor the walker stands on, and the nearest pool
+    // The honed floor uses the captured environment. Only a pool needs
+    // another scene render. Allocate its buffer lazily for worlds with water.
     let pool = -1;
-    if (q.refl) {
-      let best = 1e9; this.waters.forEach((w, i) => { if (w.kind === 'sheet' || U.uCam.value.y <= w.y) return; const dx = Math.max(w.x0 - U.uCam.value.x, 0, U.uCam.value.x - w.x1), dz = Math.max(w.z0 - U.uCam.value.z, 0, U.uCam.value.z - w.z1), dd = Math.hypot(dx, dz); if (dd < best && dd < 60) { best = dd; pool = i; } });
-      this._pass('refl'); r.setClearColor(0x000000, 1);
-      const rc = this.reflCam; rc.projectionMatrix.copy(camera.projectionMatrix); rc.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
-      const planes = []; if (U.uCam.value.y > o.reflY + 0.05) planes.push([o.reflY, T.reflF, o.reflY + 0.012]); if (pool >= 0) planes.push([this.waters[pool].y, T.reflW, this.waters[pool].y + 0.004]);
-      for (const [y, target, clip] of planes) {
-        rc.matrixWorld.set(1, 0, 0, 0, 0, -1, 0, 2 * y, 0, 0, 1, 0, 0, 0, 0, 1).multiply(camera.matrixWorld); rc.matrixWorldInverse.copy(rc.matrixWorld).invert();
-        U.uClipY.value = clip; r.setRenderTarget(target); r.clear(true, true, false); r.render(this.scene, rc);
-      }
-      U.uReflFloor.value = T.reflF.texture; fx.comp.uniforms.uReflWater.value = T.reflW.texture;
+    if (q.refl && this.waters.length) {
+      let best = 60;
+      this.waters.forEach((w, i) => {
+        if (w.kind === 'sheet' || U.uCam.value.y <= w.y) return;
+        const dx = Math.max(w.x0-U.uCam.value.x,0,U.uCam.value.x-w.x1);
+        const dz = Math.max(w.z0-U.uCam.value.z,0,U.uCam.value.z-w.z1);
+        const d = Math.hypot(dx,dz);
+        if (d < best) { best = d; pool = i; }
+      });
     }
+    if (pool >= 0) {
+      T.reflW ??= rt(this.w*q.reflScale,this.h*q.reflScale,{depthBuffer:true});
+      this._pass('refl'); r.setClearColor(0x000000,1);
+      const rc = this.reflCam, y = this.waters[pool].y;
+      rc.projectionMatrix.copy(camera.projectionMatrix);
+      rc.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+      rc.matrixWorld.set(1,0,0,0,0,-1,0,2*y,0,0,1,0,0,0,0,1).multiply(camera.matrixWorld);
+      rc.matrixWorldInverse.copy(rc.matrixWorld).invert();
+      U.uClipY.value = y+.004; r.setRenderTarget(T.reflW);
+      r.clear(true,true,false); r.render(this.scene,rc);
+    }
+    fx.comp.uniforms.uReflWater.value = pool >= 0 ? T.reflW.texture : this.white;
     fx.comp.uniforms.uReflIdx.value = pool;
     // 4. forward HDR
     this._pass('main'); r.setRenderTarget(T.main); r.setClearColor(0x000000, 1); r.clear(true, true, false); r.render(this.scene, camera);
@@ -623,7 +635,7 @@ export class Pipeline {
       const cur = T.hist[this.frame & 1], old = T.hist[(this.frame + 1) & 1], tu = fx.taa.uniforms;
       tu.uCur.value = T.comp.texture; tu.uHist.value = old.texture; tu.uTexel.value.set(1 / this.w, 1 / this.h);
       tu.uReproj.value.copy(vp).invert().premultiply(this.prevVP);
-      tu.uBlend.value = !this.histValid ? 0 : this.still > 0 ? Math.min(0.965, 1 - 1 / (2 + this.still)) : 0.88;
+      tu.uBlend.value = !this.histValid ? 0 : this.still > 0 ? Math.min(0.965, 1 - 1 / (2 + this.still)) : 0.79;
       this._fs(fx.taa, cur); hdr = cur; this.histValid = true;
     }
     this.prevVP.copy(vp);
@@ -644,9 +656,9 @@ export class Pipeline {
     { // how far the picture turned since the last frame, as a screen offset: the open-shutter smear
       const f = this._fwd || (this._fwd = new THREE.Vector3()), p = this._pfwd || (this._pfwd = new THREE.Vector3(0, 0, 0));
       camera.getWorldDirection(f); const had = p.lengthSq() > 0; const v = this._v3 || (this._v3 = new THREE.Vector3()); v.copy(had ? p : f).transformDirection(camera.matrixWorldInverse);
-      const pe = camera.projectionMatrix.elements, k = (this.opts.blur ?? 1) * 0.5 * Math.min(1, 0.011 / Math.max(dt || 0.016, 0.004));
-      let bx = v.z < -0.2 ? -v.x / -v.z * pe[0] * 0.5 * k : 0, by = v.z < -0.2 ? -v.y / -v.z * pe[5] * 0.5 * k : 0; const bl = Math.hypot(bx, by), mx = 0.035;
-      if (bl > mx) { bx *= mx / bl; by *= mx / bl; } if (bl < 0.0004) bx = by = 0;
+      const pe = camera.projectionMatrix.elements, k = (this.opts.blur ?? .36) * 0.5 * Math.min(1, 0.011 / Math.max(dt || 0.016, 0.004));
+      let bx = v.z < -0.2 ? -v.x / -v.z * pe[0] * 0.5 * k : 0, by = v.z < -0.2 ? -v.y / -v.z * pe[5] * 0.5 * k : 0; const bl = Math.hypot(bx, by), mx = 4 / Math.max(this.w,this.h);
+      if (bl > mx) { bx *= mx / bl; by *= mx / bl; } if (bl < .7 / Math.max(this.w,this.h)) bx = by = 0;
       fu.uBlur.value.set(bx, by); p.copy(f);
     }
     fu.uHDR.value = hdr.texture; fu.uBloom.value = T.up[0].texture; fu.uExpo.value = T.expo.texture; fu.uFlare.value = T.sun.texture; fu.uRes.value.set(this.cw, this.ch);
