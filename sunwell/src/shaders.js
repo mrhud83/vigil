@@ -120,7 +120,12 @@ float sunShadow0(vec3 P, vec3 N, float noise){
   return texture(uShadow, vec3(s.xy, s.z - bias));
 #endif
 }
-float sunShadow(vec3 P, vec3 N, float noise){ return sunShadow0(P, N, noise) * wingSun(P); }
+float sunShadow(vec3 P, vec3 N, float noise){
+  float visibility = sunShadow0(P,N,noise)*wingSun(P);
+  // The aircraft leaves the local shadow map above the roof. Ease out its
+  // self-shadow before that happens, independent of the viewer's height.
+  return gRig > 0.5 ? mix(visibility,1.0,smoothstep(40.0,62.0,P.y)) : visibility;
+}
 float D_GGX(float NdH, float a){ float a2 = a * a, d = NdH * NdH * (a2 - 1.0) + 1.0; return a2 / (PI * d * d + 1e-7); }
 vec3 specGGX(vec3 N, vec3 V, vec3 Ld, float rough, vec3 F0){
   vec3 H = normalize(V + Ld); float NdH = sat(dot(N, H)), NdV = max(dot(N, V), 1e-3), NdL = max(dot(N, Ld), 1e-3), VdH = sat(dot(V, H));
@@ -430,6 +435,14 @@ void main(){
     sand = floorish ? smoothstep(0.44, 0.86, lvl + jm * 0.30) * 0.94 : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
     if (padLike) {   // the disc: packed sand, paler where the wind has scoured it, darker where it has settled deep; no edges anywhere
       sand = 0.0;
+      // Footprints stay behind on takeoff. Their compressed centres are
+      // darker than the fresh, loose grains thrown up along the edges.
+      vec2 pad = mat2(-.46107,-.88736,.88736,-.46107)*(vP.xz-vec2(-3.2,1.4));
+      vec2 shoe=vec2(abs(pad.x),pad.y)-(pad.y>0.0?vec2(2.3,2.7):vec2(2.1,-2.5));
+      float radius=length(shoe/vec2(.315,.61))+.13*(m3.g-.5);
+      float mark=1.0-smoothstep(.74,1.12,radius);
+      albedo *= 1.0-.29*mark+.065*exp(-pow(abs(radius-1.2)*3.0,2.0));
+      N=normalize(mix(N,Ng,.68*mark));
       float cl = texture(uNoise, vP.xz * 0.0125 + 0.21).r * 0.55 + texture(uNoise, q * vec2(0.021, 0.06)).g * 0.30 + m2.r * 0.15;
       float pale = smoothstep(0.34, 0.70, cl), sweep = texture(uNoise, q * vec2(0.008, 0.19) + 0.7).b;
       albedo *= mix(0.86, 1.10, pale) * (0.95 + 0.10 * sweep) * mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pale);
@@ -517,7 +530,13 @@ void main(){
   if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(vP, Lf); float nl = max(dot(N, Lf), 0.0); col += (diffC / PI + specGGX(N, V, Lf, rough, F0)) * f * nl; }
 #endif
   if (int(vMat + 0.5) == ${MAT.GLOW} && vTint.r > 1.93) col = vec3(1.0, vTint.g * 0.5, vTint.b * 0.5) * 1.6 * (0.55 + 0.45 * abs(normalize(vN).y * 0.5 + 0.5));   // a glowing surface (see GLOW_E)
-  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(1.9, 1.62, 1.22), (1.0 - exp(-dist * 0.0062)) * 0.62);   // open air: sunlit dust between the eye and the cliff
+  // Integrate exterior haze along the sightline. Keep nearby surfaces clear
+  // as the aircraft and camera cross the roof at slightly different times.
+  float outsidePath = (smoothstep(20.0,58.0,cameraPosition.y)
+    + 4.0*smoothstep(20.0,58.0,0.5*(cameraPosition.y+vP.y))
+    + smoothstep(20.0,58.0,vP.y))/6.0;
+  float depthAir=max(0.0,dist-9.0)*smoothstep(9.0,52.0,dist);
+  col=mix(col,vec3(1.9,1.62,1.22),outsidePath*(1.0-exp(-depthAir*.0062))*.62);
   col = min(max(col, vec3(0.0)), vec3(2000.0)); outColor = vec4(col, 1.0);
 }
 `;
@@ -624,31 +643,42 @@ void main(){
 }
 `;
 
-// dirty, broken window glass: alpha-blended after the opaque pass
+// canopy glass: alpha-blended after the opaque pass
 export const glassFrag = /* glsl */`
 ${COMMON}${VARY}${LIGHTFN}
-// canopy glazing: amber-tinted, dusty, mirrors the opening above
+// Laminated canopy. Use the actual roof opening for the moving sky reflection;
+// the room probe alone is too far from the glazing to place the rim correctly.
 void main(){
   gRig = vRig;
-  vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
-  vec3 V = normalize(cameraPosition - vP); float NdV = max(dot(N, V), 0.0);
-  vec3 pb = vRig > 8.5 ? (uBodyI * vec4(vP, 1.0)).xyz : vP;   // dirt and scratches stay on the glass when the machine flies
-  vec2 mp = pb.xz + pb.y * 0.7;
-  float dirt = sat(texture(uNoise, mp * 0.9).r * 0.5 + texture(uNoise, mp * 4.1).g * 0.25 - 0.22) * 0.30 + 0.16;   // an even film of dust, not blotches
-  // years of blown sand: fine scratches in a few directions, thickest where the dirt is; they catch the light
-  float scr = 0.0;
-  for (int i = 0; i < 3; i++) { float an = 0.35 + float(i) * 1.13; vec2 d = vec2(cos(an), sin(an)), q = vec2(dot(mp, d) * 0.9, dot(mp, vec2(-d.y, d.x)) * 46.0) + float(i) * 0.37;
-    scr += smoothstep(0.70, 0.80, texture(uNoise, q).r) * smoothstep(0.35, 0.65, texture(uNoise, mp * 1.7 + float(i) * 0.21).b); }
-  scr = min(scr, 1.0) * (0.5 + 0.5 * NdV);
-  float F = 0.16 + 0.84 * pow(1.0 - NdV, 4.0);
-  vec3 bIrr, bLd; baked(bIrr, bLd);
-  float sh = sunShadow(vP, N, ign(gl_FragCoord.xy)), NdL = max(dot(N, uSunDir), 0.0);
-  vec3 dustC = vec3(0.52, 0.44, 0.32) * (bIrr + uSunE * sh * NdL / PI);
-  vec3 refl = probeSpec(vP, reflect(-V, N), 0.04) * clamp(sqrt(lum(bIrr) / uProbeLum), 0.5, 2.2) * vTint * 1.5;
-  vec3 spec = specGGX(N, V, uSunDir, 0.09, vec3(0.16)) * uSunE * sh * NdL;
-  vec3 scrC = vec3(0.80, 0.74, 0.62) * (bIrr * 0.7 + uSunE * sh * (0.10 + 0.25 * pow(max(dot(reflect(-V, N), uSunDir), 0.0), 6.0))) * scr * 0.55;
-  float a = sat(0.30 + dirt + F + scr * 0.25);
-  outColor = vec4(dustC * dirt + refl * F + spec + scrC, a);
+  vec3 V = normalize(cameraPosition-vP), N=normalize(vN);
+  if(dot(N,V)<0.0) N=-N;
+  float nv=sat(dot(N,V));
+  vec3 R=reflect(-V,N);
+  float roof=${fl(H.Y_TOP)}, lip=${fl(H.Y_LIP)};
+  vec2 slope=R.xz/max(R.y,0.001);
+  float rim=max(length(vP.xz+slope*max(roof-vP.y,0.0))-40.9,
+                length(vP.xz+slope*max(lip-vP.y,0.0))-39.0);
+  float visible=1.0-smoothstep(-0.65,0.65,rim);
+  visible=mix(visible,1.0,smoothstep(roof-1.0,roof+2.0,vP.y))*smoothstep(0.0,0.04,R.y);
+  vec3 room=probeSpec(vP,R,0.055);
+  vec3 sky=mix(vec3(1.68,1.48,1.20),vec3(.63,.78,.92),sqrt(max(R.y,0.0)));
+  sky*=0.44+0.082*uSunE.g;
+  vec3 reflected=mix(room,sky,visible);
+  float F=.057+.943*pow(1.0-nv,5.0);
+  // Only the six planar panes have a rectangular UV perimeter.
+  vec2 margin=min(vUv,1.0-vUv);
+  float edge=min(margin.x,margin.y);
+  float pane=1.0-step(1.1,vTint.r);
+  float fw=clamp(fwidth(edge)*.60,0.001,0.025);
+  float seal=pane*(1.0-smoothstep(.009-fw,.009+fw,edge));
+  float buildup=pane*exp(-max(edge,0.0)*27.0);
+  float powder=(.012+.13*buildup)*texture(uNoise,vUv*vec2(1.7,3.9)).r;
+  float sun=max(dot(N,uSunDir),0.0)*sunShadow(vP,N,ign(gl_FragCoord.xy));
+  vec3 glint=min(vec3(16.0),specGGX(N,V,uSunDir,.115,vec3(.046))*uSunE*sun);
+  vec3 sealRGB=vec3(.008,.009,.010)+.004*uSunE*sun;
+  vec3 radiance=reflected*vec3(.80,.92,1.0)*F+glint+powder*vec3(.44,.31,.18)*(.3+sun*uSunE/PI);
+  float transmittance=exp(-.54/max(.64,nv))*(1.0-F)*(1.0-powder);
+  outColor=vec4(mix(radiance,sealRGB,seal),1.0-transmittance*(1.0-seal));
 }
 `;
 
@@ -769,7 +799,7 @@ void main(){
     float dn = texture(uNoise, q.xz + q.y * 0.37).r * 0.6 + texture(uNoise, q.xy * 2.3 + q.z * 0.61).g * 0.4;
     vec3 pv = (p - uVolMin) / (uVolMax - uVolMin);
     vec4 amb4 = texture(uProbeVol, pv);
-    float dens = uDensity * amb4.a * (0.55 + 0.85 * smoothstep(0.26, 0.74, dn)) * (1.0 + 0.85 * exp(-max(p.y, 0.0) * 0.42)) * exp(-max(p.y - 40.0, 0.0) * 0.03);
+    float dens = uDensity * mix(amb4.a,0.44,smoothstep(14.0,64.0,p.y)) * (0.55 + 0.85 * smoothstep(0.26, 0.74, dn)) * (1.0 + 0.85 * exp(-max(p.y, 0.0) * 0.42)) * exp(-max(p.y - 40.0, 0.0) * 0.03);
     vec3 s = (uShadowM * vec4(p, 1.0)).xyz;
     float sh = (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
     vec3 S = uSunE * sh * ph * vec3(1.16, 0.96, 0.69) + amb4.rgb * vec3(0.22, 0.26, 0.32);
@@ -1026,7 +1056,8 @@ void main(){
   gl_PointSize = clamp(px, 1.0, 6.0);
   float tw = 0.65 + 0.35 * sin(uTime * (1.5 + 3.0 * k) + position.y * 400.0);
   vCol = (uSunE * sh * ph * 0.020 + vec3(0.0016, 0.0014, 0.0011)) * fade * tw * min(1.0, px * px) * vec3(1.0, 0.92, 0.78) * (1.0 - uRotor);
-  if (w.y > ${fl(H.Y_TOP + 0.7)} || w.y < ${fl(H.Y_FLOOR - 0.05)} || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  vCol *= 1.0-smoothstep(16.0,56.0,w.y);
+  if (w.y < ${fl(H.Y_FLOOR - 0.05)} || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 `;
 export const moteFrag = /* glsl */`
@@ -1099,7 +1130,12 @@ void main(){
   vec3 rad = uSunE * (sh * ph * self * 0.17 + 0.016) * vec3(1.0, 0.92, 0.78);
   float al = mix(0.067, 0.5, grit) * mix(0.42 - 0.2 * smoothstep(YT * 0.5, YT + 40.0, w.y), 0.62, skirt) * fade * uRotor * uRotor;
   al *= mix(0.5, 1.0, sh);                                                     // out of the sun it is only a thin veil
-  al *= smoothstep(5.0, 13.0, length((w - (uBody * vec4(uFlyer,1.0)).xyz - vec3(0.0, 2.0, 0.0)) * vec3(1.0, 1.6, 1.0)));   // the wash keeps the air round the machine itself clear
+  // The rotor clears a shallow patch at the pad. Let it close as lift builds
+  // instead of dragging a spherical hole up through the dust column.
+  vec3 hub=(uBody*vec4(uFlyer,1.0)).xyz;
+  vec2 delta=w.xz-hub.xz;
+  float clearCore=exp(-dot(delta,delta)*.016)*exp(-w.y*.18);
+  al *= 1.0-.82*clearCore*(1.0-smoothstep(0.0,17.0,hub.y));
   vCol = vec4(rad, al);
   vSeed = k * 40.0;
   if (uRotor < 0.003 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);

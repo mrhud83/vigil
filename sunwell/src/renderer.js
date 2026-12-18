@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=8';
+import * as S from './shaders.js?v=9';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder } from '../world/kit.js';
@@ -13,6 +13,58 @@ import { thopter } from '../world/thopter.js?v=8';
 const HF = THREE.HalfFloatType;
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: HF, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+
+// Replace the baked piles with one continuous bed per shoe. The compressed
+// centre stays on the pad when the undercarriage lifts.
+function shoeBeds(geo) {
+  const a = geo.attributes, p = a.position.array;
+  const ca = Math.cos(-2.05), sa = Math.sin(-2.05);
+  const beds = [-1,1].flatMap(s => [[s*2.3,2.7],[s*2.1,-2.5]].map(([x,z])=>({x,z,light:[0,0,0],count:0})));
+  for (let i=0;i<a.position.count;i++) {
+    const j=3*i;
+    if (a.aMT.array[i*4] !== MAT.PAD || p[j+1]<=0 || p[j+1]>0.09) continue;
+    const x = p[j]+3.2, z = p[j+2]-1.4;
+    const bed = beds.find(b=>Math.abs(ca*x-sa*z-b.x)<1 && Math.abs(sa*x+ca*z-b.z)<1.38);
+    if (!bed) continue;
+    p[j+1] = -0.035;
+    bed.count++;
+    for (let c=0;c<3;c++) bed.light[c]+=THREE.DataUtils.fromHalfFloat(a.aLight.array[4*i+c]);
+  }
+  const pos=[], uv=[], idx=[], light=[], mt=[];
+  const nx=42, nz=56;
+  for (const bed of beds) {
+    if (!bed.count) continue;
+    const base=pos.length/3, seed=bed.x*7+bed.z*13;
+    const irr=bed.light.map(l=>THREE.DataUtils.toHalfFloat(l/bed.count));
+    for(let j=0;j<=nz;j++) for(let i=0;i<=nx;i++) {
+      const x=(i/nx-.5)*2, z=(j/nz-.5)*2.7;
+      const X=ca*(bed.x+x)+sa*(bed.z+z)-3.2, Z=ca*(bed.z+z)-sa*(bed.x+x)+1.4;
+      const wind=.8*x-.6*z, grain=Math.sin(21*x+9*z+seed)*Math.cos(17*z+seed);
+      const r=Math.hypot(x/.315,z/.61)+.047*grain+.035*Math.sin(34*x-17*z);
+      const lip=Math.exp(-(((r-1.13)/.33)**2))*(.034+.012*Math.sin(7*x+seed)+.011*grain);
+      const drift=.062*Math.exp(-(((wind-.42)/.29)**2)-((.6*x+.8*z)/.65)**2);
+      const bank=(lip+drift+.005*(1+grain))*THREE.MathUtils.smoothstep(r,.62,1.02);
+      const taper=1-THREE.MathUtils.smoothstep(Math.hypot(x/.97,z/1.30),.62,1);
+      pos.push(X,bank*taper-.003,Z); uv.push(X,Z); light.push(...irr,0); mt.push(MAT.PAD,128,128,128);
+      if(i && j) { const v=base+j*(nx+1)+i; idx.push(v-nx-2,v-1,v,v-nx-2,v,v-nx-1); }
+    }
+  }
+  if(!idx.length) return null;
+  const g=new THREE.BufferGeometry(), n=pos.length/3;
+  g.setIndex(idx); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.computeVertexNormals();
+  const normals=new Float32Array(n*4);
+  for(let i=0;i<n;i++) normals.set(g.attributes.normal.array.subarray(i*3,i*3+3),4*i);
+  g.deleteAttribute('normal');
+  g.setAttribute('aNrm',new THREE.BufferAttribute(normals,4));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setAttribute('aLight',new THREE.Float16BufferAttribute(new Uint16Array(light),4));
+  g.setAttribute('aLdir',new THREE.BufferAttribute(new Int8Array(n*4),4,true));
+  g.setAttribute('aMT',new THREE.Uint8BufferAttribute(mt,4));
+  g.setAttribute('aLM',new THREE.BufferAttribute(new Float32Array(n*2).fill(-1),2));
+  g.setAttribute('aRig',new THREE.BufferAttribute(new Float32Array(n),1));
+  return g;
+}
 
 function noiseTexture() { // tileable 4-channel fbm value noise
   const N = 256, data = new Uint8Array(N * N * 4);
@@ -112,6 +164,12 @@ export class Pipeline {
         m.onBeforeRender = (r, s, c, gg, mat) => { const zp = this.zoneProbe[rg.zone]; if (!zp || this._probing || !mat.uniforms.uProbe) return; U.uProbe.value = zp.tex; U.uProbePos.value.copy(zp.pos); U.uProbeMin.value.copy(zp.min); U.uProbeMax.value.copy(zp.max); U.uProbeLum.value = zp.lum; mat.uniformsNeedUpdate = true; };
         this.scene.add(m); this.meshes.push(m);
       }
+    }
+    const beds=shoeBeds(world.groups.opaque);
+    if (beds) {
+      const m=new THREE.Mesh(beds,this.mats.opaque.main);
+      m.userData={key:'opaque',zone:0}; m.onBeforeRender=this.meshes[0].onBeforeRender;
+      this.scene.add(m); this.meshes.push(m);
     }
     this.sky = new THREE.Mesh(this.tri, this.skyMat); this.sky.frustumCulled = false; this.sky.renderOrder = 5; this.scene.add(this.sky);
     const ivp = new THREE.Matrix4();
@@ -232,7 +290,7 @@ export class Pipeline {
     const old = this.mats; if (old) for (const k in old) for (const p in old[k]) old[k][p].dispose();
     const blend = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
     const mul = { ...blend, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
-    const glass = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending };
+    const glass = { transparent: true, depthWrite: false, side: THREE.DoubleSide, premultipliedAlpha: true, blending: THREE.NormalBlending };
     this.mats = {
       opaque: {
         main: this._mat(S.worldVert, S.worldFrag, { PASS_MAIN: 1, ...sh }),
