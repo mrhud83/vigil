@@ -1,4 +1,4 @@
-import { glazing } from './glazing.js?v=16';
+import { glazing } from './glazing.js?v=17';
 // src/shaders.js — all GLSL (ES 3.00). Materials are THREE.RawShaderMaterial with glslVersion GLSL3.
 import { SKY, MATS, MAT, H } from '../world/defs.js';
 const fl = (x) => Number(x).toFixed(4);
@@ -361,13 +361,21 @@ void main(){
     // the disc is one photograph of sand a few metres wide: seen from above its grain lines up into a grid. Two more copies,
     // turned and at other sizes, are mixed in by world noise that never repeats, and the grain is eased off with distance.
     vec3 q1 = texture(uNoise, vP.xz * 0.043 + 0.13).rgb, q2 = texture(uNoise, vP.xz * 0.0171 + 0.57).rgb;
-    vec2 ub = mat2(0.80, -0.60, 0.60, 0.80) * uv * 0.61 + 0.31, uc = mat2(0.55, 0.835, -0.835, 0.55) * uv * 1.43 + 0.67;
+    mat2 rb=mat2(.80,-.60,.60,.80),rc=mat2(.55,.835,-.835,.55);
+    vec2 ub=rb*uv*.54+.31, uc=rc*uv*2.15+.67;
     float kb = smoothstep(0.36, 0.64, q1.r * 0.6 + q2.g * 0.4), kc = smoothstep(0.40, 0.62, q1.g * 0.5 + q2.b * 0.5);
-    ar = mix(ar, texture(uTexA, vec3(ub, fl)), kb * 0.85); nh = mix(nh, texture(uTexN, vec3(ub, fl)), kb * 0.85);
-    ar = mix(ar, texture(uTexA, vec3(uc, fl)), kc * 0.6); nh = mix(nh, texture(uTexN, vec3(uc, fl)), kc * 0.6);
-    padFar = mix(1.0, 0.35, smoothstep(5.0, 26.0, dist));
-    if (layer == ${MAT.SAND}) ar.rgb *= vec3(1.0, 1.051, 1.176);
-    nh.rg = mix(vec2(0.5), nh.rg, padFar); ar.rgb = mix(textureLod(uTexA, vec3(uv, fl), 9.0).rgb, ar.rgb, mix(1.0, 0.55, smoothstep(8.0, 40.0, dist)));
+    // Rotate each sampled slope back to the tread frame before blending.
+    vec4 nb=texture(uTexN,vec3(ub,fl)),nc=texture(uTexN,vec3(uc,fl));
+    nb.xy=transpose(rb)*(nb.xy-.5)+.5;
+    nc.xy=transpose(rc)*(nc.xy-.5)+.5;
+    ar=mix(ar,texture(uTexA,vec3(ub,fl)),.78*kb);
+    ar=mix(ar,texture(uTexA,vec3(uc,fl)),.30+.42*kc);
+    nh=mix(mix(nh,nb,.78*kb),nc,.30+.42*kc);
+    padFar=mix(1.,.49,smoothstep(9.,43.,dist));
+    nh.rg=mix(vec2(.5),nh.rg,padFar);
+    vec3 mean=textureLod(uTexA,vec3(uv,fl),9.).rgb;
+    ar.rgb=max(mean*.39,mean+(ar.rgb-mean)*(1.15+padFar*.72));
+    if(layer==${MAT.SAND})ar.rgb*=vec3(1.,1.051,1.176);
   }
   if (!mdl && layer == ${MAT.ROCK} && vP.y > ${fl(H.Y_TOP + 0.4)}) {
     // the cliff: one photograph of rock would repeat across a face this size. Two more copies of it, turned and at other
@@ -451,15 +459,34 @@ void main(){
       float cl = texture(uNoise, vP.xz * 0.0125 + 0.21).r * 0.55 + texture(uNoise, q * vec2(0.021, 0.06)).g * 0.30 + m2.r * 0.15;
       float pale = smoothstep(0.34, 0.70, cl), sweep = texture(uNoise, q * vec2(0.008, 0.19) + 0.7).b;
       albedo *= mix(0.86, 1.10, pale) * (0.95 + 0.10 * sweep) * mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pale);
-      // Broken wind crests, band limited as they recede into the floor.
-      float ridge = 10.8*q.x + 5.0*sweep + 2.4*m2.g + 0.44*sin(2.1*q.y);
-      float strength = (1.0-smoothstep(0.65,2.9,fwidth(ridge))) * (1.0-pale) * (1.0-gustS);
-      float slope = sin(ridge) + 0.32*sin(2.0*ridge+0.8);
-      N = normalize(N + vec3(wd.x,0.0,wd.y)*slope*strength*0.23);
-      albedo *= (0.91+0.17*pale) * (1.0+0.09*cos(ridge)*strength);
-      rough = mix(0.96, 0.81, pale);
-      float rp = sin(q.x * 31.0 + texture(uNoise, q * 0.07).r * 16.0) * (1.0 - smoothstep(2.0, 12.0, dist)) * (1.0 - pale) * 0.6;
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10);
+      // Intermittent wind streaks, shaped by crosswinds. No periodic ridges.
+      vec2 warp=texture(uNoise,q*.048+.214).rg-.5;
+      vec2 field=q+warp*.38;
+      vec4 wind=texture(uNoise,field*vec2(.44,.105)+.19);
+      vec4 grit=texture(uNoise,vP.xz*1.38+.32);
+      float scoured=smoothstep(.25,.73,cl*.55+m2.g*.45);
+      float trough=smoothstep(.41,.76,wind.r*.77+wind.b*.23)*(1.-scoured*.86);
+      float gravel=smoothstep(.58,.85,grit.b*.67+height*.33)*near;
+      float sandDetail=(1.-mark)*(1.-gustS);
+      float duneSlope=(wind.g-.5)*(.06+.09*trough)*padFar;
+      vec2 micro=(grit.rg-.5)*near*.115;
+      N=normalize(N+vec3(wd.x*duneSlope+micro.x,0.,wd.y*duneSlope+micro.y)*sandDetail);
+      albedo*=mix(vec3(.72,.60,.50),vec3(.86,.81,.74),pale);
+      albedo*=1.-sandDetail*(.24*trough+.46*gravel+.16*(grit.r-.5)*near);
+      cav*=1.-.31*gravel;
+      rough=mix(.97,.82,pale);
+      // Deposits are darkest along the back of each tread, fading to bare aggregate.
+      float back=min(abs(rxz-43.5),min(abs(rxz-45.15),abs(rxz-46.8)));
+      float joint=exp(-back*(11.+13.*m2.g));
+      albedo*=1.-.33*joint;
+      if(rxz>43.46&&vP.y<-.07){
+        float exposed=smoothstep(.38,.75,.44*m2.b+.38*wind.g+.18*m3.g);
+        vec2 bedUV=vP.xz*.52;
+        vec4 aggregate=texture(uTexA,vec3(bedUV,${fl(MAT.BLOCK)}));
+        vec2 rockN=texture(uTexN,vec3(bedUV,${fl(MAT.BLOCK)})).rg-.5;
+        albedo=mix(albedo,aggregate.rgb*vec3(1.07,1.04,.98),.85*exposed);
+        N=normalize(N+vec3(rockN.x,0.,rockN.y)*exposed*1.35);
+      }
     }
     vec4 sa = texture(uTexA, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}));
     albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
@@ -470,6 +497,19 @@ void main(){
     }
   }
   N = normalize(mix(N, Ng, max(gustS, gustR * 0.6) * 0.75));   // moving sand hides the grain under it
+  if(layer==${MAT.ROCK} && vP.y<.01 && rxz>43.4 && rxz<46.91){
+    float stepTop=rxz<44.3?0.:(rxz<46.?-.225:-.45);
+    float drop=stepTop-vP.y;
+    float edge=1.-smoothstep(.004,.03,drop+.015*(m3.g-.5));
+    float seam=abs(fract(atan(vP.z,vP.x)*(96./(2.*PI))+.5)-.5)*2.95;
+    float cut=(1.-smoothstep(.002,.011+fwidth(seam)*.5,seam))*(1.-smoothstep(.015,.08,fwidth(seam)));
+    vec3 stone=texture(uTexA,vec3(vUv*vec2(.53,.68),${fl(MAT.BLOCK)})).rgb;
+    albedo=mix(albedo,stone,.65);
+    albedo*=vec3(.81,.71,.58)*(.71+.41*m2.r+.26*edge)*(1.-.54*cut);
+    cav*=1.-.39*smoothstep(.145,.225,drop);
+    N=normalize(N+vec3(0.,edge*.38,0.)+tan_*cut*.24);
+    rough=.88;
+  }
   // Recessed joints trap oxide. Exposed bevels polish with wear.
   if (vRig > 8.5 && (layer == ${MAT.HULL} || layer == ${MAT.MACH})) {
     float wear = smoothstep(0.055,0.31,length(fwidth(Ng))) * (1.0-smoothstep(9.0,26.0,dist));
@@ -530,7 +570,7 @@ void main(){
   float k = clamp(sqrt(lum(bIrr) / uProbeLum), 0.25, 1.8);
   vec3 env = probeSpec(vP, R, rough) * k * mix(0.25, 1.0, uBounce);
 #ifdef PASS_MAIN
-  if (uReflOn > 0.5 && Ng.y > 0.9 && abs(vP.y - uReflY) < 0.06) {
+  if (!padLike && uReflOn > 0.5 && Ng.y > 0.9 && abs(vP.y - uReflY) < 0.06) {
     float a = rough * rough;
     vec3 dn = N - Ng; vec2 ruv = gl_FragCoord.xy / uRes + vec2(dot(dn, vec3(viewMatrix[0].x, viewMatrix[1].x, viewMatrix[2].x)), dot(dn, vec3(viewMatrix[0].y, viewMatrix[1].y, viewMatrix[2].y))) * 0.5 / (1.0 + dist * 0.06);
     env = min(textureLod(uReflFloor, ruv, log2(1.0 + a * 110.0)).rgb, vec3(48.0));
@@ -541,6 +581,11 @@ void main(){
   if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(vP, Lf); float nl = max(dot(N, Lf), 0.0); col += (diffC / PI + specGGX(N, V, Lf, rough, F0)) * f * nl; }
 #endif
   if (int(vMat + 0.5) == ${MAT.GLOW} && vTint.r > 1.93) col = vec3(1.0, vTint.g * 0.5, vTint.b * 0.5) * 1.6 * (0.55 + 0.45 * abs(normalize(vN).y * 0.5 + 0.5));   // a glowing surface (see GLOW_E)
+  // A local highlight shoulder preserves sand colour while the camera is in shade.
+  if(padLike){
+    float energy=lum(col);
+    col*=inversesqrt(1.+.46*energy*energy);
+  }
   // Integrate exterior haze along the sightline. Keep nearby surfaces clear
   // as the aircraft and camera cross the roof at slightly different times.
   float outsidePath = (smoothstep(20.0,58.0,cameraPosition.y)
