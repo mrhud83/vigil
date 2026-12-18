@@ -1,6 +1,6 @@
 // src/main.js — boot, UI, input, frame loop
 import * as THREE from '../vendor/three.module.min.js';
-import { Pipeline } from './renderer.js?v=12';
+import { Pipeline } from './renderer.js?v=13';
 import { loadWorld } from './world.js';
 import { Player } from './player.js';
 
@@ -21,7 +21,7 @@ let pipe, player, audio = null, camera, world, places = [], hdr = null, freeCam 
 
 async function boot() {
   if (params.has('formation')) {
-    const { start } = await import('./formation.js?v=12');
+    const { start } = await import('./formation.js?v=13');
     start(); return;
   }
   try { pipe = new Pipeline(canvas); } catch (e) { return fail('This browser could not start WebGL 2.'); }

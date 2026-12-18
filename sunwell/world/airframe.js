@@ -17,7 +17,9 @@ export function airframe(b,gear=false) {
   const face=(q,d)=>{ if(dot(normal(q),d)<0)q=[...q].reverse(); b.poly(q); };
   const pane=(q,d,w,roof=false)=>{
     if(dot(normal(q),d)<0)q=q.reverse();
-    const n=normal(q), len=q.length;
+    // Area weighting gives mirrored panes the same optical slope.
+    const len=q.length;
+    const n=norm(q.reduce((sum,p,i)=>add(sum,cross(p,q[(i+1)%len])),[0,0,0]));
     let prev=q;
     for(const [gap,h,t] of [[.012,.012,1.24],[w,.012,.74],[w+.012,-.014,.32],[w+.031,-.022,.12]]){
       const ring=q.map((p,i)=>{
@@ -29,8 +31,10 @@ export function airframe(b,gear=false) {
       prev=ring;
     }
     b.group(GROUP.GLASS).mat(0).tint(roof?1:1.3,.94,.82).flags(FLAG.NOCAST);
-    const uv=prev.map((p,i)=>len===4?[[0,0],[1,0],[1,1],[0,1]][i]:[.5+(p[2]-3)*.16,.5+(p[1]-2.4)*.36]);
-    for(let j=1;j<len-1;j++)b.tri(prev[0],prev[j],prev[j+1],[n,n,n],[uv[0],uv[j],uv[j+1]]);
+    // Distance from each glass edge, including the clipped cheek corners.
+    const center=mul(prev.reduce((a,p)=>add(a,p),[0,0,0]),1/len);
+    const depth=Math.min(...prev.map((p,i)=>Math.abs(dot(sub(center,p),norm(cross(n,sub(prev[(i+1)%len],p)))))));
+    for(let i=0;i<len;i++)b.tri(center,prev[i],prev[(i+1)%len],[n,n,n],[[depth,0],[0,0],[0,0]]);
     b.group(GROUP.OPAQUE).flags(0);
   };
   const up=[0,1,0], front=[0,0,1], down=[0,-1,0];

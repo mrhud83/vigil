@@ -1,6 +1,7 @@
+import { glazing } from './glazing.js?v=13';
 import * as T from '../vendor/three.module.min.js';
 import {Builder} from '../world/kit.js';
-import {airframe,socket} from '../world/airframe.js?v=12';
+import {airframe,socket} from '../world/airframe.js?v=13';
 import {rod} from '../world/lib.js';
 
 export const vs=`
@@ -25,6 +26,12 @@ in vec3 P,N,C,local;
 in vec2 st;
 flat in float id;
 uniform vec3 cameraPosition,lightDir;
+uniform highp sampler2D sandMap;
+uniform float travel;
+${glazing}
+vec2 reflectedSand(vec2 pos,float lod){
+  return textureLod(sandMap,(vec2(600.-pos.x,pos.y-travel)+1.5)/vec2(1200.,960.),lod).rg;
+}
 out vec4 color;
 float hash(vec2 p){
  vec3 x=fract(p.xyx*vec3(.1031,.11369,.13787));
@@ -57,15 +64,27 @@ void main(){
    vec2 p=local.xy+local.z*vec2(.62,.29);
    float patina=noise(p*2.1)*.48+noise(p*9.3)*.32+noise(p*44.)*.20;
    if(id<.5){
-     float sky=smoothstep(-.22,.38,R.y);
-     float cloud=noise(R.xz*4.2);
-     vec3 refl=mix(vec3(.54,.305,.187),vec3(.81,.90,.91),sky);
-     float roof=1.-step(1.14,C.r);
-     float seal=roof*(1.-smoothstep(.0,.022,min(min(st.x,st.y),min(1.-st.x,1.-st.y))));
-     c=refl*(.61+.26*rim+.25*roof)*(.81+.27*cloud);
-     c+=vec3(1.,.88,.64)*(3.*pow(h,110.)+12.*pow(h,650.));
-     c=mix(c,vec3(.023,.018,.012),seal);
-     alpha=min(1.,.90+.07*rim+.07*seal);
+     if(dot(n,V)<0.)n=-n;
+     vec4 wear=weatherPane(local,st.x,n);
+     R=reflect(-V,n);
+     h=max(dot(R,L),0.);
+     float fresnel=.17+.83*pow(max(0.,1.-abs(dot(n,V))),4.5);
+     float slope=max(.085,-R.y);
+     float travelRay=(P.y+33.)/slope;
+     vec2 terrain=reflectedSand(P.xz+R.xz*travelRay,1.);
+     travelRay=mix(travelRay,(P.y+44.-terrain.r*40.)/slope,.57);
+     float lod=clamp(log2(1.+travelRay*(.005+.014*wear.y+dist*.00023)),0.,5.);
+     float shade=reflectedSand(P.xz+R.xz*travelRay,lod).g;
+     vec3 sand=mix(vec3(.065,.031,.016),vec3(1.15,.59,.30),shade);
+     sand=mix(sand,haze,smoothstep(80.,410.,travelRay)*.76);
+     vec3 sky=mix(vec3(1.85,1.42,.88),vec3(.4,.61,.82),sqrt(max(0.,R.y)));
+     vec3 refl=mix(sand,sky,smoothstep(-.09,.035,R.y));
+     float shine=pow(h,28.);
+     c=refl*fresnel*(.84+.27*wear.w)+vec3(.009,.007,.006);
+     c+=vec3(1.,.83,.55)*(.68*shine+7.*pow(h,410./(1.+wear.y*3.)));
+     c+=vec3(.56,.34,.16)*(.19*wear.y+wear.z*(.49+3.*shine));
+     c=mix(c,vec3(.006,.005,.004),wear.x);
+     alpha=1.-.052*(1.-fresnel)*(1.-wear.x)*exp(-wear.y*2.);
    }else if(id>14.5){
      c=vec3(.044,.034,.025);
      alpha=(.16+.24*exp(-38.*pow(abs(st.y-.51),2.)))*pow(max(0.,1.-st.x),.87)*smoothstep(0.,.09,st.y)*smoothstep(0.,.09,1.-st.y);
@@ -127,6 +146,18 @@ export function dunes(){
    const end=i+nz*(nx+1),v=new T.Vector3().fromBufferAttribute(normals,i).add(new T.Vector3().fromBufferAttribute(normals,end)).normalize();
    normals.setXYZ(i,v.x,v.y,v.z);normals.setXYZ(end,v.x,v.y,v.z);
  }
+ // Reuse height and lighting from the terrain, with mipmaps for distant reflections.
+ const map=new Uint8Array(nx*nz*2);
+ for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+   const v=j*(nx+1)+i,k=2*(j*nx+i);
+   const l=(normals.getX(v)+.49*normals.getY(v)+.12*normals.getZ(v))/1.12;
+   map[k]=255*T.MathUtils.clamp((p[3*v+1]+44)/40,0,1);
+   map[k+1]=255*T.MathUtils.clamp(l*t[3*v],0,1);
+ }
+ const tex=new T.DataTexture(map,nx,nz,T.RGFormat);
+ tex.wrapS=tex.wrapT=T.RepeatWrapping;
+ tex.generateMipmaps=true;tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter;
+ tex.needsUpdate=true;g.userData.sandMap=tex;
  return g;
 }
 export function parts(){
@@ -173,10 +204,12 @@ export function start(){
  const r=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
  const uniforms={lightDir:{value:new T.Vector3(1,.49,.12)}};
  const solid=new T.RawShaderMaterial({vertexShader:vs,fragmentShader:fs,glslVersion:T.GLSL3,uniforms});
- const glass=solid.clone();glass.transparent=true;glass.depthWrite=false;glass.side=T.DoubleSide;
- const blur=glass.clone();blur.forceSinglePass=true;
+ const glass=solid.clone();glass.transparent=true;glass.depthWrite=false;glass.side=T.FrontSide;
+ const blur=glass.clone();blur.side=T.DoubleSide;blur.forceSinglePass=true;
  const models=parts(),ships=[0,1].map(()=>fleet(models,solid,glass,blur));scene.add(...ships);
  const tile=dunes(), ground=[-1,0,1].map(()=>new T.Mesh(tile,solid));scene.add(...ground);
+ glass.uniforms.sandMap={value:tile.userData.sandMap};
+ glass.uniforms.travel={value:0};
  scene.background=new T.Color(0xe3ddcd);
  let az=-.85,el=.174,d=26,target=d,drag=null,elapsed=0,last=0,paused=false;
  const resize=()=>{
@@ -189,11 +222,12 @@ export function start(){
  canvas.onpointermove=e=>{if(!drag)return;az-=(e.clientX-drag[0])*.005;el=T.MathUtils.clamp(el+(e.clientY-drag[1])*.005,-.4,1.36);drag=[e.clientX,e.clientY];};
  canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=()=>{drag=null;};
  canvas.onwheel=e=>{e.preventDefault();target=T.MathUtils.clamp(target*Math.exp(e.deltaY*.001),9,45);};
- addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)paused=!paused;}if(e.code==='Escape')location.href='./?inspect&v=12';});
+ addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)paused=!paused;}if(e.code==='Escape')location.href='./?inspect&v=13';});
  const frame=now=>{
    const dt=Math.min(.05,(now-last)*.001);last=now;if(!paused)elapsed+=dt;
    d+=(target-d)*(1-Math.exp(-dt*9));aim(camera,az,el,d);
    ships.forEach((ship,i)=>pose(ship,elapsed,i));
+   glass.uniforms.travel.value=(elapsed*34)%960;
    ground.forEach((g,i)=>g.position.z=(i-2)*960+(elapsed*34)%960);
    r.render(scene,camera);requestAnimationFrame(frame);
  };
