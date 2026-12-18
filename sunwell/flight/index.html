@@ -138,9 +138,9 @@
   <div id="intro" hidden>
     <div class="mark"><h1>Sunwell</h1><p class="caps">A hangar under the rock, open to the sun</p></div>
     <button id="explore" class="caps" aria-label="Enter the hangar">Enter</button>
-    <button id="watch" class="caps">▷ Watch flight</button>
+    <button id="watch" class="caps">Inspect aircraft</button>
     <div id="start" role="group" aria-label="Where to begin"></div>
-    <div class="keys"><b>W A S D</b><span>walk</span><b>Shift</b><span>hurry</span><b>1 – 4</b><span>composed views</span><b>V</b><span>drone</span><b>[ ]</b><span>lens</span><b>Esc</b><span>settings</span></div>
+    <div class="keys"><b>W A S D</b><span>walk</span><b>Shift</b><span>hurry</span><b>O / L / R</b><span>orbit / light / rotors</span><b>V</b><span>drone</span><b>[ ]</b><span>lens</span><b>Esc</b><span>settings</span></div>
     <span id="place"></span>
   </div>
 
@@ -153,7 +153,7 @@
         <h2>See it from</h2>
         <div id="views"><button class="chip" data-shot="0">The gallery</button><button class="chip" data-shot="1">Under the opening</button><button class="chip" data-shot="2">The flyer</button><button class="chip" data-shot="3">Straight up</button></div>
         <h2 style="margin-top:20px">Move as</h2>
-        <div class="modes"><button class="chip" data-shot="-1" id="afoot">On foot</button><button class="chip" id="drone">Drone</button></div>
+        <div class="modes"><button class="chip" data-shot="-1" id="afoot">On foot</button><button class="chip" id="drone">Drone</button><button class="chip" id="orbit">Orbit</button></div>
         <h2 style="margin-top:20px">Lens</h2>
         <div id="lenses"><button class="chip" data-mm="0">Natural</button><button class="chip" data-mm="12">12 mm</button><button class="chip" data-mm="16">16 mm</button><button class="chip" data-mm="24">24 mm</button><button class="chip" data-mm="35">35 mm</button><button class="chip" data-mm="50">50 mm</button><button class="chip" data-mm="85">85 mm</button><button class="chip" data-mm="135">135 mm</button><button class="chip" data-mm="200">200 mm</button></div>
       </section>
@@ -165,6 +165,9 @@
       </section>
       <section>
         <h2>Light</h2>
+        <label class="line">Sun<select id="light"><option value="amber">Amber</option><option value="noon">Noon</option><option value="dusk">Dusk</option></select></label>
+        <label class="line" for="haze">Haze</label>
+        <input type="range" id="haze" min="0" max="2" step="0.05" value="1">
         <label class="line"><span>Exposure</span><output id="evv">0 EV</output></label>
         <input type="range" id="ev" min="-2" max="2" step="0.1" value="0" aria-label="Exposure">
         <label class="line" style="margin-top:8px"><span>Rotors</span><span class="sw"><input type="checkbox" id="rotors"><i></i></span></label>
@@ -183,7 +186,7 @@
         <button class="text" id="restart">Back to the start</button>
         <button id="close" aria-label="Close"></button>
       </div>
-      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>1 – 4 composed views · 0 on foot · V drone (Space up, Q down, Shift faster) · [ ] lens · F full screen</span></p>
+      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>O orbit · wheel zoom · L light · R rotors · 0 on foot · V drone (Space up, Q down, Shift faster) · [ ] lens · F full screen</span></p>
     </div>
   </aside>
 
@@ -194,7 +197,7 @@
   addEventListener("error", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = e.message || "Something failed to load"; });
   addEventListener("unhandledrejection", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = String(e.reason && e.reason.message || e.reason); });
 </script>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="./src/main.js?v=8"></script>
 <button type="button" id="recdot" aria-label="Stop recording"><i></i>REC · Esc to stop</button>
 </body>
 </html>

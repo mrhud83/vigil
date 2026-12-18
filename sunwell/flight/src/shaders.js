@@ -55,11 +55,11 @@ vec3 wakeAt(vec2 p){
 }
 `;
 
-// the flyer's four wings: hinge (world), heading on the ground (xy) and length (z); uHover = stroke phase, amplitude, -, shutter interval
+// the flyer's eight wings: hinge (world), heading on the ground (xy) and length (z); uHover = stroke phase, amplitude, -, shutter interval
 export const WINGFN = /* glsl */`
-uniform vec3 uWingH[4]; uniform vec3 uWingA[4]; uniform vec4 uHover;
+uniform vec3 uWingH[8]; uniform vec3 uWingA[8]; uniform vec4 uHover;
 uniform mat4 uBody, uBodyI; uniform float uBodyCast;   // the flyer's flight: where its parked shape is now, the way back, and whether it still throws a shadow into the hall
-float stroke(int i, float t){ return uHover.y * sin(t + float(i % 2) * 2.2 + float(i / 2) * 0.19); }
+float stroke(int i, float t){ return uHover.y * sin(t + float(i % 4) * 2.35); }
 vec3 rotateBlade(vec3 p, vec2 dir, float angle){
   float along = dot(p.xz, dir), c = cos(angle), s = sin(angle);
   vec2 xz = p.xz + dir * (along * (c - 1.0) - p.y * s);
@@ -67,27 +67,27 @@ vec3 rotateBlade(vec3 p, vec2 dir, float angle){
 }
 `;
 const RIGV = /* glsl */`
-  if (aRig > 0.5 && aRig < 4.5) { int wi = int(aRig + 0.5) - 1; float wa = stroke(wi, uHover.x); P = uWingH[wi] + rotateBlade(P - uWingH[wi], uWingA[wi].xy, wa); RN = rotateBlade(RN, uWingA[wi].xy, wa); }
-  if (aRig > 0.5) { P = (uBody * vec4(P, 1.0)).xyz; RN = mat3(uBody) * RN; }   // 1-4: a wing, 5: the body; all of it flies together
+  if (aRig > 0.5 && aRig < 8.5) { int wi = int(aRig + 0.5) - 1; float wa = stroke(wi, uHover.x); P = uWingH[wi] + rotateBlade(P - uWingH[wi], uWingA[wi].xy, wa); RN = rotateBlade(RN, uWingA[wi].xy, wa); }
+  if (aRig > 0.5) { P = (uBody * vec4(P, 1.0)).xyz; RN = mat3(uBody) * RN; }   // 1-8: a wing, 9: the body; all of it flies together
 `;
 export const LIGHTFN = /* glsl */`
 ${WINGFN}
 float gRig = 0.0;
 // the wings' own shadow, worked out from where they are over the exposure rather than from the shadow map: it moves and blurs with them
 float wingSun(vec3 pw){
-  if ((gRig > 0.5 && gRig < 4.5) || uBodyCast < 0.5) return 1.0;
+  if ((gRig > 0.5 && gRig < 8.5) || uBodyCast < 0.5) return 1.0;
   vec3 p = (uBodyI * vec4(pw, 1.0)).xyz, sd = mat3(uBodyI) * uSunDir;   // worked out in the flyer's own parked frame
   float cov = 0.0; vec2 sl = sd.xz / max(sd.y, 0.2);
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 8; i++) {
     vec3 h = uWingH[i]; vec2 ax = uWingA[i].xy; float len = uWingA[i].z;
     if (p.y > h.y - 0.25) continue;
     vec2 base = h.xz - (h.y - p.y) * sl, dl = p.xz - base; float span = dot(dl, ax);
     if (span < 0.45 || span > len + 1.8 || abs(dot(dl, vec2(-ax.y, ax.x))) > 2.6) continue;
     for (int j = 0; j < 6; j++) {
       float a = stroke(i, uHover.x + ((float(j) + 0.5) / 6.0 - 0.5) * uHover.w);
-      vec2 line = ax * cos(a) - sl * (sin(a) - 0.022);
+      vec2 line = ax * cos(a) - sl * (sin(a) - 0.016);
       float t = dot(dl, line) / dot(line, line), edge = length(dl - t * line);
-      float width = mix(0.42, 0.10, clamp((t - 2.0) / (len - 2.0), 0.0, 1.0));
+      float width = mix(0.35, 0.10, clamp((t - 2.0) / (len - 2.0), 0.0, 1.0));
       cov += (1.0 - smoothstep(width - 0.055, width + 0.09, edge)) * smoothstep(1.4, 2.0, t) * (1.0 - smoothstep(len - 0.30, len + 0.04, t)) / 6.0;
     }
   }
@@ -194,7 +194,7 @@ uniform mat4 viewMatrix, projectionMatrix; uniform float uTime;
 ${WINGFN}
 flat out float vRig; out float vBladeFade; out vec3 vP; out vec3 vN; out vec2 vUv; out vec2 vLM; flat out float vMat; out vec3 vTint; out vec3 vIrr; out vec3 vLd; out float vWet;
 void main(){ vec3 P = position, RN = aNrm.xyz;
-  vBladeFade = 0.0; if (aRig > 0.5 && aRig < 4.5) { int bi = int(aRig + 0.5) - 1; vBladeFade = smoothstep(1.3, 2.1, dot(position.xz - uWingH[bi].xz, uWingA[bi].xy)) * smoothstep(0.25, 0.62, uHover.w); }   // at speed the blade itself cannot be seen, only its blur
+  vBladeFade = 0.0; if (aRig > 0.5 && aRig < 8.5) { int bi = int(aRig + 0.5) - 1; vBladeFade = smoothstep(1.3, 2.1, dot(position.xz - uWingH[bi].xz, uWingA[bi].xy)) * smoothstep(0.25, 0.62, uHover.w); }   // at speed the blade itself cannot be seen, only its blur
 ${WIND}
 ${RIGV}
   vRig = aRig; vP = P; vN = RN; vWet = aNrm.w; vUv = uv; vLM = aLM; vMat = aMT.x; vTint = aMT.yzw / 127.5; vIrr = aLight.rgb; vLd = aLdir.xyz; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
@@ -380,6 +380,14 @@ void main(){
   // ---- weathering in world space: scour streaks down the walls, pale dust thrown up at their foot
   float wallish = step(abs(Ng.y), 0.5), upf = smoothstep(0.6, 0.95, Ng.y);
   float streak = texture(uNoise, vec2(atan(vP.z, vP.x) * rxz * 0.55, vP.y * 0.035)).r;
+  // Mineral bands washed down the shaft, with spalling along damp seams.
+  if (layer == ${MAT.CAST} || layer == ${MAT.WALL} || layer == ${MAT.BLOCK}) {
+    float bands = smoothstep(0.36,0.69,m1.g*0.46 + m2.r*0.28 + streak*0.26);
+    float chips = smoothstep(0.44,0.67,m3.g*0.52 + height*0.48) * exp(-max(jdist,0.0)*9.0);
+    albedo *= mix(vec3(1.06,1.02,0.94),vec3(0.57,0.51,0.45),bands*wallish);
+    albedo *= 1.0-0.26*chips;
+    rough = mix(rough,0.94,0.55*bands);
+  }
   float leak = wallish * smoothstep(0.50, 0.82, streak * 0.75 + m1.g * 0.45) * (uJoint[layer] > 0.5 ? 1.0 : 0.0);
   albedo *= 1.0 - 0.30 * leak;
   float foot = wallish * (1.0 - smoothstep(0.0, 1.5, vP.y - ${fl(H.Y_FLOOR)})) * (0.35 + 0.9 * m2.b) * step(vP.y, 6.0) * step(0.5, uJoint[layer]);
@@ -387,7 +395,7 @@ void main(){
   albedo *= 1.0 - 0.55 * jm * (1.0 - upf);  rough = mix(rough, 0.95, jm);
   // ---- rotor wash: sheets of loose sand streaming outward over the floor, meandering like a fluid
   float gustS = 0.0, gustR = 0.0;
-  if (!mdl && uGust > 0.004 && upf > 0.5 && vP.y < 4.0) {
+  if (vRig < 0.5 && !mdl && uGust > 0.004 && upf > 0.5 && vP.y < 4.0) {
     vec2 fp = vP.xz - uFlyerW.xz; float fr = length(fp), fa = atan(fp.y, fp.x) / 6.2831853;
     vec2 wv = texture(uNoise, vec2(fa * 2.0, fr * 0.012 - uTime * 0.021)).rg - 0.5;
     float a1 = texture(uNoise, vec2(fa * 5.0 + wv.x * 0.24, fr * 0.010 - uTime * 0.085 + wv.y * 0.02)).r;
@@ -425,7 +433,13 @@ void main(){
       float cl = texture(uNoise, vP.xz * 0.0125 + 0.21).r * 0.55 + texture(uNoise, q * vec2(0.021, 0.06)).g * 0.30 + m2.r * 0.15;
       float pale = smoothstep(0.34, 0.70, cl), sweep = texture(uNoise, q * vec2(0.008, 0.19) + 0.7).b;
       albedo *= mix(0.86, 1.10, pale) * (0.95 + 0.10 * sweep) * mix(vec3(1.02, 1.0, 0.96), vec3(0.985, 1.0, 1.03), pale);
-      rough = mix(0.96, 0.88, pale);
+      // Broken wind crests, band limited as they recede into the floor.
+      float ridge = 10.8*q.x + 5.0*sweep + 2.4*m2.g + 0.44*sin(2.1*q.y);
+      float strength = (1.0-smoothstep(0.65,2.9,fwidth(ridge))) * (1.0-pale) * (1.0-gustS);
+      float slope = sin(ridge) + 0.32*sin(2.0*ridge+0.8);
+      N = normalize(N + vec3(wd.x,0.0,wd.y)*slope*strength*0.23);
+      albedo *= (0.91+0.17*pale) * (1.0+0.09*cos(ridge)*strength);
+      rough = mix(0.96, 0.81, pale);
       float rp = sin(q.x * 31.0 + texture(uNoise, q * 0.07).r * 16.0) * (1.0 - smoothstep(2.0, 12.0, dist)) * (1.0 - pale) * 0.6;
       N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10);
     }
@@ -438,6 +452,14 @@ void main(){
     }
   }
   N = normalize(mix(N, Ng, max(gustS, gustR * 0.6) * 0.75));   // moving sand hides the grain under it
+  // Recessed joints trap oxide. Exposed bevels polish with wear.
+  if (vRig > 8.5 && (layer == ${MAT.HULL} || layer == ${MAT.MACH})) {
+    float wear = smoothstep(0.055,0.31,length(fwidth(Ng))) * (1.0-smoothstep(9.0,26.0,dist));
+    float stain = smoothstep(0.35,0.68,m2.g*0.6 + m3.b*0.4);
+    albedo *= mix(vec3(0.62,0.68,0.73),vec3(0.95,0.85,0.69),stain) * (0.72+0.28*cav);
+    albedo = mix(albedo,vec3(0.48,0.44,0.36),wear*0.48);
+    rough = clamp(rough*0.74 + 0.13*stain - 0.21*wear,0.27,0.9);
+  }
   float NdV = max(dot(N, V), 1e-3);
   float metal = mdl ? mMetal : uMetal[layer];
   metal *= 1.0 - sand;
@@ -446,6 +468,16 @@ void main(){
 #ifdef PASS_MAIN
   ao = texture(uAO, gl_FragCoord.xy / uRes).r;
 #endif
+  // Tight ambient contact under the four sand shoes, evaluated in the
+  // parked frame. It releases individually as each leg leaves the ground.
+  if (padLike && rxz < 14.0) {
+    vec3 rel = (uBodyI * vec4(vP,1.0)).xyz - vec3(-3.2,0.0,1.4);
+    vec2 local = mat2(-0.46107,-0.88736,0.88736,-0.46107) * rel.xz;
+    local.x = abs(local.x);
+    vec2 foot = local - (local.y > 0.0 ? vec2(2.3,2.7) : vec2(2.1,-2.5));
+    float proximity = exp(-abs(rel.y)*4.8);
+    ao *= 1.0-0.76*proximity*exp(-dot(foot*vec2(5.0,2.4),foot));
+  }
   float aoc = ao * mix(1.0, cav, 0.8);
   // ---- direct sun
   float noise = ign(gl_FragCoord.xy), NdL = dot(N, uSunDir), sh = 0.0;
@@ -466,7 +498,7 @@ void main(){
     bLd = mix(mat3(uBody) * bLd, vec3(0.0, 0.18, 0.0), outside);
   }
   float dk = max(0.15, 1.0 + 2.4 * dot(N - Ng, bLd));
-  vec3 irr = mix(vec3(0.010, 0.012, 0.016), bIrr * dk, uBounce);
+  vec3 irr = mix(vec3(0.018, 0.032, 0.058), bIrr * dk, uBounce);
   col += diffC * irr * aoc;
 #ifndef PASS_PROBE
   // ---- indirect specular
@@ -600,7 +632,7 @@ void main(){
   gRig = vRig;
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(cameraPosition - vP); float NdV = max(dot(N, V), 0.0);
-  vec3 pb = vRig > 4.5 ? (uBodyI * vec4(vP, 1.0)).xyz : vP;   // dirt and scratches stay on the glass when the machine flies
+  vec3 pb = vRig > 8.5 ? (uBodyI * vec4(vP, 1.0)).xyz : vP;   // dirt and scratches stay on the glass when the machine flies
   vec2 mp = pb.xz + pb.y * 0.7;
   float dirt = sat(texture(uNoise, mp * 0.9).r * 0.5 + texture(uNoise, mp * 4.1).g * 0.25 - 0.22) * 0.30 + 0.16;   // an even film of dust, not blotches
   // years of blown sand: fine scratches in a few directions, thickest where the dirt is; they catch the light
@@ -626,14 +658,14 @@ in vec3 position; in vec4 aNrm; in vec2 uv; in vec4 aMT; in float aRig;
 uniform mat4 viewMatrix, projectionMatrix; uniform float uTime; out vec3 vN; out vec2 vUv; out float vBladeFade;
 ${WINGFN}
 void main(){ vec3 P = position, RN = aNrm.xyz;
-  vBladeFade = 0.0; if (aRig > 0.5 && aRig < 4.5) { int bi = int(aRig + 0.5) - 1; vBladeFade = smoothstep(1.3, 2.1, dot(position.xz - uWingH[bi].xz, uWingA[bi].xy)) * smoothstep(0.25, 0.62, uHover.w); }   // at speed the blade itself cannot be seen, only its blur
+  vBladeFade = 0.0; if (aRig > 0.5 && aRig < 8.5) { int bi = int(aRig + 0.5) - 1; vBladeFade = smoothstep(1.3, 2.1, dot(position.xz - uWingH[bi].xz, uWingA[bi].xy)) * smoothstep(0.25, 0.62, uHover.w); }   // at speed the blade itself cannot be seen, only its blur
 #ifndef SHADOW
 ${WIND}
 #endif
 ${RIGV}
   vN = mat3(viewMatrix) * RN; vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
 #ifdef SHADOW
-  if ((aRig > 0.5 && aRig < 4.5) || (aRig > 4.5 && uBodyCast < 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // the wings' shadow is wingSun()
+  if ((aRig > 0.5 && aRig < 8.5) || (aRig > 8.5 && uBodyCast < 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // the wings' shadow is wingSun()
 #endif
 }
 `;
@@ -1006,18 +1038,18 @@ void main(){ vec2 q = gl_PointCoord * 2.0 - 1.0; float a = max(0.0, 1.0 - dot(q,
 // turning column that climbs out through the opening; the rest is blasted flat across the disc as a rolling skirt.
 export const plumeVert = /* glsl */`
 precision highp float; precision highp sampler2DShadow;
-in vec3 position; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 uCam; uniform float uTime, uRotor; uniform vec2 uRes; uniform vec3 uSunDir, uSunE, uFlyer;
-uniform sampler2DShadow uShadow; uniform mat4 uShadowM; uniform vec4 uShadowP; uniform vec3 uWingH[4]; uniform vec3 uWingA[4];
+in vec3 position; uniform mat4 viewMatrix, projectionMatrix; uniform vec3 uCam; uniform float uTime, uRotor; uniform vec2 uRes; uniform vec3 uSunDir, uSunE, uFlyer; uniform mat4 uBody;
+uniform sampler2DShadow uShadow; uniform mat4 uShadowM; uniform vec4 uShadowP; uniform vec3 uWingH[8]; uniform vec3 uWingA[8];
 out vec4 vCol; out float vSeed;
 void main(){
   vec3 sd = position; float k = fract(sd.x * 91.7 + sd.z * 37.3), skirt = step(0.42, k), grit = 0.0;   // no loose grains: at any distance they read as speckle, not sand
   float YT = ${fl(H.Y_TOP)};
   // one plume from under each wing: a column of big soft puffs that climbs, widens and leans out along the blade
-  float j = floor(sd.x * 4.0), jh = fract(sin(j * 12.9898) * 43758.5453);
+  float j = floor(sd.x * 8.0), jh = fract(sin(j * 12.9898) * 43758.5453);
   // the low cloud: twenty-six mounds, each a burst of puffs that share one birth and roll outward together
-  float c = floor(fract(sd.x * 4.0) * 26.0), ch = fract(sin(c * 78.233) * 43758.5453), ch2 = fract(ch * 57.31);
-  float life = mix(15.0 + 9.0 * sd.z, 11.0 + 9.0 * ch2, skirt), t = fract(uTime / life + mix(fract(sd.x * 4.0) * 5.31 + sd.y * 3.17, ch * 7.0 + 0.05 * sd.y, skirt)), age = t * life;
-  float top = YT + 22.0 + 75.0 * sd.y * sd.y * (0.6 + 0.4 * jh);
+  float c = floor(fract(sd.x * 8.0) * 26.0), ch = fract(sin(c * 78.233) * 43758.5453), ch2 = fract(ch * 57.31);
+  float life = mix(15.0 + 9.0 * sd.z, 11.0 + 9.0 * ch2, skirt), t = fract(uTime / life + mix(fract(sd.x * 8.0) * 5.31 + sd.y * 3.17, ch * 7.0 + 0.05 * sd.y, skirt)), age = t * life;
+  float top = 4.0 + 16.0 * sd.y * sd.y * (0.6 + 0.4 * jh);
   float y = top * (1.0 - exp(-2.6 * t)) / 0.926 + 0.4;
   float r = 6.0 + 4.0 * jh + (9.0 + 9.0 * jh) * pow(t, 0.6);
   vec3 h3 = fract(sd.zxy * vec3(151.7, 93.1, 117.3) + sd.yzx * 71.9) - 0.5;
@@ -1026,10 +1058,12 @@ void main(){
   vec3 off = h3 * spread * vec3(1.0, 0.7, 1.0);
   // the skirt: a rolling sheet thrown flat across the disc and out over the steps
   float rs = 5.0 + ${fl(H.R_PAD * 1.15)} * (0.45 + 0.55 * ch2) * (1.0 - exp(-age * 0.22)), mr = 2.5 + (9.0 + 8.0 * ch) * pow(t, 0.6);
-  float ys = 1.0 + mr * 0.55 + (2.0 + 16.0 * ch * ch2) * t * t;
-  y = mix(y, ys, skirt); off = mix(off, h3 / 0.6 * mr * vec3(1.0, 0.6, 1.0), skirt);
+  float ys = 0.24 + mr * 0.12 + 2.4 * ch * t * t;
+  y = mix(y, ys, skirt); off = mix(off, h3 / 0.6 * mr * vec3(1.0, 0.19, 1.0), skirt);
   // every puff starts under a blade: the wing it belongs to, where along the span, and which side the stroke throws it
-  int wi = int(mod(mix(j, c, skirt) + 0.5, 4.0)); vec2 WH = uWingH[wi].xz, WA = uWingA[wi].xy; float WL = uWingA[wi].z;
+  int wi = int(mod(mix(j, c, skirt) + 0.5, 8.0));
+  vec2 WH = (uBody * vec4(uWingH[wi],1.0)).xz;
+  vec2 WA = normalize((mat3(uBody) * vec3(uWingA[wi].x,0.0,uWingA[wi].y)).xz); float WL = uWingA[wi].z;
   vec2 perp = vec2(-WA.y, WA.x) * (fract(ch * 13.7 + jh * 3.1 + sd.y * skirt * 0.0) > 0.5 ? 1.0 : -1.0);
   vec2 oc = WH + WA * (WL * (0.45 + 0.4 * jh) + (r - 6.0) * 0.8) + perp * (sd.z - 0.5) * 3.0;
   vec2 os = WH + WA * WL * (0.2 + 0.8 * fract(ch2 * 7.3)) + (perp * 0.8 + WA * 0.6) * (rs - 5.0) * 0.75;
@@ -1040,7 +1074,11 @@ void main(){
   float lim = mix(400.0, ${fl(H.R_OC * 0.84)}, smoothstep(YT * 0.35, YT * 0.8, w.y)) + max(w.y - YT - 4.0, 0.0) * 0.5, l = length(w.xz);
   if (l > lim) w.xz *= lim / l;
   w.x += max(w.y - YT, 0.0) * 0.32; w.z -= max(w.y - YT, 0.0) * 0.12;
-  w.y = max(w.y, 0.15);
+  // Downwash rolls out along the pad, lifts, then shears downwind.
+  float curl = age * 1.36 + jh * 6.28;
+  w.xz += WA * cos(curl) * (0.6 + t) + vec2(0.58,0.23) * age;
+  w.y = max(0.08, w.y + sin(curl) * (0.25 + t));
+
   vec4 v = viewMatrix * vec4(w, 1.0); float d = -v.z;
   gl_Position = projectionMatrix * v;
   // sunlight taken over the whole puff and its neighbours, not at one point, so a cloud crossing the edge of the beam dims gradually
@@ -1059,9 +1097,9 @@ void main(){
   // lit like a cloud of sand: the sunward side of each plume bright, its far side and core in its own shade
   float self = 0.50 + 0.50 * smoothstep(-0.5, 0.45, dot(normalize(h3 + 1e-4), uSunDir)) * (0.7 + 0.3 * fract(k * 53.0));
   vec3 rad = uSunE * (sh * ph * self * 0.17 + 0.016) * vec3(1.0, 0.92, 0.78);
-  float al = mix(0.10, 0.5, grit) * mix(0.42 - 0.2 * smoothstep(YT * 0.5, YT + 40.0, w.y), 0.62, skirt) * fade * uRotor * uRotor;
+  float al = mix(0.067, 0.5, grit) * mix(0.42 - 0.2 * smoothstep(YT * 0.5, YT + 40.0, w.y), 0.62, skirt) * fade * uRotor * uRotor;
   al *= mix(0.5, 1.0, sh);                                                     // out of the sun it is only a thin veil
-  al *= smoothstep(5.0, 13.0, length((w - uFlyer - vec3(0.0, 2.0, 0.0)) * vec3(1.0, 1.6, 1.0)));   // the wash keeps the air round the machine itself clear
+  al *= smoothstep(5.0, 13.0, length((w - (uBody * vec4(uFlyer,1.0)).xyz - vec3(0.0, 2.0, 0.0)) * vec3(1.0, 1.6, 1.0)));   // the wash keeps the air round the machine itself clear
   vCol = vec4(rad, al);
   vSeed = k * 40.0;
   if (uRotor < 0.003 || d < 0.1) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -1080,7 +1118,7 @@ precision highp float; in vec3 position; uniform mat4 viewMatrix, projectionMatr
 ${WINGFN}
 void main(){ int i = int(position.z + 0.5); vUV = position.xy;
   float a = stroke(i, uHover.x + (position.y - 0.5) * uHover.w), t = mix(1.85, uWingA[i].z, position.x);
-  vec2 d = uWingA[i].xy; vec3 p = uWingH[i] + rotateBlade(vec3(d.x * t, -0.023 * t, d.y * t), d, a);
+  vec2 d = uWingA[i].xy; vec3 p = uWingH[i] + rotateBlade(vec3(d.x * t, -0.008 * t - 0.009 * t * position.x, d.y * t), d, a);
   p = (uBody * vec4(p, 1.0)).xyz;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }
 `;
