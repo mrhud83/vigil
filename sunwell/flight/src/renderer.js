@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=21';
+import * as S from './shaders.js?v=22';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
@@ -76,8 +76,8 @@ function shoeBeds(geo) {
     for(let j=0;j<=nz;j++) for(let i=0;i<=nx;i++) {
       const x=(i/nx-.5)*2, z=(j/nz-.5)*2.7;
       const X=ca*(bed.x+x)+sa*(bed.z+z)-3.2, Z=ca*(bed.z+z)-sa*(bed.x+x)+1.4;
-      const wind=.8*x-.6*z, grain=Math.sin(21*x+9*z+seed)*Math.cos(17*z+seed);
-      const r=Math.hypot(x/.315,z/.61)+.047*grain+.035*Math.sin(34*x-17*z);
+      const wind=.8*x-.6*z, grain=Math.sin(8*x+4*z+seed)*Math.cos(7*z+seed);
+      const r=Math.hypot(x/.315,z/.61)+.028*grain+.014*Math.sin(12*x-7*z);
       const lip=Math.exp(-(((r-1.13)/.33)**2))*(.011+.004*Math.sin(7*x+seed)+.004*grain);
       const drift=.017*Math.exp(-(((wind-.42)/.29)**2)-((.6*x+.8*z)/.65)**2);
       const bank=(lip+drift+.0018*(1+grain))*THREE.MathUtils.smoothstep(r,.62,1.02);
@@ -120,7 +120,7 @@ function stepEdges(geo) {
     const profile=[];
     for(let j=0;j<count;j++){
       const a=tau*j/count,chip=.002+random()**5*.005;
-      const drift=Math.max(0,.34+.34*Math.sin(17*a+k)+.27*Math.sin(39*a+4*k)+.19*Math.sin(87*a)+random()*.18);
+      const drift=Math.max(0,.39+.29*Math.sin(13*a+k)+.22*Math.sin(27*a+4*k)+.10*Math.sin(47*a));
       profile.push({chip,drift});
     }
     for(const wall of [true,false]){

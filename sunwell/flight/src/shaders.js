@@ -325,7 +325,7 @@ void main(){
   bool padLike=!mdl && (layer==${MAT.PAD} || (layer==${MAT.SAND} && rxz<45. && vP.y<2.5));
   bool bed=!mdl && vRig<.5 && Ng.y>.55 && vP.y<2.5 && (padLike || layer==${MAT.FLOOR} || layer==${MAT.SAND});
   vec2 ground=vP.xz, dx=dFdx(ground), dy=dFdy(ground);
-  if (bed) jt=0.; // continuous stone across the disc, treads and outer floor
+  if (bed) jt=0.; // use the monumental slab layout below instead of the small ring joints
   if (jt > 0.5) {
     vec4 jb; vec3 Tu, Tv; float hw = 0.008;
     if (abs(Ng.y) > 0.5) { jb = ringsAt(vP.xz, jt > 2.5 ? vec2(4.4, 4.4) : jt > 1.5 ? vec2(3.1, 3.1) : vec2(3.2, 3.2)); Tu = tan_; Tv = rad;
@@ -461,26 +461,52 @@ void main(){
     vec3 aggregate=chip.rgb/${v3(MATS[MAT.BLOCK].albedo)};
     albedo*=mix(vec3(1.),clamp(aggregate,vec3(.36),vec3(1.62)),.99*fine);
     albedo*=1.-.6*cavity;
-    // Sparse pockets of powder in sheltered recesses. Warped world-space
-    // noise breaks up the boundaries without laying stripes across the floor.
-    vec2 field=ground+1.57*(m1.rg-.5)+.22*(m2.ga-.5);
-    vec4 pocket=texture(uNoise,field*.064+vec2(.53,.12));
+    // Long staggered courses, centred on the parked craft. Cut the stone
+    // in metres, independently of the scan coordinates and sand deposits.
+    vec2 axis=vec2(.88736,.46107), across=vec2(-axis.y,axis.x);
+    mat2 frame=mat2(axis,across);
+    vec2 local=transpose(frame)*(ground-vec2(-3.2,1.4));
+    float row=floor(local.y/7.4+.5);
+    float span=12.4+3.6*hash12(vec2(row,9.75));
+    float stagger=mod(row,2.)*.5+.23*(hash12(vec2(row,2.73))-hash12(vec2(0.,2.73)));
+    vec2 size=vec2(span,7.4);
+    vec2 cell=local/size+vec2(stagger,0.)+.5;
+    vec2 id=floor(cell), rel=fract(cell)-.5;
+    vec2 edge=(.5-abs(rel))*size;
+    vec2 footprint=max(vec2(.0005),abs(transpose(frame)*dx)+abs(transpose(frame)*dy));
+    float halfGap=.012+.005*m3.r+.003*(1.-relief.a);
+    vec2 aa=footprint*.5;
+    vec2 cut=clamp((halfGap+aa-edge)/footprint,0.,1.)-clamp((aa-halfGap-edge)/footprint,0.,1.);
+    cut*=1.-smoothstep(vec2(.09),vec2(.55),footprint);
+    float joint=max(cut.x,cut.y);
+    float gap=min(edge.x,edge.y);
+    vec2 bevel=(1.-smoothstep(vec2(halfGap),vec2(halfGap+.032),edge))
+              *sign(rel)*(1.-cut)*(.034/(footprint+.034));
+    float stoneTone=hash12(id+5.37)-.5;
+    albedo*=1.+.155*stoneTone;
+    float edgeFade=1.-smoothstep(.07,.44,edge.x<edge.y?footprint.x:footprint.y);
+    albedo*=1.-.61*joint-.105*exp(-gap*13.)*edgeFade;
+    // Broad feathered deposits, with light dust caught in sheltered joints.
+    vec2 field=ground+1.12*(m1.rg-.5)+.085*(m2.ga-.5);
+    vec4 pocket=textureLod(uNoise,field*.057+vec2(.53,.12),2.4);
     vec4 fleck=texture(uNoise,ground*2.91+.2*m3.ba);
     float back=min(abs(rxz-43.5),min(abs(rxz-45.15),abs(rxz-46.8)));
     float bank=exp(-back*8.)*step(.06,-vP.y);
     float level=rxz<43.5?0.:(rxz<45.15?-.225:(rxz<46.8?-.45:-.675));
     float rise=smoothstep(.005,.084,vP.y-level);
-    float cover=.47*pocket.b+.25*m2.g+.17*m3.a+.11*m1.r
-                +.15*cavity+.055*(fleck.r-.5)*near+.10*bank;
-    sand=max(.62*smoothstep(.705,.89,cover),rise*(.24+.36*pocket.r));
-    sand=max(sand,.38*gustS);
-    vec3 powder=vec3(.50,.41,.286)*(.88+.16*m3.r+.09*fleck.a);
+    float cover=.59*pocket.b+.24*m1.r+.17*pocket.g+.07*bank;
+    float settle=edgeFade*exp(-gap*5.)*smoothstep(.43,.78,pocket.a);
+    sand=max(.72*smoothstep(.703,.91,cover),rise*(.52+.29*pocket.r));
+    sand=max(sand,max(.39*settle,.38*gustS));
+    vec3 powder=vec3(.50,.41,.286)*(.97+.055*pocket.r+.013*fleck.a);
     albedo*=1.+near*(.18*(fleck.g-.5)-.30*smoothstep(.71,.93,fleck.r*.65+fleck.b*.35));
     albedo=mix(albedo,powder*vTint,sand)*(1.-.17*bank);
     rough=mix(clamp(.67*ar.a+.26*chip.a+.045*(m2.r-.5),.54,.92),.95,sand);
     cav=mix(nh.a*(1.-.64*pore*fine),.99,sand);
     vec2 slope=2.86*(nh.xy-.5)+2.25*fine*(relief.xy-.5);
-    slope=mix(slope,.105*(fleck.rg-.5),sand);
+    slope+=frame*bevel*.42*edgeFade;
+    slope=mix(slope,.026*(fleck.rg-.5),smoothstep(0.,.67,sand));
+    cav*=1.-.36*joint*(1.-sand);
     N=normalize(Ng+vec3(slope.x,0.,slope.y));
     if(padLike && rxz<12.){
       // Footprints stay behind on takeoff. Their compressed centres are
