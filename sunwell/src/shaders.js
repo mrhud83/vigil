@@ -321,10 +321,13 @@ void main(){
   // ---- masonry: every block and slab is its own piece (own stretch of the photograph, own tone), with a real joint between
   float jt = uJoint[layer], jm = 0.0, jtone = 0.5, jdist = 1.0; vec3 jtilt = vec3(0.0); vec2 jid = vec2(0.0), joff = vec2(0.0);
   float rxz = length(vP.xz); vec3 rad = vec3(vP.x, 0.0, vP.z) / max(rxz, 1e-3), tan_ = vec3(-rad.z, 0.0, rad.x);
-  bool riser=layer==${MAT.ROCK} && vP.y<.01 && rxz>43.4 && rxz<46.91;
+  bool riser=layer==${MAT.PAD} && abs(Ng.y)<.5 && rxz>43.4 && rxz<46.91;
   bool padLike=!mdl && (layer==${MAT.PAD} || (layer==${MAT.SAND} && rxz<45. && vP.y<2.5));
-  bool bed=!mdl && vRig<.5 && Ng.y>.55 && vP.y<2.5 && (padLike || layer==${MAT.FLOOR} || layer==${MAT.SAND});
+  bool bed=!mdl && vRig<.5 && (riser || Ng.y>.55) && vP.y<2.5 && (padLike || layer==${MAT.FLOOR} || layer==${MAT.SAND});
   vec2 ground=vP.xz, dx=dFdx(ground), dy=dFdy(ground);
+  // Unroll the steps for the grain only. Slab boundaries stay vertical.
+  vec2 stoneUV=ground-rad.xz*min(0.,vP.y);
+  vec2 sx=dFdx(stoneUV), sy=dFdy(stoneUV);
   if (bed) jt=0.; // use the monumental slab layout below instead of the small ring joints
   if (jt > 0.5) {
     vec4 jb; vec3 Tu, Tv; float hw = 0.008;
@@ -368,6 +371,7 @@ void main(){
     materialN = mat3(uBodyI) * Ng;
   }
   vec2 mp = abs(materialN.y) > 0.5 ? materialP.xz : (abs(materialN.x) > 0.5 ? materialP.zy : materialP.xy);
+  if(bed) mp=stoneUV;
   vec4 m1 = texture(uNoise, mp * 0.021), m2 = texture(uNoise, mp * 0.137 + 0.31), m3 = texture(uNoise, mp * 0.61 + 0.7);
   if (mdl) {
     // scanned model: its own photographed albedo / normal / roughness / AO; the scan already carries its tiling-free detail
@@ -378,11 +382,10 @@ void main(){
   } else if(bed){
     // Collar stone matched to the drum colour. Keep the metre-scale variations continuous
     // across meshes, including the buried edges of the raised drifts.
-    vec2 strata=ground+.56*(m2.ga-.5)+.093*(m3.rb-.5);
-    stoneScan(strata*.39,dx*.39,dy*.39,${fl(MAT.CAST)},ar,nh);
+    stoneScan(stoneUV*.43,sx*.43,sy*.43,${fl(MAT.CAST)},ar,nh);
     vec3 mean=${v3(MATS[MAT.WALL].albedo)};
-    ar.rgb=max(mean*.28,mean+1.55*(ar.rgb-${v3(MATS[MAT.CAST].albedo)}));
-    ar.rgb*=.80+.25*m1.b+.15*m2.r;
+    ar.rgb=mean+.52*(ar.rgb-${v3(MATS[MAT.CAST].albedo)});
+    ar.rgb*=.88+.14*m1.b+.10*m2.r;
   } else {
     ar = textureGrad(uTexA, vec3(uv, fl), gx, gy); nh = textureGrad(uTexN, vec3(uv, fl), gx, gy);
     // ---- break up the tiling: a much larger copy of the same layer drifts the value, world noise drifts the tone
@@ -451,16 +454,10 @@ void main(){
   // ---- blown sand: lies in the joints, in the hollows of the surface, in long tongues downwind, banked at steps and walls
   float sand = 0.0; int wi = -1; float wet = 0.0;
   if(bed){
-    // Pick up the finer aggregate from the piers. Both scans contribute
-    // aligned colour, surface slopes, cavity and roughness at different scales.
-    vec4 chip,relief;
-    stoneScan(ground*1.22+.093*m3.gb+vec2(4.82,-9.6),dx*1.22,dy*1.22,${fl(MAT.BLOCK)},chip,relief);
-    float fine=1.-smoothstep(3.,17.,dist);
-    float pore=clamp(1.-relief.a,0.,1.);
-    float cavity=clamp(1.-nh.a+.65*pore,0.,1.);
-    vec3 aggregate=chip.rgb/${v3(MATS[MAT.BLOCK].albedo)};
-    albedo*=mix(vec3(1.),clamp(aggregate,vec3(.36),vec3(1.62)),.99*fine);
-    albedo*=1.-.6*cavity;
+    // Honed stone. Only fine, nondirectional mineral grain perturbs the normal.
+    vec4 fleck=texture(uNoise,stoneUV*2.91+.2*m3.ba);
+    float pore=smoothstep(.72,.95,fleck.r*.65+fleck.a*.35)*near;
+    albedo*=1.-.26*pore+.128*(m3.g-.5);
     // Long staggered courses, centred on the parked craft. Cut the stone
     // in metres, independently of the scan coordinates and sand deposits.
     vec2 axis=vec2(.88736,.46107), across=vec2(-axis.y,axis.x);
@@ -474,40 +471,38 @@ void main(){
     vec2 id=floor(cell), rel=fract(cell)-.5;
     vec2 edge=(.5-abs(rel))*size;
     vec2 footprint=max(vec2(.0005),abs(transpose(frame)*dx)+abs(transpose(frame)*dy));
-    float halfGap=.012+.005*m3.r+.003*(1.-relief.a);
+    float halfGap=.006;
     vec2 aa=footprint*.5;
     vec2 cut=clamp((halfGap+aa-edge)/footprint,0.,1.)-clamp((aa-halfGap-edge)/footprint,0.,1.);
     cut*=1.-smoothstep(vec2(.09),vec2(.55),footprint);
     float joint=max(cut.x,cut.y);
     float gap=min(edge.x,edge.y);
-    vec2 bevel=(1.-smoothstep(vec2(halfGap),vec2(halfGap+.032),edge))
-              *sign(rel)*(1.-cut)*(.034/(footprint+.034));
     float stoneTone=hash12(id+5.37)-.5;
     albedo*=1.+.155*stoneTone;
     float edgeFade=1.-smoothstep(.07,.44,edge.x<edge.y?footprint.x:footprint.y);
-    albedo*=1.-.61*joint-.105*exp(-gap*13.)*edgeFade;
+    albedo*=1.-.37*joint;
     // Broad feathered deposits, with light dust caught in sheltered joints.
     vec2 field=ground+1.12*(m1.rg-.5)+.085*(m2.ga-.5);
     vec4 pocket=textureLod(uNoise,field*.057+vec2(.53,.12),2.4);
-    vec4 fleck=texture(uNoise,ground*2.91+.2*m3.ba);
+
     float back=min(abs(rxz-43.5),min(abs(rxz-45.15),abs(rxz-46.8)));
     float bank=exp(-back*8.)*step(.06,-vP.y);
     float level=rxz<43.5?0.:(rxz<45.15?-.225:(rxz<46.8?-.45:-.675));
-    float rise=smoothstep(.005,.084,vP.y-level);
+    float rise=riser?0.:smoothstep(.005,.084,vP.y-level);
     float cover=.59*pocket.b+.24*m1.r+.17*pocket.g+.07*bank;
     float settle=edgeFade*exp(-gap*5.)*smoothstep(.43,.78,pocket.a);
     sand=max(.72*smoothstep(.703,.91,cover),rise*(.52+.29*pocket.r));
-    sand=max(sand,max(.39*settle,.38*gustS));
+    sand=max(sand,max(.055*settle,.38*gustS));
+    sand*=upf;
     vec3 powder=vec3(.50,.41,.286)*(.97+.055*pocket.r+.013*fleck.a);
-    albedo*=1.+near*(.18*(fleck.g-.5)-.30*smoothstep(.71,.93,fleck.r*.65+fleck.b*.35));
-    albedo=mix(albedo,powder*vTint,sand)*(1.-.17*bank);
-    rough=mix(clamp(.67*ar.a+.26*chip.a+.045*(m2.r-.5),.54,.92),.95,sand);
-    cav=mix(nh.a*(1.-.64*pore*fine),.99,sand);
-    vec2 slope=2.86*(nh.xy-.5)+2.25*fine*(relief.xy-.5);
-    slope+=frame*bevel*.42*edgeFade;
-    slope=mix(slope,.026*(fleck.rg-.5),smoothstep(0.,.67,sand));
-    cav*=1.-.36*joint*(1.-sand);
-    N=normalize(Ng+vec3(slope.x,0.,slope.y));
+    albedo*=1.+near*.135*(fleck.g-.5);
+    albedo=mix(albedo,powder*vTint,sand);
+    rough=mix(.73+.09*(ar.a-.75)+.04*stoneTone,.93,sand);
+    cav=mix(1.-.23*pore,.99,sand);
+    vec2 slope=(fleck.rg-.5)*.036*near*(1.-sand);
+    vec3 bump=riser ? tan_*dot(slope,tan_.xz)-vec3(0.,dot(slope,rad.xz),0.) : vec3(slope.x,0.,slope.y);
+    vec3 baseN=layer==${MAT.SAND}?normalize(mix(Ng,vec3(0.,1.,0.),.72)):Ng;
+    N=normalize(baseN+bump);
     if(padLike && rxz<12.){
       // Footprints stay behind on takeoff. Their compressed centres are
       // darker than the fresh, loose grains thrown up along the edges.
@@ -536,25 +531,12 @@ void main(){
     }
   }
   N = normalize(mix(N, Ng, max(gustS, gustR * 0.6) * 0.75));   // moving sand hides the grain under it
-  // Hone the sandstone at the lip. Keep the vertical grain separate from the
-  // sand on the treads and avoid parallax stretching across the roundover.
-  float stepFill=0.;
+  // The face shares the tread finish. Only the indirect illumination
+  // falls off near its foot, where less of the hall is visible.
+  float stepFill=1.06;
   if(riser){
-    float stepTop=rxz<44.3?0.:(rxz<46.?-.225:-.45);
-    float drop=max(0.,stepTop-vP.y);
-    float bevel=1.-smoothstep(.002,.037,drop);
-    // Fold the drum material over the rounded edge without an angular UV seam.
-    vec2 st=(vP.xz+rad.xz*drop)*.32;
-    vec4 rock,face;
-    stoneScan(st,dFdx(st),dFdy(st),${fl(MAT.WALL)},rock,face);
-    vec2 grain=face.rg-.5;
-    float toe=smoothstep(.11,.23,drop+.031*(m3.g-.5));
-    float powder=.24*toe*smoothstep(.49,.85,m2.g);
-    albedo=mix(rock.rgb,vec3(.50,.41,.286),powder)*vTint*(.91+.18*m3.r);
-    cav=face.a*(1.-.18*toe);
-    N=normalize(Ng+2.4*(tan_*dot(grain,tan_.xz)-vec3(0.,dot(grain,rad.xz),0.)));
-    rough=rock.a;
-    stepFill=(.96+.14*bevel-.35*toe)*(.92+.08*m1.r);
+    float topY=rxz<44.3?0.:(rxz<46.?-.225:-.45);
+    stepFill-=.21*smoothstep(.13,.225,topY-vP.y);
   }
   // Recessed joints trap oxide. Exposed bevels polish with wear.
   if (vRig > 8.5 && (layer == ${MAT.HULL} || layer == ${MAT.MACH})) {
