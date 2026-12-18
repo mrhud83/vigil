@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=15';
+import * as S from './shaders.js?v=16';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
@@ -334,7 +334,8 @@ export class Pipeline {
     const old = this.mats; if (old) for (const k in old) for (const p in old[k]) old[k][p].dispose();
     const blend = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
     const mul = { ...blend, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
-    const glass = { transparent: true, depthWrite: false, side: THREE.DoubleSide, premultipliedAlpha: true, blending: THREE.NormalBlending };
+    // Mirror-coated canopy. Keep the same depth in the scene, fog and TAA.
+    const glass = { side: THREE.DoubleSide, depthWrite: true, blending: THREE.NoBlending };
     this.mats = {
       opaque: {
         main: this._mat(S.worldVert, S.worldFrag, { PASS_MAIN: 1, ...sh }),
@@ -360,7 +361,11 @@ export class Pipeline {
         refl: this._mat(S.worldVert, S.decalFrag, { PASS_REFL: 1, DECAL: 1 }, { ...blend, side: THREE.BackSide }),
         probe: this._mat(S.worldVert, S.decalFrag, { PASS_PROBE: 1, DECAL: 1 }, blend),
       },
-      glass: { main: this._mat(S.worldVert, S.glassFrag, { PASS_MAIN: 1 }, glass) },
+      glass: {
+        main: this._mat(S.worldVert, S.glassFrag, { PASS_MAIN: 1 }, glass),
+        pre: this._mat(S.preVert, S.preFrag, {}, glass),
+        refl: this._mat(S.worldVert, S.glassFrag, { PASS_REFL: 1 }, glass),
+      },
     };
     if (!this.skyMat) this.skyMat = this._mat(S.skyVert, S.skyFrag, {}, { depthWrite: false, depthFunc: THREE.LessEqualDepth, side: THREE.DoubleSide }, this.skyU);
     const U = this.U, u = (v) => ({ value: v }), fs = (frag, uni, def = {}, extra = {}) => this._mat(S.fsVert, frag, def, { depthTest: false, depthWrite: false, ...extra }, uni);
