@@ -664,7 +664,7 @@ void main(){
   vec3 sky=mix(vec3(1.68,1.48,1.20),vec3(.63,.78,.92),sqrt(max(R.y,0.0)));
   sky*=0.44+0.082*uSunE.g;
   vec3 reflected=mix(room,sky,visible);
-  float F=.057+.943*pow(1.0-nv,5.0);
+  float F=.081+.919*pow(1.0-nv,5.0);
   // Only the six planar panes have a rectangular UV perimeter.
   vec2 margin=min(vUv,1.0-vUv);
   float edge=min(margin.x,margin.y);
@@ -676,8 +676,10 @@ void main(){
   float sun=max(dot(N,uSunDir),0.0)*sunShadow(vP,N,ign(gl_FragCoord.xy));
   vec3 glint=min(vec3(16.0),specGGX(N,V,uSunDir,.115,vec3(.046))*uSunE*sun);
   vec3 sealRGB=vec3(.008,.009,.010)+.004*uSunE*sun;
-  vec3 radiance=reflected*vec3(.80,.92,1.0)*F+glint+powder*vec3(.44,.31,.18)*(.3+sun*uSunE/PI);
-  float transmittance=exp(-.54/max(.64,nv))*(1.0-F)*(1.0-powder);
+  // Bronze laminate catches a warmer secondary reflection at oblique angles.
+  vec3 laminate=mix(vec3(1.0,.78,.54),vec3(.96,.94,.89),F);
+  vec3 radiance=(reflected*laminate+vec3(.085,.052,.028))*F+glint+powder*vec3(.44,.31,.18)*(.3+sun*uSunE/PI);
+  float transmittance=exp(-.82/max(.57,nv))*(1.0-F)*(1.0-powder);
   outColor=vec4(mix(radiance,sealRGB,seal),1.0-transmittance*(1.0-seal));
 }
 `;

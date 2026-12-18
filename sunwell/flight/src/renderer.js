@@ -3,16 +3,60 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=9';
+import * as S from './shaders.js?v=10';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
-import { Builder } from '../world/kit.js';
+import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
 import { makeLib } from '../world/lib.js';
-import { thopter } from '../world/thopter.js?v=8';
+import { thopter } from '../world/thopter.js?v=10';
 
 const HF = THREE.HalfFloatType;
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: HF, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+
+// The hull and the hall share a single baked index buffer. Retire only
+// the old canopy trim, identified by its material, paint and local station.
+function replaceCockpit(geo) {
+  const {position,aMT}=geo.attributes, ix=geo.index.array;
+  const co=Math.cos(-2.05), si=Math.sin(-2.05);
+  // Pull the dashboard hood inside the narrower front glazing.
+  for(let i=0;i<position.count;i++){
+    if(aMT.getX(i)!==MAT.BLACK || aMT.getY(i)!==210) continue;
+    const x=position.getX(i)+3.2,z=position.getZ(i)-1.4;
+    const station=si*x+co*z;
+    if(station<3.24 || station>3.86) continue;
+    const lateral=(co*x-si*z)*.68;
+    position.setX(i,co*lateral+si*station-3.2);
+    position.setZ(i,co*station-si*lateral+1.4);
+  }
+  for(let i=0;i<ix.length;i+=3){
+    const v=ix[i], mat=aMT.getX(v), t=aMT.getY(v);
+    const hoop=mat===MAT.MACH && t===117;
+    if(!hoop && !(mat===MAT.HULL && t===138 && aMT.getZ(v)===132 && aMT.getW(v)===117)
+      && !(mat===MAT.BLACK && t===105)) continue;
+    const z=si*(position.getX(v)+3.2)+co*(position.getZ(v)-1.4);
+    if(z>(hoop?4.54:.87)) ix[i+1]=ix[i+2]=v;
+  }
+  const b=new Builder();
+  thopter(b,{MAT,GROUP,FLAG,rng,V},{canopyOnly:true});
+  const groups=b.finalize(4);
+  return [GROUP.OPAQUE,GROUP.GLASS].map(id=>{
+    const m=groups[id], n=m.mat.length, g=new THREE.BufferGeometry();
+    const mt=new Uint8Array(4*n), nr=new Float32Array(4*n), light=new Float32Array(4*n);
+    for(let i=0;i<n;i++){
+      mt[4*i]=m.mat[i];mt.set(m.tint.subarray(i*3,i*3+3),i*4+1);
+      nr.set(m.nrm.subarray(i*3,i*3+3),i*4);
+      const k=.54+.23*m.nrm[i*3+1];
+      light.set([k,.79*k,.55*k,0],4*i);
+    }
+    for(const [name,array,size] of [['position',m.pos,3],['aNrm',nr,4],['uv',m.uv,2],
+      ['aLight',light,4],['aMT',mt,4],['aLdir',new Float32Array(n*4),4],
+      ['aLM',new Float32Array(n*2).fill(-1),2],['aRig',new Float32Array(n).fill(9),1]])
+      g.setAttribute(name,new THREE.BufferAttribute(array,size));
+    g.setIndex(new THREE.BufferAttribute(m.idx,1));
+    return g;
+  });
+}
 
 // Replace the baked piles with one continuous bed per shoe. The compressed
 // centre stays on the pad when the undercarriage lifts.
@@ -152,8 +196,9 @@ export class Pipeline {
     this._buildMaterials();
     // one mesh per (group, zone): shared buffers, its own draw range, bounds and reflection probe
     this.meshes = []; this.zoneProbe = meta.zones.map(() => null);
+    const cockpit=replaceCockpit(world.groups.opaque);
     const order = { opaque: 0, cutout: 1, decal: 10, decalB: 11, glass: 20 };
-    for (const key of ['opaque', 'cutout', 'decal', 'decalB', 'glass']) {
+    for (const key of ['opaque', 'cutout', 'decal', 'decalB']) {
       const geo = world.groups[key === 'decalB' ? 'decal' : key]; if (!geo) continue; const pos = geo.attributes.position.array, idx = geo.index.array;
       for (const rg of geo.userData.ranges) {
         const g = new THREE.BufferGeometry(); for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]); g.setIndex(geo.index); g.setDrawRange(rg.start, rg.count);
@@ -165,6 +210,12 @@ export class Pipeline {
         this.scene.add(m); this.meshes.push(m);
       }
     }
+    cockpit.forEach((g,i)=>{
+      const key=i?'glass':'opaque', m=new THREE.Mesh(g,this.mats[key].main);
+      m.userData={key,zone:0}; m.onBeforeRender=this.meshes[0].onBeforeRender;
+      m.frustumCulled=false; m.renderOrder=order[key];
+      this.scene.add(m); this.meshes.push(m);
+    });
     const beds=shoeBeds(world.groups.opaque);
     if (beds) {
       const m=new THREE.Mesh(beds,this.mats.opaque.main);

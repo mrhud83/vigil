@@ -53,6 +53,64 @@ export function thopter(b, lib, opt = {}) {
   };
   const SEC = ST.map(sec), NS = ST.length;
 
+  // Runtime replacement for the original baked cockpit. Shared rails run
+  // straight through the windscreen break and the lower cheek glazing.
+  if (opt.canopyOnly) {
+    const skin=(q,dir)=>{
+      if(V.dot(nrmOf(q),dir)<0) q=[q[0],q[3],q[2],q[1]];
+      b.quad(...q);
+    };
+    const pane=(q,dir,width)=>{
+      if(V.dot(nrmOf(q),dir)<0) q=[q[0],q[3],q[2],q[1]];
+      const N=nrmOf(q);
+      // Offset each edge by a physical distance, including at acute corners.
+      const inner=(d,h)=>q.map((p,i)=>{
+        const u=V.norm(V.sub(q[(i+3)%4],p)), v=V.norm(V.sub(q[(i+1)%4],p));
+        return off(V.add(p,V.mul(V.add(u,v),d/Math.max(.32,1+V.dot(u,v)))),N,h);
+      });
+      let last=q;
+      for(const [d,h,mat,tone] of [[.008,.009,MAT.HULL,1.36],[width,.009,MAT.HULL,1.13],
+          [width+.007,-.003,MAT.MACH,1.3],[width+.021,-.009,MAT.BLACK,.75]]){
+        const ring=inner(d,h);
+        b.mat(mat).tint(tone);
+        for(let i=0;i<4;i++){const j=(i+1)%4; b.quad(last[i],last[j],ring[j],ring[i]);}
+        last=ring;
+      }
+      b.group(GROUP.GLASS).mat(0).tint(1,.96,.88).flags(FLAG.NOCAST);
+      b.quad(...last,[[0,0],[1,0],[1,1],[0,1]],last.map(()=>N));
+      b.group(GROUP.OPAQUE).flags(0);
+    };
+    const A=[0,2.33,4.96],B=[0,2.695,3.29],C=[0,3.15,1.19];
+    for(const s of [-1,1]){
+      const side=[s,0,0], up=[0,1,0], front=[0,0,1];
+      const P=[s*.435,2.24,4.96],R=[s*1.35,2.87,1.19],Q=lerp(P,R,(4.96-3.29)/(4.96-1.19));
+      const L=[s*.455,1.66,4.96],M=[s*1.48,1.56,1.9];
+      const edge=(i,j)=>s<0?mir(SEC[i][j]):SEC[i][j];
+      pane([A,P,Q,B],up,.032);
+      pane([B,Q,R,C],up,.032);
+      // One unbroken side light. A slim cant rail meets the two roof panes.
+      pane([P,R,M,L],side,.058);
+      b.mat(MAT.HULL).tint(1.04);
+      // Fair the glazing into the existing lower shell and rear hoop.
+      for(let i=0;i<9;i++){
+        const bottom=t=>t<=7?lerp(L,M,t/7):lerp(M,R,(t-7)/2);
+        skin([bottom(i),edge(i,6),edge(i+1,6),bottom(i+1)],side);
+      }
+      for(let j=0;j<6;j++){
+        const top=t=>t<3?lerp(C,R,t/3):R;
+        skin([top(j),edge(9,j),edge(9,j+1),top(j+1)],j<3?up:side);
+      }
+      const D=[0,1.58,4.96];
+      for(let j=6;j<9;j++) skin([lerp(L,D,(j-6)/3),edge(0,j),edge(0,j+1),lerp(L,D,(j-5)/3)], [0,-1,1]);
+      // Blunt trapezoid at the end of the prow, with a recessed central optic.
+      const outline=[A,P,L,D], bezel=[[0,2.22,5.015],[s*.33,2.155,5.015],[s*.32,1.755,5.015],[0,1.735,5.015]];
+      for(let j=0;j<3;j++) skin([outline[j],outline[j+1],bezel[j+1],bezel[j]],front);
+      b.mat(MAT.BLACK).tint(.9); skin(bezel,front);
+      b.mat(MAT.MACH).tint(.95);
+      b.boxC(s*.16,1.79,5.023,.318,.018,.018);
+    }
+    b.pop(); return;
+  }
   // ---- skin ---------------------------------------------------------------------------------------------------
   for (let i = 0; i < NS - 1; i++) {
     const A = SEC[i], B = SEC[i + 1], zm = (ST[i][0] + ST[i + 1][0]) / 2;       // A is forward of B
