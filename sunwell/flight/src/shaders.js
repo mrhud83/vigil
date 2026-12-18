@@ -752,7 +752,7 @@ void main(){
   vec3 pad=vP+rayLength*R;
   float inPad=below*(1.-smoothstep(40.,44.,length(pad.xz)));
   float indoors=1.-smoothstep(19.,38.,vP.y);
-  float blur=.009+.066*wear.y+.012*wear.w;
+  float blur=.023+.052*wear.y+.014*wear.w;
   vec3 room=probeSpec(vP,R,blur);
   vec3 floorColor=textureLod(uProbe,pad-uProbePos,sqrt(blur)*5.).rgb;
   vec2 solar=uSunDir.xz/max(.1,uSunDir.y);
@@ -763,23 +763,11 @@ void main(){
   room=mix(room,floorColor,inPad*indoors);
   vec3 sky=mix(vec3(1.68,1.48,1.20),vec3(.45,.67,.92),sqrt(max(R.y,0.0)));
   sky*=.68+.11*uSunE.g;
-  // Reconstruct the drum at the ray hit. The low-resolution cube loses the
-  // narrow lit reveals between bays, especially close to the reflected horizon.
-  vec2 lateral=normalize(R.xz+vec2(1e-6));
-  float proj=dot(vP.xz,lateral);
-  float reach=sqrt(max(0.,proj*proj+8100.-dot(vP.xz,vP.xz)))-proj;
-  vec3 wall=vP+R*reach/max(.001,length(R.xz));
-  float sector=atan(wall.z,wall.x)*(32./(2.*PI));
-  float rib=abs(fract(sector+.5)-.5);
-  float beam=1.-smoothstep(.023,.053,rib);
-  float lintel=1.-smoothstep(.24,1.12,abs(wall.y-13.8));
-  float bay=smoothstep(.1,.21,rib)*(1.-smoothstep(11.,13.8,wall.y));
-  float sunlit=max(0.,dot(-lateral,uSunDir.xz));
-  float horizon=exp(-abs(R.y-.025)*13.);
-  float drum=indoors*smoothstep(-.025,.013,R.y)*(1.-smoothstep(.25,.34,R.y));
-  vec3 bounce=vec3(.105,.15,.215)*(.55+.45*N.y)+vec3(.055,.065,.075)*uSunE*horizon;
-  vec3 reveal=vec3(.76,.68,.53)*(beam*.37+lintel*.64)*(.52+sunlit);
-  bounce=bounce*(1.-drum*bay*.69)+drum*reveal;
+  // Keep the captured hangar and a broad diffuse sky/sand gradient.
+  // No projected structural lines or bright stripes over the reflection.
+  float low=1.-smoothstep(.0,.32,abs(R.y+.05));
+  vec3 bounce=mix(vec3(.105,.15,.215)*(.55+.45*N.y),
+                  vec3(.029,.031,.035)*uSunE,low*.72);
   vec3 reflected=mix(room+bounce,sky,visible);
   float F=.75+.25*pow(1.-nv,3.2);
   float sun=max(dot(N,uSunDir),0.)*sunShadow(vP,N,.5);
@@ -1007,14 +995,14 @@ void main(){
 
 // temporal accumulation: reproject last frame's result through depth, clamp it to this frame's neighbourhood, blend
 export const taaFrag = /* glsl */`
-precision highp float; in vec2 vUv; uniform sampler2D uCur; uniform sampler2D uHist; uniform sampler2D uDepth; uniform mat4 uReproj; uniform vec2 uTexel; uniform float uBlend;
+precision highp float; in vec2 vUv; uniform highp sampler2D uCur; uniform highp sampler2D uHist; uniform highp sampler2D uDepth; uniform mat4 uReproj; uniform vec2 uTexel; uniform float uBlend;
 layout(location = 0) out vec4 outColor;
 vec3 tm(vec3 c){ return c / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722))); }
 vec3 itm(vec3 c){ return c / max(1.0 - dot(c, vec3(0.2126, 0.7152, 0.0722)), 1e-3); }
 void main(){
   vec3 c = tm(texture(uCur, vUv).rgb);
   // closest depth in a cross: keeps thin foreground edges attached to their own history
-  float d = texture(uDepth, vUv).r; vec2 best = vec2(0.0);
+  float centerDepth=texture(uDepth,vUv).r; float d = centerDepth; vec2 best = vec2(0.0);
   for (int i = 0; i < 4; i++) { vec2 o = (i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0)) * uTexel; float di = texture(uDepth, vUv + o).r; if (di < d) { d = di; best = o; } }
   vec4 p = uReproj * vec4((vUv + best) * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); vec2 old = p.xy / p.w * 0.5 + 0.5 - best;
   vec3 mn = c, mx = c, m1 = c, m2 = c * c;
@@ -1023,9 +1011,20 @@ void main(){
   mn = max(mn, m1 - sd * 1.35); mx = min(mx, m1 + sd * 1.35);
   float w = uBlend;
   if (p.w <= 0.0 || old.x < 0.0 || old.y < 0.0 || old.x > 1.0 || old.y > 1.0) w = 0.0;
-  vec3 h = clamp(tm(texture(uHist, old).rgb), mn, mx);
+  // Store inverse depth in the existing history alpha. Reject history from
+  // another surface when a wing, frame or leg uncovers the background.
+  vec4 history=texture(uHist,old);
+  vec4 centerClip=uReproj*vec4(vUv*2.-1.,centerDepth*2.-1.,1.);
+  float expected=max(0.,.5-.5*centerClip.z/max(centerClip.w,1.e-6));
+  float mismatch=abs(history.a-expected)/max(max(history.a,expected),.00005);
+  float motion=length((old-vUv)/uTexel);
+  vec3 raw=tm(history.rgb);
+  float delta=abs(dot(raw-c,vec3(.2126,.7152,.0722)));
+  float reject=max(smoothstep(.08,.38,mismatch),smoothstep(.07,.38,delta)*smoothstep(.25,2.,motion));
+  w*=1.-.90*reject;
+  vec3 h = clamp(raw, mn, mx);
   w *= 1.0 - smoothstep(0.0, 60.0, length((old - vUv) / uTexel)) * 0.35;
-  outColor = vec4(itm(mix(c, h, w)), 1.0);
+  outColor = vec4(itm(mix(c, h, w)),1.-centerDepth);
 }
 `;
 
@@ -1104,17 +1103,27 @@ void main(){
   float bend = 1.0 + uLens * 0.028 * (r2 + 0.31 * r2 * r2 - 0.968);     // slight barrel distortion, centre stays sharp
   vec2 st = 0.5 + 0.5 * p * bend;
   vec2 px = 1.0 / vec2(textureSize(uHDR, 0));
-  vec2 drift = p * r2 * r2 * min(0.0018, px.x * 0.95) * uLens;          // colour fringing only towards the corners
   vec3 c = texture(uHDR, st).rgb;
-  if (dot(uBlur, uBlur) > 1e-9) {
-    float j = rnd(gl_FragCoord.xy + fract(uTime) * 17.0) - 0.5; c = vec3(0.0);
-    for (int i = 0; i < 8; i++) c += texture(uHDR, st + uBlur * ((float(i) + 0.5 + j) / 8.0 - 0.5)).rgb;
-    c *= 0.125;
+  vec3 lft=texture(uHDR,st-vec2(px.x,0.)).rgb, rgt=texture(uHDR,st+vec2(px.x,0.)).rgb;
+  vec3 top=texture(uHDR,st+vec2(0.,px.y)).rgb, bot=texture(uHDR,st-vec2(0.,px.y)).rgb;
+  vec3 around=.25*(lft+rgt+top+bot);
+  vec3 lo=min(c,min(min(lft,rgt),min(top,bot)));
+  vec3 hi=max(c,max(max(lft,rgt),max(top,bot)));
+  float contrast=lum(hi-lo)/(.035+lum(hi));
+  float silhouette=smoothstep(.34,.8,contrast);
+  if (dot(uBlur,uBlur)>1e-9) {
+    // Symmetric shutter taps avoid random bright flecks on moving edges.
+    vec3 smearColor=vec3(0.);
+    for(int i=0;i<8;i++)smearColor+=texture(uHDR,st+uBlur*((float(i)+.5)/8.-.5)).rgb;
+    c=mix(c,smearColor*.125,1.-.8*silhouette);
+  }else{
+    // Sharpen low-contrast detail only, with no overshoot or channel separation.
+    c=clamp(c+(c-around)*uSharp*(1.-silhouette),lo,hi);
+    vec2 tangent=vec2(lum(bot-top),lum(rgt-lft));
+    tangent*=px*.64/max(length(tangent),.0001);
+    vec3 line=.5*(texture(uHDR,st+tangent).rgb+texture(uHDR,st-tangent).rgb);
+    c=mix(c,clamp(line,lo,hi),.41*silhouette);
   }
-  vec3 around = 0.25 * (texture(uHDR, st + vec2(px.x, 0.0)).rgb + texture(uHDR, st - vec2(px.x, 0.0)).rgb + texture(uHDR, st + vec2(0.0, px.y)).rgb + texture(uHDR, st - vec2(0.0, px.y)).rgb);
-  c.r = mix(c.r, texture(uHDR, st + drift).r, 0.67);
-  c.b = mix(c.b, texture(uHDR, st - drift).b, 0.72);
-  c += clamp((c - around) * uSharp, -c * 0.20, c * 0.29);
   vec4 smear = texture(uNoise, st * as * 0.48);
   // Let only the hottest light bleed a little farther into the red layer.
   vec3 glow = texture(uBloom, st).rgb;
@@ -1136,7 +1145,7 @@ void main(){
   c = film(max(c, vec3(0.0)));
   c = pow(c + vec3(0.00023, 0.00035, 0.00046), vec3(1.0 / 2.2));
   float noise = rnd(gl_FragCoord.xy + fract(uTime) * 61.0) - rnd(gl_FragCoord.yx - fract(uTime) * 37.0 + 14.0);
-  c += noise * 0.014 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
+  c += noise * 0.007 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
   // soft fall-off at the edge of the image circle and the rounded housing of a small body camera
   vec2 dq = abs(p * as) - as + 0.158 * min(1.0, asp);
   float edge = min(min(st.x, st.y), min(1.0 - st.x, 1.0 - st.y));

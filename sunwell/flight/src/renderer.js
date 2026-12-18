@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=18';
+import * as S from './shaders.js?v=19';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
@@ -275,7 +275,7 @@ export class Pipeline {
     }
     cockpit.forEach((g,i)=>{
       const key=i===1?'glass':'opaque', m=new THREE.Mesh(g,this.mats[key].main);
-      m.userData={key,zone:0}; m.onBeforeRender=this.meshes[0].onBeforeRender;
+      m.userData={key,zone:0,aircraft:true}; m.onBeforeRender=this.meshes[0].onBeforeRender;
       m.frustumCulled=false; m.renderOrder=order[key];
       this.scene.add(m); this.meshes.push(m);
     });
@@ -349,7 +349,7 @@ export class Pipeline {
           g.setAttribute('aLight', new THREE.Float16BufferAttribute(light, 4)); g.setAttribute('aLdir', new THREE.BufferAttribute(ldir, 4, true));
           g.setAttribute('aLM', new THREE.BufferAttribute(new Float32Array(n * 2).fill(-1), 2)); g.setAttribute('aRig', new THREE.BufferAttribute(new Float32Array(n).fill(i + 1), 1));
           g.setIndex(new THREE.BufferAttribute(new Uint32Array(mesh.idx), 1));
-          const m = new THREE.Mesh(g, this.mats.opaque.main); m.frustumCulled = false; m.renderOrder = 0; m.userData = { key: 'opaque', zone: 0 }; m.matrixAutoUpdate = false;
+          const m = new THREE.Mesh(g, this.mats.opaque.main); m.frustumCulled = false; m.renderOrder = 0; m.userData = { key: 'opaque', zone: 0, aircraft: true }; m.matrixAutoUpdate = false;
           m.onBeforeRender = this.meshes[0].onBeforeRender; this.scene.add(m); this.meshes.push(m);
         });
       });
@@ -469,7 +469,7 @@ export class Pipeline {
   }
 
   _pass(name) {
-    for (const m of this.meshes) { const mat = this.mats[m.userData.key][name]; m.visible = !!mat; if (mat) m.material = mat; }
+    for (const m of this.meshes) { const mat = this.mats[m.userData.key][name]; m.visible = !!mat && !(name === 'probe' && m.userData.aircraft); if (mat) m.material = mat; }
     this.sky.visible = name === 'main' || name === 'refl' || name === 'probe';
     if (this.motes) this.motes.visible = name === 'main' && this.q.motes !== 0;
     if (this.plume) { this.plume.visible = name === 'main' && this.uRotor.value > 0.003; this.fans.visible = name === 'main' && this.U.uHover.value.w > 0.05; }
