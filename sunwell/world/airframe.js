@@ -24,7 +24,7 @@ export function airframe(b,gear=false) {
         const u=norm(sub(q[(i+len-1)%len],p)),v=norm(sub(q[(i+1)%len],p));
         return add(add(p,mul(add(u,v),gap/Math.max(.25,1+dot(u,v)))),mul(n,h));
       });
-      if(t>.4) paint(t);else dark(t);
+      if(t>1 || (roof && t>.4)) paint(t*.86);else dark(t*.69);
       for(let i=0;i<len;i++){const j=(i+1)%len;b.quad(prev[i],prev[j],ring[j],ring[i]);}
       prev=ring;
     }
@@ -34,6 +34,8 @@ export function airframe(b,gear=false) {
     b.group(GROUP.OPAQUE).flags(0);
   };
   const up=[0,1,0], front=[0,0,1], down=[0,-1,0];
+  // One shared profile for the three nose lights, chin and side pillars.
+  const prow=[[.485,2.64,5.68],[.395,2.29,5.59],[.355,1.49,5.29],[.295,1.13,5.05]];
   // Five points per half section from ridge to keel.
   const stations=[
     [1.06,3.58,1.36,3.30,1.63,2.94,1.51,1.47,.94,1.05],
@@ -59,12 +61,17 @@ export function airframe(b,gear=false) {
     }
     paint(.55);face(rings.at(-1),[0,0,-1]);
     const [T,U,W,H,I,J]=rings[0];
-    const A=at(0,2.74,5.68),B=at(.49,2.64,5.68),C=at(.47,2.29,5.57),D=at(.415,1.49,5.29),E=at(.35,1.13,5.05);
-    const F=at(1.30,3.18,1.46),G=at(.98,1.31,4.57),K=at(1.49,1.65,2.32),L=at(1.54,2.97,1.48);
-    const t=.48, ridge=at(0,3.47,1.46);
-    pane([A,B,mix(B,F,t),mix(A,ridge,t)],up,.029,true);
-    pane([mix(A,ridge,t),mix(B,F,t),F,ridge],up,.029,true);
-    pane([B,L,K,G,D,C],side,.068);
+    const [B,C,D,E]=prow.map(([x,y,z])=>at(x,y,z));
+    const A=at(0,2.675,5.68);
+    const F=at(1.36,3.27,1.46),G=at(.71,1.37,4.73),K=at(1.22,1.84,3.40),L=at(1.52,3.04,1.48);
+    const t=.51, ridge=at(0,3.52,1.46);
+    pane([A,B,mix(B,F,t),mix(A,ridge,t)],up,.018,true);
+    pane([mix(A,ridge,t),mix(B,F,t),F,ridge],up,.018,true);
+    // Clipped forward corner and separate brow above each cheek light.
+    const Q=mix(B,L,.088), R=mix(B,L,.86);
+    pane([C,Q,R,K,G,D],side,.067);
+    dark(.62);face([B,Q,C],side);
+    paint(.63);face([R,L,K],side);
     paint(.84);face([B,F,L],up);face([F,U,W,L],side);face([ridge,T,U,F],up);
     paint(.62);face([L,W,H,K],side);face([K,H,I,G],side);
     paint(.56);face([D,G,E],side);face([E,G,I,at(0,1.04,4.4)],down);
@@ -90,13 +97,13 @@ export function airframe(b,gear=false) {
       b.mat(MAT.HULL).tint(1.88,1.82,1.62);
       face([at(x,2.15,z),at(x,2.47-j*.052,z-.055),at(x,2.28,z+.13)],side);
     }
-    dark(1.25); b.boxC(.49*s,.95,2.66,.42,.25,3.64);
+    dark(1.25); b.boxC(.49*s,1.05,2.34,.42,.25,3.64);
     for(let k=0;k<5;k++){
-      paint(.54+.07*(k%2));b.boxC(.51*s,.82,1.35+.67*k,.46,.26,.61);
-      dark(.55);b.boxC(.51*s,.72,1.35+.67*k,.39,.094,.48);
+      paint(.54+.07*(k%2));b.boxC(.51*s,.93,1.03+.67*k,.46,.26,.61);
+      dark(.55);b.boxC(.51*s,.83,1.03+.67*k,.39,.094,.48);
     }
-    dark(.85);rod(b,at(.46,.86,3.86),at(.46,.86,4.81),.154,16);
-    for(let j=0;j<3;j++)rod(b,at(.46,.86,4.53+j*.10),at(.46,.86,4.58+j*.10),.172,16);
+    dark(.85);rod(b,at(.46,.99,3.39),at(.46,.99,4.34),.154,16);
+    for(let j=0;j<3;j++)rod(b,at(.46,.99,4.06+j*.10),at(.46,.99,4.11+j*.10),.172,16);
     // Cabin lining and high-backed seats visible through the smoked glass.
     dark(.24);b.boxC(.51*s,2.28,1.10,1.03,2.29,.12);
     b.boxC(.38*s,1.32,3,.76,.11,3.46);
@@ -115,7 +122,10 @@ export function airframe(b,gear=false) {
       b.group(GROUP.OPAQUE);
     }
   }
-  for(const [y,z,w,Y,Z,W] of [[2.64,5.68,.49,2.29,5.57,.47],[2.29,5.57,.47,1.49,5.29,.415],[1.49,5.29,.415,1.13,5.05,.35]])
-    pane([[-w,y,z],[w,y,z],[W,Y,Z],[-W,Y,Z]],front,.045);
-  paint(.95);face([[-.49,2.64,5.68],[.49,2.64,5.68],[0,2.74,5.68]],front);
+  for(let i=0;i<prow.length-1;i++){
+    const [w,y,z]=prow[i], [W,Y,Z]=prow[i+1];
+    pane([[-w,y,z],[w,y,z],[W,Y,Z],[-W,Y,Z]],front,[.068,.073,.085][i]);
+  }
+  const [w,y,z]=prow[0];
+  dark(.66);face([[-w,y,z],[w,y,z],[0,2.675,z]],front);
 }
