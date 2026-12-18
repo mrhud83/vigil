@@ -3,12 +3,12 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=11';
+import * as S from './shaders.js?v=12';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
 import { makeLib } from '../world/lib.js';
-import { thopter } from '../world/thopter.js?v=11';
+import { thopter } from '../world/thopter.js?v=12';
 
 const HF = THREE.HalfFloatType;
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: HF, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });

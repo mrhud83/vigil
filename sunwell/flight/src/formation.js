@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.min.js';
 import {Builder} from '../world/kit.js';
-import {airframe,socket} from '../world/airframe.js?v=11';
+import {airframe,socket} from '../world/airframe.js?v=12';
 import {rod} from '../world/lib.js';
 
 export const vs=`
@@ -189,7 +189,7 @@ export function start(){
  canvas.onpointermove=e=>{if(!drag)return;az-=(e.clientX-drag[0])*.005;el=T.MathUtils.clamp(el+(e.clientY-drag[1])*.005,-.4,1.36);drag=[e.clientX,e.clientY];};
  canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=()=>{drag=null;};
  canvas.onwheel=e=>{e.preventDefault();target=T.MathUtils.clamp(target*Math.exp(e.deltaY*.001),9,45);};
- addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)paused=!paused;}if(e.code==='Escape')location.href='./?inspect&v=11';});
+ addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)paused=!paused;}if(e.code==='Escape')location.href='./?inspect&v=12';});
  const frame=now=>{
    const dt=Math.min(.05,(now-last)*.001);last=now;if(!paused)elapsed+=dt;
    d+=(target-d)*(1-Math.exp(-dt*9));aim(camera,az,el,d);
