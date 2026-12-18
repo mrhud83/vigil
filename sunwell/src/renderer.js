@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=20';
+import * as S from './shaders.js?v=21';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
@@ -78,9 +78,9 @@ function shoeBeds(geo) {
       const X=ca*(bed.x+x)+sa*(bed.z+z)-3.2, Z=ca*(bed.z+z)-sa*(bed.x+x)+1.4;
       const wind=.8*x-.6*z, grain=Math.sin(21*x+9*z+seed)*Math.cos(17*z+seed);
       const r=Math.hypot(x/.315,z/.61)+.047*grain+.035*Math.sin(34*x-17*z);
-      const lip=Math.exp(-(((r-1.13)/.33)**2))*(.034+.012*Math.sin(7*x+seed)+.011*grain);
-      const drift=.062*Math.exp(-(((wind-.42)/.29)**2)-((.6*x+.8*z)/.65)**2);
-      const bank=(lip+drift+.005*(1+grain))*THREE.MathUtils.smoothstep(r,.62,1.02);
+      const lip=Math.exp(-(((r-1.13)/.33)**2))*(.011+.004*Math.sin(7*x+seed)+.004*grain);
+      const drift=.017*Math.exp(-(((wind-.42)/.29)**2)-((.6*x+.8*z)/.65)**2);
+      const bank=(lip+drift+.0018*(1+grain))*THREE.MathUtils.smoothstep(r,.62,1.02);
       const taper=1-THREE.MathUtils.smoothstep(Math.hypot(x/.97,z/1.30),.62,1);
       pos.push(X,bank*taper-.003,Z); uv.push(X,Z); light.push(...irr,0); mt.push(MAT.PAD,128,128,128);
       if(i && j) { const v=base+j*(nx+1)+i; idx.push(v-nx-2,v-1,v,v-nx-2,v,v-nx-1); }
@@ -128,7 +128,7 @@ function stepEdges(geo) {
       for(let j=0;j<=count;j++){
         const {chip,drift}=profile[j%count],a=tau*j/count;
         const section=wall?[[.0005,y,128],[.019,y-.009-chip,132],[.028,y-.032,128],[.029,floor-.003,114]]:
-          [[.014,floor+.038+.093*drift,113],[.071+.068*drift,floor+.019+.052*drift,121],[.137+.25*drift,floor+.005+.013*drift,126],[.197+.36*drift,floor-.009,128]];
+          [[.014,floor+.009+.037*drift,113],[.046+.034*drift,floor+.004+.019*drift,121],[.076+.135*drift,floor+.001+.008*drift,126],[.12+.22*drift,floor-.009,128]];
         for(const [d,h,t] of section)point(a,d,h,wall?MAT.ROCK:MAT.PAD,t,wall);
         if(j)for(let i=0;i<3;i++){
           const b=base+4*j+i;
