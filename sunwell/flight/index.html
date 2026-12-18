@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Sunwell</title>
+<meta name="claude:search" content="Sunwell is a walkable 3D environment in the browser: a vast hangar cut into desert rock, lit by one pool of sunlight falling through a round opening in the roof, with a plated, dragonfly-like flyer standing in the light and pale sandstone cliffs above. You walk or fly a drone through it and switch to four composed widescreen views. Sepia dust haze, drifting motes, sand-swept floor, baked path-traced light. WebGL scene, explorable desert sci-fi interior.">
+<meta name="description" content="A hangar under the rock, open to the sun. Walk it.">
+<meta name="theme-color" content="#0b0907">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0907'/%3E%3Cellipse cx='32' cy='30' rx='22' ry='11' fill='%23efe2c6'/%3E%3C/svg%3E">
+<style>
+  :root { --sand: #efe4cc; --dim: rgba(239, 228, 204, .56); --faint: rgba(239, 228, 204, .2); --ink: rgba(14, 11, 8, .62); --hair: rgba(239, 228, 204, .16); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #0b0907; overflow: hidden; }
+  body { color: var(--sand); font: 300 13px/1.5 "Avenir Next", "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  button, select, input { font: inherit; color: inherit; }
+  button { background: none; border: 0; cursor: pointer; padding: 0; }
+  [hidden] { display: none !important; }
+  .caps { text-transform: uppercase; letter-spacing: .34em; font-size: 10px; font-weight: 400; }
+  #stage { position: fixed; inset: 0; }
+  #world, #edr { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: 0; touch-action: none; }
+
+  /* letterbox for the composed views */
+  .bar { position: absolute; left: 0; right: 0; height: 0; background: #000; z-index: 2; transition: height 1s cubic-bezier(.2, .7, .2, 1); pointer-events: none; }
+  .bar.t { top: 0; } .bar.b { bottom: 0; }
+  body.cine .bar { height: max(0px, calc((100vh - 100vw / 2.39) / 2)); }
+  #shot { position: absolute; right: 28px; bottom: calc(max(0px, (100vh - 100vw / 2.39) / 2) + 16px); z-index: 3; color: var(--dim); opacity: 0; transition: opacity 1s; pointer-events: none; }
+  body.cine #shot { opacity: 1; }
+
+  /* loading: the opening fills with light */
+  #loader { position: absolute; inset: 0; z-index: 9; background: #0b0907; display: grid; place-items: center; transition: opacity 1.6s ease .2s, visibility 0s 1.9s; }
+  #loader.gone { opacity: 0; visibility: hidden; }
+  .well { display: grid; justify-items: center; gap: 30px; }
+  .well svg { width: min(46vw, 230px); height: auto; overflow: visible; }
+  .well .rim { fill: none; stroke: var(--hair); stroke-width: 1; }
+  #progress { --p: 0; fill: var(--sand); opacity: calc(.08 + .92 * var(--p)); transform-origin: 50% 50%; transform: scale(calc(.2 + .8 * var(--p))); transition: transform .5s ease, opacity .5s ease; }
+  #loading { color: var(--dim); min-height: 1.5em; text-align: center; padding: 0 20px; }
+
+  /* arrival */
+  #intro { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: linear-gradient(to top, rgba(8, 6, 4, .72), rgba(8, 6, 4, 0) 46%); animation: rise 1.8s ease both; }
+  body.cine #intro { opacity: 0; }
+  body.film > *:not(#stage):not(#recdot):not(#leaveFilm), body.film #stage > *:not(canvas) { display: none !important; }
+  #recdot { display: none; position: fixed; left: 14px; top: 14px; z-index: 50; align-items: center; gap: 8px; padding: 6px 11px; border: 0; border-radius: 999px; background: rgba(0,0,0,.45); color: #fff; font: 600 11px/1 system-ui, sans-serif; letter-spacing: .08em; cursor: pointer; }
+  #recdot i { width: 9px; height: 9px; border-radius: 50%; background: #e5372b; animation: recblink 1.2s steps(2) infinite; }
+  body.rec #recdot { display: inline-flex; }
+  @keyframes recblink { 50% { opacity: .25; } }
+  @keyframes rise { from { opacity: 0; } to { opacity: 1; } }
+  #intro > * { pointer-events: auto; }
+  .mark { position: absolute; left: 50%; bottom: 198px; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+  .mark h1 { font-size: clamp(22px, 4.4vw, 46px); font-weight: 200; letter-spacing: .62em; margin-right: -.62em; text-transform: uppercase; }
+  .mark p { color: var(--dim); margin-top: 12px; }
+  #explore { position: absolute; left: 50%; bottom: 74px; width: 92px; height: 92px; margin-left: -46px; border-radius: 50%; border: 1px solid var(--dim); transition: background .3s, color .3s, transform .3s, border-color .3s; }
+  #explore::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 1px solid var(--hair); }
+  #explore:hover, #explore:focus-visible { background: var(--sand); color: #14100b; border-color: var(--sand); transform: scale(1.05); outline: 0; }
+  #start { position: absolute; left: 30px; bottom: 30px; display: grid; gap: 2px; justify-items: start; }
+  #start::before { content: "Begin at"; color: var(--faint); text-transform: uppercase; letter-spacing: .34em; font-size: 10px; margin-bottom: 6px; }
+  #start button { padding: 3px 0 3px 16px; color: var(--dim); position: relative; transition: color .2s; }
+  #start button::before { content: ""; position: absolute; left: 0; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; border: 1px solid currentColor; }
+  #start button[aria-pressed="true"] { color: var(--sand); } #start button[aria-pressed="true"]::before { background: currentColor; }
+  #start button:hover { color: var(--sand); }
+  .keys { position: absolute; right: 30px; bottom: 30px; display: grid; grid-template-columns: auto auto; gap: 3px 14px; color: var(--dim); }
+  .keys b { font-weight: 400; color: var(--sand); letter-spacing: .12em; text-align: right; }
+  #place { display: none; }
+
+  /* in the hall: one small control, top right */
+  #gear { position: absolute; z-index: 6; top: 22px; right: 22px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--hair); background: var(--ink); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); display: grid; place-items: center; transition: border-color .2s; }
+  #gear:hover { border-color: var(--dim); }
+  #gear i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid var(--sand); box-shadow: 0 0 0 4px rgba(239, 228, 204, .12); }
+  #hint { display: none; }
+
+  /* the sheet: everything adjustable, along the bottom edge */
+  #panel { position: absolute; z-index: 7; left: 0; right: 0; bottom: 0; padding: 26px 30px calc(24px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, rgba(10, 8, 6, .94), rgba(10, 8, 6, .8)); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top: 1px solid var(--hair); animation: up .45s cubic-bezier(.2, .7, .2, 1) both; -webkit-user-select: none; user-select: none; }
+  @keyframes up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .sheet { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 1.25fr 1fr 1fr auto; gap: 26px 46px; align-items: start; }
+  .sheet h2 { font-size: 10px; font-weight: 400; letter-spacing: .34em; text-transform: uppercase; color: var(--faint); margin-bottom: 12px; }
+  #views, .modes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { height: 34px; min-width: 34px; padding: 0 13px; border-radius: 17px; border: 1px solid var(--hair); color: var(--dim); transition: all .2s; white-space: nowrap; }
+  .chip[aria-pressed="true"] { border-color: var(--sand); color: var(--sand); }
+  #lenses { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip:hover { border-color: var(--sand); color: var(--sand); }
+  .line { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 30px; color: var(--dim); }
+  .line output, .line small { color: var(--sand); font-size: 12px; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: none; margin-top: 2px; }
+  input[type=range]::-webkit-slider-runnable-track { height: 1px; background: var(--dim); }
+  input[type=range]::-moz-range-track { height: 1px; background: var(--dim); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; margin-top: -6px; border-radius: 50%; background: var(--sand); }
+  input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: var(--sand); }
+  select { background: none; border: 0; border-bottom: 1px solid var(--hair); padding: 3px 2px; outline: 0; color: var(--sand); }
+  select option { background: #14100b; }
+  .sw { position: relative; width: 30px; height: 16px; flex: none; }
+  .sw input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .sw i { position: absolute; inset: 0; border-radius: 8px; border: 1px solid var(--dim); transition: background .2s; pointer-events: none; }
+  .sw i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); transition: transform .2s, background .2s; }
+  .sw input:checked + i { background: var(--sand); border-color: var(--sand); } .sw input:checked + i::after { transform: translateX(14px); background: #14100b; }
+  .sw input:disabled + i { opacity: .3; }
+  .go { display: grid; gap: 10px; justify-items: stretch; min-width: 150px; }
+  .go .solid { height: 40px; border-radius: 20px; background: var(--sand); color: #14100b; font-weight: 400; letter-spacing: .12em; }
+  .go .solid:hover { background: #fff; }
+  .go .text { color: var(--dim); height: 26px; } .go .text:hover { color: var(--sand); }
+  #close { display: none; }
+  .help { grid-column: 1 / -1; color: var(--faint); border-top: 1px solid var(--hair); padding-top: 14px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+
+  /* touch: a ring to walk with */
+  #dial { position: absolute; z-index: 5; left: 26px; bottom: calc(30px + env(safe-area-inset-bottom, 0px)); width: 124px; height: 124px; border-radius: 50%; border: 1px solid var(--hair); background: radial-gradient(circle, rgba(239, 228, 204, .05), rgba(239, 228, 204, 0) 70%); touch-action: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border-radius: 50%; border: 1px solid var(--dim); background: rgba(239, 228, 204, .1); }
+  body.touch .keys { display: none; }
+
+  @media (max-width: 760px) {
+    .sheet { grid-template-columns: 1fr 1fr; gap: 20px 26px; }
+    .go { grid-column: 1 / -1; grid-template-columns: 1fr 1fr 1fr; align-items: center; }
+    #panel { padding: 20px 20px calc(18px + env(safe-area-inset-bottom, 0px)); max-height: 82vh; overflow: auto; }
+    .mark { bottom: 214px; } #start { left: 20px; bottom: 22px; } .help { display: none; }
+  }
+  @media (max-height: 520px) { .mark { bottom: 150px; } #explore { bottom: 40px; width: 76px; height: 76px; margin-left: -38px; } }
+
+  #watch { position:absolute; bottom:22px; left:50%; transform:translateX(-50%); white-space:nowrap; padding:10px; }
+  #leaveFilm { display:none; position:fixed; right:18px; top:18px; z-index:12; padding:12px; opacity:.5; }
+  body.film #leaveFilm { display:block; }
+  #leaveFilm:hover, #watch:hover { opacity:1; color:white; }
+  @media (max-width:700px), (max-height:520px) { #watch { top:16px; left:12px; bottom:auto; transform:none; } }
+</style>
+</head>
+<body>
+<button id="leaveFilm" class="caps">Exit film</button>
+<div id="stage">
+  <canvas id="world" aria-label="The hangar" tabindex="0"></canvas>
+  <canvas id="edr" hidden aria-hidden="true"></canvas>
+  <i class="bar t"></i><i class="bar b"></i>
+  <div id="shot" class="caps"></div>
+
+  <div id="loader" role="status">
+    <div class="well">
+      <svg viewBox="0 0 230 120" aria-hidden="true"><ellipse class="rim" cx="115" cy="60" rx="112" ry="56"/><ellipse class="rim" cx="115" cy="60" rx="96" ry="48"/><ellipse id="progress" cx="115" cy="60" rx="92" ry="46"/></svg>
+      <p class="caps" id="loading">Finding the light</p>
+    </div>
+  </div>
+
+  <div id="intro" hidden>
+    <div class="mark"><h1>Sunwell</h1><p class="caps">A hangar under the rock, open to the sun</p></div>
+    <button id="explore" class="caps" aria-label="Enter the hangar">Enter</button>
+    <button id="watch" class="caps">▷ Watch flight</button>
+    <div id="start" role="group" aria-label="Where to begin"></div>
+    <div class="keys"><b>W A S D</b><span>walk</span><b>Shift</b><span>hurry</span><b>1 – 4</b><span>composed views</span><b>V</b><span>drone</span><b>[ ]</b><span>lens</span><b>Esc</b><span>settings</span></div>
+    <span id="place"></span>
+  </div>
+
+  <button id="gear" aria-label="Settings" hidden><i></i></button>
+  <div id="hint" hidden></div>
+
+  <aside id="panel" hidden>
+    <div class="sheet">
+      <section>
+        <h2>See it from</h2>
+        <div id="views"><button class="chip" data-shot="0">The gallery</button><button class="chip" data-shot="1">Under the opening</button><button class="chip" data-shot="2">The flyer</button><button class="chip" data-shot="3">Straight up</button></div>
+        <h2 style="margin-top:20px">Move as</h2>
+        <div class="modes"><button class="chip" data-shot="-1" id="afoot">On foot</button><button class="chip" id="drone">Drone</button></div>
+        <h2 style="margin-top:20px">Lens</h2>
+        <div id="lenses"><button class="chip" data-mm="0">Natural</button><button class="chip" data-mm="12">12 mm</button><button class="chip" data-mm="16">16 mm</button><button class="chip" data-mm="24">24 mm</button><button class="chip" data-mm="35">35 mm</button><button class="chip" data-mm="50">50 mm</button><button class="chip" data-mm="85">85 mm</button><button class="chip" data-mm="135">135 mm</button><button class="chip" data-mm="200">200 mm</button></div>
+      </section>
+      <section>
+        <h2>Record</h2>
+        <p class="note" style="margin:0 0 8px">Record starts filming as you move: walk, fly the drone, switch the rotors. Press Esc to stop and the video downloads. P starts and stops it too. Watch flight follows the aircraft from startup to touchdown.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="chip" id="filmRec">Record</button><button type="button" class="chip" id="filmPlay">Watch flight</button><button type="button" class="chip" id="filmSave" hidden>Save last recording</button></div>
+        <p class="note" id="recNote" style="margin:8px 0 0" aria-live="polite"></p>
+      </section>
+      <section>
+        <h2>Light</h2>
+        <label class="line"><span>Exposure</span><output id="evv">0 EV</output></label>
+        <input type="range" id="ev" min="-2" max="2" step="0.1" value="0" aria-label="Exposure">
+        <label class="line" style="margin-top:8px"><span>Rotors</span><span class="sw"><input type="checkbox" id="rotors"><i></i></span></label>
+        <label class="line"><span>Dust in the air</span><span class="sw"><input type="checkbox" id="shafts" checked><i></i></span></label>
+        <label class="line"><span>HDR display</span><span class="sw"><input type="checkbox" id="hdr" disabled><i></i></span></label>
+      </section>
+      <section>
+        <h2>Picture</h2>
+        <label class="line"><span>Detail</span><select id="quality"><option value="performance">Light</option><option value="balanced" selected>Balanced</option><option value="native">Full</option><option value="ultra">Highest</option></select></label>
+        <label class="line"><span>Sound</span><span class="sw"><input type="checkbox" id="sound" checked><i></i></span></label>
+        <div class="line"><span>Rendering</span><small id="stat"></small></div>
+      </section>
+      <div class="go">
+        <button class="solid caps" id="resume">Return</button>
+        <button class="text" id="still">Save a still</button>
+        <button class="text" id="restart">Back to the start</button>
+        <button id="close" aria-label="Close"></button>
+      </div>
+      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>1 – 4 composed views · 0 on foot · V drone (Space up, Q down, Shift faster) · [ ] lens · F full screen</span></p>
+    </div>
+  </aside>
+
+  <div id="dial" hidden aria-hidden="true"><i id="knob"></i></div>
+</div>
+<script>
+  // say so on the page if something fails: phones have no console
+  addEventListener("error", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = e.message || "Something failed to load"; });
+  addEventListener("unhandledrejection", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = String(e.reason && e.reason.message || e.reason); });
+</script>
+<script type="module" src="./src/main.js"></script>
+<button type="button" id="recdot" aria-label="Stop recording"><i></i>REC · Esc to stop</button>
+</body>
+</html>
