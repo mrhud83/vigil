@@ -38,7 +38,7 @@ export class Pipeline {
     r.autoClear = false; r.setPixelRatio(1); r.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.gl = r.getContext();
     this.q = { shadowTaps: 14, shadowSize: 4096, aoTaps: 10, volSteps: 40, reflScale: 0.5, refl: true, vol: true, ao: true, taa: true, msaa: 4 };
-    this.opts = { ev: 0, lens: 0.7, sharp: 0.55, bounce: 1, flash: 0, hdr: 0, reflY: 0 };
+    this.opts = { ev: 0, lens: 0.7, sharp: 0.42, bounce: 1, flash: 0, hdr: 0, reflY: 0 };
     this.time = 0; this.w = 2; this.h = 2; this.cw = 2; this.ch = 2; this.scale = 1; this.fade = 0; this.frame = 0; this.still = 0;
     this.scene = new THREE.Scene(); this.fsScene = new THREE.Scene(); this.fsCam = new THREE.Camera();
     const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -275,7 +275,7 @@ export class Pipeline {
       down: fs(S.bloomDownFrag, { uTex: u(null), uTexel: u(new THREE.Vector2()), uFirst: u(0), uEx: u(0.19), uAdapt: adapt, uExpo: u(null) }),
       up: fs(S.bloomUpFrag, { uTex: u(null), uPrev: u(null), uTexel: u(new THREE.Vector2()), uMix: u(0.5) }),
       meter: fs(S.meterFrag, { uTex: u(null), uDepth: U.uDepth, uSunUV: u(this.sunUV), uAspect: u(1), uRate: u(1), uMode: u(0) }, {}, meterBlend),
-      final: fs(S.finalFrag, { uBlur: u(new THREE.Vector2()), uHDR: u(null), uBloom: u(null), uExpo: u(null), uFlare: u(null), uNoise: U.uNoise, uRes: u(new THREE.Vector2()), uSunUV: u(this.sunUV), uEV: u(0), uLens: u(1), uSharp: u(0.5), uTime: U.uTime, uHalo: u(0.42), uFade: u(1), uKey: key, uAdapt: adapt, uHDRout: u(0), uFlareAmt: u(0.9) }),
+      final: fs(S.finalFrag, { uBlur: u(new THREE.Vector2()), uHDR: u(null), uBloom: u(null), uExpo: u(null), uFlare: u(null), uNoise: U.uNoise, uRes: u(new THREE.Vector2()), uSunUV: u(this.sunUV), uEV: u(0), uLens: u(1), uSharp: u(0.5), uTime: U.uTime, uHalo: u(0.32), uFade: u(1), uKey: key, uAdapt: adapt, uHDRout: u(0), uFlareAmt: u(0.58) }),
     };
   }
 
@@ -400,6 +400,7 @@ export class Pipeline {
           .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(f.fwd.z, 0, -f.fwd.x), dip))
           .multiply(new THREE.Quaternion().setFromAxisAngle(f.fwd, 0.022 * Math.sin(f.t * 1.3) * air + 0.5 * Math.sin(Math.PI * turn)));
         const pos = f.pivot.clone().addScaledVector(f.fwd, along); pos.y += alt;
+        this.trackCamera?.(pos);
         const M = U.uBody.value.compose(pos, Q, new THREE.Vector3(1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(-f.pivot.x, -f.pivot.y, -f.pivot.z));
         U.uBodyI.value.copy(M).invert();
         if (t4 >= TD && this.flyAt == null) { this.rotorOn = false; f.t = 0; this.onRotor?.(false); }   // down: engines off, and the wings run down to a stop

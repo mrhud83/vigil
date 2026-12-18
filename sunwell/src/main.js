@@ -12,11 +12,11 @@ const MOBILE = params.has('mobile') || (matchMedia('(pointer: coarse)').matches 
 const QUALITY = {
   mobile: { plume: 5000, scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, msaa: 0, tex: 512, decal: 2048 },
   performance: { scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, msaa: 0, tex: 512 },
-  balanced: { scale: 0.72, dpr: 2, shadowTaps: 12, shadowSize: 4096, aoTaps: 8, volSteps: 28, reflScale: 0.5, msaa: 2, tex: 1024 },
+  balanced: { scale: 0.86, dpr: 2, shadowTaps: 12, shadowSize: 4096, aoTaps: 8, volSteps: 28, reflScale: 0.5, msaa: 2, tex: 1024 },
   native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 40, reflScale: 0.5, msaa: 4, tex: 1024 },
   ultra: { scale: 1, dpr: 2, shadowTaps: 24, shadowSize: 8192, aoTaps: 14, volSteps: 64, reflScale: 0.75, msaa: 4, tex: 1024 },
 };
-const state = { mode: 'load', quality: params.get('q') || (MOBILE ? 'mobile' : 'balanced'), adapt: 1, sound: true, place: +(params.get('loc') || 0), hdrWanted: null };
+const state = { mode: 'load', quality: Object.hasOwn(QUALITY, params.get('q')) ? params.get('q') : (MOBILE ? 'mobile' : 'balanced'), adapt: 1, sound: true, place: +(params.get('loc') || 0), hdrWanted: null };
 let pipe, player, audio = null, camera, world, places = [], hdr = null, freeCam = null;
 
 async function boot() {
@@ -46,7 +46,7 @@ async function boot() {
   resize(); addEventListener('resize', resize);
   setLoad(1, 'Ready'); window.__swStarted = true;
   ui(); setupHdr(); requestAnimationFrame(frame);
-  setTimeout(() => { $('loader').classList.add('gone'); $('intro').hidden = false; $('gear').hidden = false; state.mode = params.has('play') ? 'play' : 'intro'; if (state.mode === 'play') { $('intro').hidden = true; $('dial').hidden = !(MOBILE || 'ontouchstart' in window); } }, 350);
+  setTimeout(() => { $('loader').classList.add('gone'); $('intro').hidden = false; $('gear').hidden = false; state.mode = params.has('play') ? 'play' : 'intro'; if (params.has('film')) { setMode('play'); startFilm(); } else if (state.mode === 'play') { $('intro').hidden = true; $('dial').hidden = !(MOBILE || 'ontouchstart' in window); } }, 350);
   window.__sunwell = { pipe, player, camera, state, goto, view, world, THREE, free: () => { freeCam = null; }, walk, setShot, toggleFly };
 }
 function fail(msg) { window.__swLog?.('FAIL ' + msg); $('loading').textContent = msg; }
@@ -74,11 +74,23 @@ const SHOTS = [
 ];
 let shot = null, fly = null;
 
-// ---- the film: five camera moves, about twenty seconds, played in real time (and recorded from the canvas if asked) ----
-const FILM = [{"name": "establish", "frames": 96, "rotor": false, "spin": 0, "dust": 0, "pos": [[-84, 2.4, 44], [-75, 3.2, 39.5], [-66, 4.4, 35]], "look": [[5, 19, -6], [4.5, 18, -5.5], [4, 17, -5]], "fov": [48, 48]}, {"name": "orbit", "frames": 96, "rotor": false, "spin": 0, "dust": 0, "pos": [[-21, 1.5, -7], [-24, 1.8, 4], [-19, 2.3, 15]], "look": [[-2, 2.4, 2], [-2, 2.4, 2], [-1, 2.4, 3]], "fov": [38, 38]}, {"name": "spinup", "frames": 96, "rotor": true, "spin": 0.3, "dust": 0, "pos": [[-12, 27, 16], [-14, 19, 14], [-16, 12, 12]], "look": [[1, 1, 4], [1, 1.5, 4], [1, 2, 4]], "fov": [42, 42]}, {"name": "plumes", "frames": 120, "rotor": true, "spin": 1, "dust": 1, "pos": [[-72, 2, 37], [-62, 3.6, 32], [-52, 6, 28]], "look": [[4, 22, -4], [3, 26, -4], [2, 31, -4]], "fov": [46, 46]}, {"name": "hero", "frames": 72, "rotor": true, "spin": 1, "dust": 1, "pos": [[-31, 1.4, 19], [-28, 1.4, 22.5], [-25, 1.5, 26]], "look": [[0, 9, 0], [1, 12, 1], [2, 16, 2]], "fov": [54, 54]}];
+// Duration, flight time at cut, camera endpoints, vertical field of view.
+// Except for the opening, positions are world-axis offsets from the moving hull.
+// Cut around the long transit so that the rim and the cliffs anchor the exterior shots.
+const FILM = [
+  [5, -5, [-67, 3, 35], [-54, 4, 29], 46],
+  [4, 0, [-17, -0.8, -9], [-19, -0.5, 1], 24],
+  [4, 6, [28, 11, -19], [23, 7, -21], 29],
+  [6, 10, [-24, -1, 19], [-21, -3.2, 17], 33],
+  [5, 16, [17, 15, -27], [12, 9, -31], 37],
+  [5, 25, [-35, -6, -9], [-31, -5, -19], 27],
+  [5, 38.8, [-12, -17, 24], [-23, -13, 16], 36],
+  [5, 49, [-37, -4, -7], [-34, -6, -14], 26],
+  [5, 62, [-26, 10, 17], [-24, 16, 11], 33],
+  [6, 70, [29, -1, -15], [25, -1, -19], 25],
+  [7, 76, [-37, 1, 23], [-47, 2, 26], 32],
+];
 let film = null;
-const filmCR = (P, t) => { const n = P.length - 1, f = Math.min(n - 1e-6, Math.max(0, t * n)), i = Math.floor(f), u = f - i, a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n, i + 2)];
-  return b.map((_, k) => 0.5 * (2 * b[k] + (-a[k] + c[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (-a[k] + 3 * b[k] - 3 * c[k] + d[k]) * u * u * u)); };
 // recording: whatever the canvas shows from the moment it starts (walking, the drone, the film) until Escape, then the file downloads itself
 let rec = null, lastRec = null;
 let setLens = () => {}, stepLens = () => {};
@@ -121,19 +133,50 @@ function startRec(from = 0) {
   r.copy = copy; rec = r; document.body.classList.add('rec'); applyHdr(); note('');
 }
 function stopRec() { if (!rec) return; const r = rec; rec = null; document.body.classList.remove('rec'); applyHdr(); if (r.state !== 'inactive') r.stop(); }
-function startFilm() {
-  if (film) return; setShot(-1); fly = null; document.body.classList.add('film');
-  film = { t0: 0, shot: -1, was: pipe.rotorOn };
+function cutCamera() {
+  pipe.histValid = false;
+  pipe._meterInit = false;
+  pipe._pfwd?.set(0, 0, 0);
 }
-function stopFilm() { if (!film) return; pipe.rotorOn = film.was; $('rotors').checked = film.was; film = null; document.body.classList.remove('film'); resize(); }
-function filmFrame(t) {
-  if (!film.t0) film.t0 = t; let u = (t - film.t0) / 1000 * 24, i = 0;
-  while (i < FILM.length && u >= FILM[i].frames) u -= FILM[i++].frames;
-  if (i >= FILM.length) { stopFilm(); return; }
-  const s = FILM[i]; if (i !== film.shot) { film.shot = i; pipe.rotorOn = !!s.rotor; pipe.spinT = s.spin === 0.3 ? 0.6 : s.spin; pipe.dust = s.dust; }
-  const x = u / (s.frames - 1), e = 0.5 * x + 0.5 * x * x * (3 - 2 * x);
-  camera.position.set(...filmCR(s.pos, e)); camera.rotation.set(0, 0, 0); camera.lookAt(...filmCR(s.look, e));
-  camera.fov = s.fov[0] + (s.fov[1] - s.fov[0]) * e; camera.updateProjectionMatrix();
+function startFilm() {
+  if (film) return;
+  setShot(-1); keys.clear(); fly = null;
+  film = { elapsed: 0, shot: -1, was: pipe.rotorOn, time: pipe.flight?.t,
+    spin: pipe.spinT, dust: pipe.dust, override: pipe.flyAt };
+  document.body.classList.add('film');
+  pipe.trackCamera = composeShot;
+}
+function stopFilm() {
+  if (!film) return;
+  pipe.trackCamera = null;
+  pipe.rotorOn = $('rotors').checked = film.was;
+  pipe.flyAt = film.override;
+  if (pipe.flight) pipe.flight.t = film.time;
+  pipe.spinT = film.spin; pipe.dust = film.dust;
+  film = null; document.body.classList.remove('film'); cutCamera(); resize();
+}
+function filmFrame(dt) {
+  let u = film.elapsed, i = 0;
+  while (i < FILM.length && u >= FILM[i][0]) u -= FILM[i++][0];
+  if (i === FILM.length) { stopRec(); setMode('intro'); return; }
+  if (film.shot !== i) { film.shot = i; cutCamera(); }
+  const [duration, start] = FILM[i], t = start + u;
+  pipe.flyAt = Math.min(76, Math.max(0, t));
+  pipe.rotorOn = t >= 0 && t < 76;
+  pipe.spinT = THREE.MathUtils.clamp(Math.min(t / 6, (84 - t) / 8), 0, 1);
+  film.progress = u / duration;
+  film.elapsed += dt;
+}
+function composeShot(pos) {
+  const [, , a, b, fov] = FILM[film.shot], k = film.progress;
+  camera.position.set(...a).lerp(new THREE.Vector3(...b), k);
+  if (film.shot === 0) camera.lookAt(3, 15, -3);
+  else {
+    camera.position.add(pos);
+    camera.lookAt(pos.x, pos.y + (film.shot === FILM.length - 1 ? 4 : 0.6), pos.z);
+  }
+  camera.fov = 2 * Math.atan(Math.tan(fov * Math.PI / 360) * Math.max(1, 1.65 / camera.aspect)) * 180 / Math.PI;
+  camera.updateProjectionMatrix();
 }
 function setShot(i) {
   const s = SHOTS[i]; if (!s) { shot = null; freeCam = null; document.body.classList.remove('cine'); resize(); return; }
@@ -169,6 +212,7 @@ async function setupHdr() {
 const keys = new Set(); let lookX = 0, lookY = 0;
 const touch = { move: null, look: null, f: 0, s: 0 };
 function setMode(m) {
+  if (m !== 'play') stopFilm();
   state.mode = m;
   $('intro').hidden = m !== 'intro'; $('panel').hidden = m !== 'pause'; $('hint').hidden = true;
   if (audio) audio.setPaused(m === 'pause');
@@ -201,7 +245,8 @@ function ui() {
   $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; pipe.setQuality(QUALITY[state.quality]); resize(); };
   $('shafts').onchange = (e) => { pipe.q.vol = e.target.checked; };
   { const ok = !!(canvas.captureStream && window.MediaRecorder), mp4 = ok && ['video/mp4;codecs=avc1.640033', 'video/mp4'].some((m) => MediaRecorder.isTypeSupported(m)); $('filmRec').textContent = !ok ? 'Recording not supported' : mp4 ? 'Record MP4' : 'Record WebM'; $('filmRec').disabled = !ok; }
-  $('filmPlay').onclick = () => { explore(); startFilm(); }; $('filmRec').onclick = () => { explore(); startRec(); }; $('recdot').onclick = stopRec; $('filmSave').onclick = saveRec;
+  $('watch').onclick = $('filmPlay').onclick = () => { startAudio(); setMode('play'); canvas.focus(); startFilm(); };
+  $('leaveFilm').onclick = () => { stopRec(); setMode('intro'); }; $('filmRec').onclick = () => { explore(); startRec(); }; $('recdot').onclick = stopRec; $('filmSave').onclick = saveRec;
   $('rotors').onchange = (e) => { pipe.rotorOn = e.target.checked; }; pipe.onRotor = (on) => { $('rotors').checked = on; };
   if (params.has('fly')) pipe.flyAt = +params.get('fly');
   if (params.has('rotors')) { pipe.rotorOn = true; pipe.spinT = 1; pipe.dust = 1; $('rotors').checked = true; }
@@ -213,10 +258,10 @@ function ui() {
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === canvas) { lockAt = performance.now(); return; }
     const held = lockAt ? performance.now() - lockAt : 0; lockAt = 0;
-    if (held < 700) return;
+    if (film || held < 700) return;
     stopRec(); if (state.mode === 'play' && !('ontouchstart' in window)) setMode('pause');
   });
-  canvas.addEventListener('click', () => { if (state.mode === 'play' && document.pointerLockElement !== canvas) lock(); });
+  canvas.addEventListener('click', () => { if (!film && state.mode === 'play' && document.pointerLockElement !== canvas) lock(); });
   // mouse look: locked pointer, or drag when the browser refuses the lock
   document.addEventListener('mousemove', (e) => { if (state.mode !== 'play') return; if (document.pointerLockElement === canvas || (e.buttons & 1)) { lookX += e.movementX; lookY += e.movementY; } });
   addEventListener('keydown', (e) => {
@@ -224,6 +269,7 @@ function ui() {
     const k = e.code;
     if (k === 'KeyF') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); return; }
     if (state.mode === 'intro' && (k === 'Enter' || k === 'Space')) { explore(); e.preventDefault(); return; }
+    if (film && k !== 'KeyP') { if (k === 'Escape') { stopRec(); setMode('intro'); } return; }
     if (k === 'Escape' && rec) { stopRec(); if (film) stopFilm(); return; }   // Escape ends a recording and the file downloads; you stay where you are
     if (k === 'Escape') { if (state.mode === 'pause') explore(); else if (state.mode === 'play') setMode('pause'); return; }
     if (state.mode !== 'play') return;
@@ -232,7 +278,7 @@ function ui() {
     if (k === 'KeyV') { toggleFly(); return; }
     if (k === 'BracketLeft' || k === 'BracketRight') { stepLens(k === 'BracketLeft' ? -1 : 1); return; }
     if (k === 'KeyP') { if (rec) stopRec(); else startRec(); return; }
-    if (film) { if (k === 'Escape') stopFilm(); return; }
+
     if (k === 'KeyR') { pipe.rotorOn = !pipe.rotorOn; $('rotors').checked = pipe.rotorOn; return; }
     keys.add(k); if (k.startsWith('Arrow') || k === 'Space') e.preventDefault();
   });
@@ -277,7 +323,7 @@ function frame(t) {
   const play = state.mode === 'play';
   const k = (c) => keys.has(c) ? 1 : 0;
   const inp = { f: 0, s: 0, run: false, crouch: false, dyaw: 0, dpitch: 0 };
-  if (play) {
+  if (play && !film) {
     inp.f = k('KeyW') - k('KeyS') + touch.f; inp.s = k('KeyD') - k('KeyA') + touch.s;
     inp.run = keys.has('ShiftLeft') || keys.has('ShiftRight'); inp.slow = keys.has('AltLeft') || keys.has('AltRight'); inp.crouch = keys.has('KeyC') || keys.has('ControlLeft');
     const ls = 0.00215 * Math.min(1, camera.fov / 66);   // a long lens turns more slowly, so it can be aimed
@@ -300,7 +346,7 @@ function frame(t) {
     camera.position.copy(freeCam.p); if (shot) { const u = (t - shot.t0) / 1000, e = Math.sin(Math.min(1, u / 40) * Math.PI / 2) * 6; camera.position.x += shot.drift[0] * e; camera.position.z += shot.drift[2] * e; }
     camera.rotation.set(0, 0, 0); camera.lookAt(freeCam.t);
   }
-  if (film) filmFrame(t);
+  if (film) filmFrame(dt);
   pipe.opts.reflY = player.levelY;
   if (!t0) t0 = t; pipe.fade = Math.min(1, (t - t0) / 1600) ** 2;
   pipe.render(camera, dt);
@@ -313,8 +359,18 @@ function frame(t) {
     audio.update(dt, { x: player.x, y: player.y, z: player.z, yaw: player.yaw, speed: player.speed, inWater: Math.max(0, wet), nearWater: Math.max(0, near),
       underBreach: Math.max(0, 1 - Math.hypot(player.x, player.z) / 34), nearSlots: 0 });
   }
-  // adaptive resolution: only ever steps down, to keep motion smooth
+  // Require sustained headroom before scaling up. Ignore hidden tabs and startup.
+  if (document.hidden || !document.hasFocus() || pipe.frame < 45) return;
   acc += dt; frames++;
-  if (acc > 1.5) { const ms = acc / frames * 1000; acc = 0; frames = 0; if (ms > 24 && document.hasFocus()) { if (++slow >= 2 && state.adapt > 0.5) { state.adapt = Math.max(0.5, state.adapt * 0.85); slow = 0; resize(); } } else slow = 0; }
+  if (acc > 1.5) {
+    const ms = acc / frames * 1000;
+    acc = frames = 0;
+    slow = ms > 26 ? Math.max(0, slow) + 1 : ms < 18 ? Math.min(0, slow) - 1 : 0;
+    if (slow >= 2 || slow <= -4) {
+      const next = THREE.MathUtils.clamp(state.adapt * (slow > 0 ? 0.87 : 1.08), MOBILE ? 0.5 : 0.65, 1);
+      slow = 0;
+      if (state.adapt !== next) { state.adapt = next; resize(); }
+    }
+  }
 }
 boot().catch((e) => { console.error(e); fail('Something went wrong while loading: ' + e.message); });

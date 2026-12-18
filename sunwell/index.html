@@ -39,7 +39,7 @@
   /* arrival */
   #intro { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: linear-gradient(to top, rgba(8, 6, 4, .72), rgba(8, 6, 4, 0) 46%); animation: rise 1.8s ease both; }
   body.cine #intro { opacity: 0; }
-  body.film > *:not(#stage):not(#recdot), body.film #stage > *:not(canvas) { display: none !important; }
+  body.film > *:not(#stage):not(#recdot):not(#leaveFilm), body.film #stage > *:not(canvas) { display: none !important; }
   #recdot { display: none; position: fixed; left: 14px; top: 14px; z-index: 50; align-items: center; gap: 8px; padding: 6px 11px; border: 0; border-radius: 999px; background: rgba(0,0,0,.45); color: #fff; font: 600 11px/1 system-ui, sans-serif; letter-spacing: .08em; cursor: pointer; }
   #recdot i { width: 9px; height: 9px; border-radius: 50%; background: #e5372b; animation: recblink 1.2s steps(2) infinite; }
   body.rec #recdot { display: inline-flex; }
@@ -112,9 +112,16 @@
     .mark { bottom: 214px; } #start { left: 20px; bottom: 22px; } .help { display: none; }
   }
   @media (max-height: 520px) { .mark { bottom: 150px; } #explore { bottom: 40px; width: 76px; height: 76px; margin-left: -38px; } }
+
+  #watch { position:absolute; bottom:22px; left:50%; transform:translateX(-50%); white-space:nowrap; padding:10px; }
+  #leaveFilm { display:none; position:fixed; right:18px; top:18px; z-index:12; padding:12px; opacity:.5; }
+  body.film #leaveFilm { display:block; }
+  #leaveFilm:hover, #watch:hover { opacity:1; color:white; }
+  @media (max-width:700px), (max-height:520px) { #watch { top:16px; left:12px; bottom:auto; transform:none; } }
 </style>
 </head>
 <body>
+<button id="leaveFilm" class="caps">Exit film</button>
 <div id="stage">
   <canvas id="world" aria-label="The hangar" tabindex="0"></canvas>
   <canvas id="edr" hidden aria-hidden="true"></canvas>
@@ -131,6 +138,7 @@
   <div id="intro" hidden>
     <div class="mark"><h1>Sunwell</h1><p class="caps">A hangar under the rock, open to the sun</p></div>
     <button id="explore" class="caps" aria-label="Enter the hangar">Enter</button>
+    <button id="watch" class="caps">▷ Watch flight</button>
     <div id="start" role="group" aria-label="Where to begin"></div>
     <div class="keys"><b>W A S D</b><span>walk</span><b>Shift</b><span>hurry</span><b>1 – 4</b><span>composed views</span><b>V</b><span>drone</span><b>[ ]</b><span>lens</span><b>Esc</b><span>settings</span></div>
     <span id="place"></span>
@@ -151,8 +159,8 @@
       </section>
       <section>
         <h2>Record</h2>
-        <p class="note" style="margin:0 0 8px">Record starts filming as you move: walk, fly the drone, switch the rotors. Press Esc to stop and the video downloads. P starts and stops it too. Camera moves plays five set shots.</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="chip" id="filmRec">Record</button><button type="button" class="chip" id="filmPlay">Camera moves</button><button type="button" class="chip" id="filmSave" hidden>Save last recording</button></div>
+        <p class="note" style="margin:0 0 8px">Record starts filming as you move: walk, fly the drone, switch the rotors. Press Esc to stop and the video downloads. P starts and stops it too. Watch flight follows the aircraft from startup to touchdown.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="chip" id="filmRec">Record</button><button type="button" class="chip" id="filmPlay">Watch flight</button><button type="button" class="chip" id="filmSave" hidden>Save last recording</button></div>
         <p class="note" id="recNote" style="margin:8px 0 0" aria-live="polite"></p>
       </section>
       <section>

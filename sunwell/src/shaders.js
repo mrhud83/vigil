@@ -137,7 +137,14 @@ uniform samplerCube uProbe; uniform vec3 uProbePos; uniform vec3 uProbeMin; unif
 vec3 probeSpec(vec3 P, vec3 R, float rough){
   vec3 t1 = (uProbeMax - P) / R, t2 = (uProbeMin - P) / R, tm = max(t1, t2); float t = min(min(tm.x, tm.y), tm.z);
   vec3 dir = (P + R * max(t, 0.0)) - uProbePos;
-  return min(textureLod(uProbe, dir, sqrt(rough) * 6.0).rgb, vec3(30.0));
+  vec3 hall = min(textureLod(uProbe, dir, sqrt(rough) * 6.0).rgb, vec3(30.0));
+  // The hangar probe ceases to represent the view from the canopy above the rim.
+  if (gRig < 0.5 || P.y < 20.0) return hall;
+  float spread = 0.05 + rough * 0.65;
+  vec3 sky = mix(${v3(SKY.horizon)}, ${v3(SKY.zenith)}, sqrt(max(R.y, 0.0)));
+  vec3 outdoors = mix(vec3(0.56, 0.41, 0.26), sky, smoothstep(-spread, spread, R.y));
+  outdoors += ${v3(SKY.glow)} * pow(max(dot(R, uSunDir), 0.0), 18.0) * (1.0 - rough);
+  return mix(hall, outdoors, smoothstep(20.0, 43.0, P.y));
 }
 uniform vec4 uFlash; uniform vec3 uFlashPos; uniform vec3 uFlashDir; // intensity, cosOuter, cosInner, -
 vec3 flashLight(vec3 P, out vec3 Lf){
@@ -316,7 +323,13 @@ void main(){
   }
 #endif
   vec4 ar, nh; float mMetal = 0.0;
-  vec2 mp = abs(Ng.y) > 0.5 ? vP.xz : (abs(Ng.x) > 0.5 ? vP.zy : vP.xy);
+  // Lock large-scale weathering to the aircraft as it translates and banks.
+  vec3 materialP = vP, materialN = Ng;
+  if (vRig > 0.5) {
+    materialP = (uBodyI * vec4(vP, 1.0)).xyz;
+    materialN = mat3(uBodyI) * Ng;
+  }
+  vec2 mp = abs(materialN.y) > 0.5 ? materialP.xz : (abs(materialN.x) > 0.5 ? materialP.zy : materialP.xy);
   vec4 m1 = texture(uNoise, mp * 0.021), m2 = texture(uNoise, mp * 0.137 + 0.31), m3 = texture(uNoise, mp * 0.61 + 0.7);
   if (mdl) {
     // scanned model: its own photographed albedo / normal / roughness / AO; the scan already carries its tiling-free detail
@@ -446,6 +459,12 @@ void main(){
   vec3 col = (diffC / PI + specGGX(N, V, uSunDir, rough, F0)) * sunL * max(NdL, 0.0);
   // ---- baked indirect (multi-bounce GI), tilted by the dominant direction so relief reads in the shade
   vec3 bIrr, bLd; baked(bIrr, bLd);
+  if (vRig > 0.5) {
+    float outside = smoothstep(20.0, 45.0, vP.y);
+    vec3 fill = mix(vec3(0.38, 0.27, 0.17), vec3(0.80, 0.72, 0.61), Ng.y * 0.5 + 0.5);
+    bIrr = mix(bIrr, fill, outside * 0.78);
+    bLd = mix(mat3(uBody) * bLd, vec3(0.0, 0.18, 0.0), outside);
+  }
   float dk = max(0.15, 1.0 + 2.4 * dot(N - Ng, bLd));
   vec3 irr = mix(vec3(0.010, 0.012, 0.016), bIrr * dk, uBounce);
   col += diffC * irr * aoc;
@@ -491,7 +510,13 @@ void main(){
     mat3 M = tbn(Ng, vP, vUv);
     N = normalize(Ng + (M[0] * g.x + M[1] * g.y) * (kind == 1 ? 2.6 : -0.9));
   }
-  vec2 mp = abs(Ng.y) > 0.5 ? vP.xz : (abs(Ng.x) > 0.5 ? vP.zy : vP.xy);
+  // Lock large-scale weathering to the aircraft as it translates and banks.
+  vec3 materialP = vP, materialN = Ng;
+  if (vRig > 0.5) {
+    materialP = (uBodyI * vec4(vP, 1.0)).xyz;
+    materialN = mat3(uBodyI) * Ng;
+  }
+  vec2 mp = abs(materialN.y) > 0.5 ? materialP.xz : (abs(materialN.x) > 0.5 ? materialP.zy : materialP.xy);
   float n1 = texture(uNoise, mp * 0.9).r, n2 = texture(uNoise, mp * 0.23).g;
 #ifdef DECAL_MUL
   vec3 factor; float alpha;
@@ -712,12 +737,12 @@ void main(){
     float dn = texture(uNoise, q.xz + q.y * 0.37).r * 0.6 + texture(uNoise, q.xy * 2.3 + q.z * 0.61).g * 0.4;
     vec3 pv = (p - uVolMin) / (uVolMax - uVolMin);
     vec4 amb4 = texture(uProbeVol, pv);
-    float dens = uDensity * amb4.a * (0.45 + 1.0 * dn) * (1.0 + 0.5 * exp(-max(p.y, 0.0) * 0.30)) * exp(-max(p.y - 40.0, 0.0) * 0.03);
+    float dens = uDensity * amb4.a * (0.55 + 0.85 * smoothstep(0.26, 0.74, dn)) * (1.0 + 0.85 * exp(-max(p.y, 0.0) * 0.42)) * exp(-max(p.y - 40.0, 0.0) * 0.03);
     vec3 s = (uShadowM * vec4(p, 1.0)).xyz;
     float sh = (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
-    vec3 S = (uSunE * sh * ph + amb4.rgb * 0.36) * vec3(1.0, 0.90, 0.74);
+    vec3 S = uSunE * sh * ph * vec3(1.16, 0.96, 0.69) + amb4.rgb * vec3(0.22, 0.26, 0.32);
     if (uFlash.x > 0.0) { vec3 Lf = uFlashPos - p; float d2 = dot(Lf, Lf); Lf *= inversesqrt(d2); float c = dot(-Lf, uFlashDir); S += uFlash.x * vec3(1.0, 0.93, 0.8) * smoothstep(uFlash.y, uFlash.z, c) / (d2 + 2.5) * hg(dot(rd, -Lf), 0.6) * 0.2; }
-    float a = dens * ds; Lacc += T * S * a; T *= exp(-a);
+    float segment = exp(-dens * ds); Lacc += T * S * (1.0 - segment); T *= segment;
   }
   outColor = vec4(Lacc, T);
 }
@@ -904,7 +929,7 @@ void main(){
   float bend = 1.0 + uLens * 0.028 * (r2 + 0.31 * r2 * r2 - 0.968);     // slight barrel distortion, centre stays sharp
   vec2 st = 0.5 + 0.5 * p * bend;
   vec2 px = 1.0 / vec2(textureSize(uHDR, 0));
-  vec2 drift = p * r2 * r2 * min(0.0045, px.x * 1.8) * uLens;          // colour fringing only towards the corners
+  vec2 drift = p * r2 * r2 * min(0.0018, px.x * 0.95) * uLens;          // colour fringing only towards the corners
   vec3 c = texture(uHDR, st).rgb;
   if (dot(uBlur, uBlur) > 1e-9) {
     float j = rnd(gl_FragCoord.xy + fract(uTime) * 17.0) - 0.5; c = vec3(0.0);
@@ -916,22 +941,27 @@ void main(){
   c.b = mix(c.b, texture(uHDR, st - drift).b, 0.72);
   c += clamp((c - around) * uSharp, -c * 0.20, c * 0.29);
   vec4 smear = texture(uNoise, st * as * 0.48);
-  c += texture(uBloom, st).rgb * (0.84 + 0.3 * smear.a + 0.35 * (smear.g - 0.5)) * uHalo;
+  // Let only the hottest light bleed a little farther into the red layer.
+  vec3 glow = texture(uBloom, st).rgb;
+  float halo = smoothstep(0.35, 3.0, lum(glow));
+  c += glow * mix(vec3(1.0), vec3(1.16, 0.93, 0.79), halo)
+       * (0.9 + 0.16 * smear.a + 0.13 * (smear.g - 0.5)) * uHalo;
   vec4 reading = texture(uExpo, vec2(0.5));
   float ex = exp2(uEV) * uKey * adaptGain(reading.r, uAdapt);
   c += sunFlare(st, texture(uFlare, vec2(0.5)).r, asp) * mix(0.5, 1.3, uLens) / ex * uFlareAmt;
   c *= ex;
   c *= mix(1.0 - 0.16 * r2, 1.0 - 0.26 * r2 - 0.29 * r2 * r2, uLens);
   float l = lum(c);
-  // cool white balance at the low end only: shade goes blue-green, the amber light source keeps its colour
-  float toe = 1.0 - smoothstep(0.038, 0.43, l);
-  vec3 balance = mix(vec3(1.015, 1.0, 0.975), vec3(1.04, 1.0, 0.925), toe);   // the whole picture sits in one warm, dusty key
-  c = max(vec3(0.0), mix(vec3(l), c, 0.72) * balance);
-  c = film(c);
-  c = pow(c, vec3(1.0 / 2.2));
-  c += vec3(0.012, 0.007, -0.002) * toe;
+  // Separate skylight in the shade from warm direct light. Compress the
+  // brightest colours towards neutral before the shoulder, preserving HDR.
+  float shade = 1.0 - smoothstep(0.026, 0.24, l);
+  float hot = smoothstep(0.65, 4.0, l);
+  vec3 balance = mix(vec3(1.055, 1.0, 0.89), vec3(0.83, 0.995, 1.19), shade);
+  c = mix(vec3(l), c, 0.78 - 0.24 * hot) * balance;
+  c = film(max(c, vec3(0.0)));
+  c = pow(c + vec3(0.00023, 0.00035, 0.00046), vec3(1.0 / 2.2));
   float noise = rnd(gl_FragCoord.xy + fract(uTime) * 61.0) - rnd(gl_FragCoord.yx - fract(uTime) * 37.0 + 14.0);
-  c += noise * 0.030 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
+  c += noise * 0.014 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
   // soft fall-off at the edge of the image circle and the rounded housing of a small body camera
   vec2 dq = abs(p * as) - as + 0.158 * min(1.0, asp);
   float edge = min(min(st.x, st.y), min(1.0 - st.x, 1.0 - st.y));
