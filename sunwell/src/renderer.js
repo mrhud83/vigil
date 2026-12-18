@@ -3,12 +3,13 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=13';
+import * as S from './shaders.js?v=14';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
 import { makeLib } from '../world/lib.js';
-import { thopter } from '../world/thopter.js?v=13';
+import { visibility } from '../world/airframe.js?v=14';
+import { thopter } from '../world/thopter.js?v=14';
 
 const HF = THREE.HalfFloatType;
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: HF, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
@@ -29,13 +30,15 @@ function replaceCockpit(geo) {
   }
   const b=new Builder();
   thopter(b,{MAT,GROUP,FLAG,rng,V},{canopyOnly:true});
-  const groups=b.finalize(4);
+  const groups=b.finalize(.68);
   return [GROUP.OPAQUE,GROUP.GLASS,GROUP.DECAL].map(id=>{
     const m=groups[id], n=m.mat.length, g=new THREE.BufferGeometry();
+    const contact=id===GROUP.GLASS?null:visibility(m);
     const mt=new Uint8Array(4*n), nr=new Float32Array(4*n), light=new Float32Array(4*n);
     for(let i=0;i<n;i++){
       mt[4*i]=m.mat[i];mt.set(m.tint.subarray(i*3,i*3+3),i*4+1);
       nr.set(m.nrm.subarray(i*3,i*3+3),i*4);
+      nr[4*i+3]=contact?contact[i]:1;
       const k=.54+.23*m.nrm[i*3+1];
       light.set([k,.79*k,.55*k,0],4*i);
     }

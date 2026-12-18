@@ -1,7 +1,7 @@
-import { glazing } from './glazing.js?v=13';
+import { glazing } from './glazing.js?v=14';
 import * as T from '../vendor/three.module.min.js';
 import {Builder} from '../world/kit.js';
-import {airframe,socket} from '../world/airframe.js?v=13';
+import {airframe,socket,visibility} from '../world/airframe.js?v=14';
 import {rod} from '../world/lib.js';
 
 export const vs=`
@@ -99,11 +99,31 @@ void main(){
        vec2 socket=vec2(local.y-2.12,min(abs(local.z-.07),abs(local.z+1.37)));
        ao*=1.-.48*exp(-dot(socket,socket)*2.6);
      }
+     float contact=st.y<-.99?st.x:1.;
+     float steel=step(1.74,C.r)*(1.-alloy);
+     float gasket=step(8.5,id);
      float scuff=smoothstep(.62,.83,patina);
-     base*=.69+.59*patina+.15*scuff;
-     vec3 fill=mix(vec3(.69,.41,.23),vec3(.55,.66,.76),n.y*.5+.5);
-     c=base*(fill*ao+vec3(2.48,1.88,1.25)*sun);
-     c+=vec3(1.,.87,.64)*(.045+.17*rim)*(.16+pow(h,24.)+3.2*pow(h,215.));
+     float fade=1.-smoothstep(14.,40.,dist);
+     float brush=noise(p*vec2(6.,118.))-.5;
+     float pits=smoothstep(.72,.91,noise(p*66.))*fade;
+     float wear=clamp(.55*scuff+.14*brush*fade+.12*pits,0.,1.);
+     base=mix(base,vec3(.44,.41,.34),steel);
+     base*=.62+.48*patina+.2*wear-.15*pits;
+     base=mix(base,vec3(.022,.016,.012),gasket*.64);
+     vec3 fill=mix(vec3(.74,.43,.23),vec3(.46,.61,.81),n.y*.5+.5);
+     float rough=mix(.38+.24*patina-.16*wear,.19+.07*patina,steel);
+     rough=mix(rough,.88,gasket);
+     vec3 env=mix(vec3(.13,.068,.033),vec3(.54,.65,.78),smoothstep(-.1,.22,R.y));
+     env+=vec3(.84,.64,.39)*exp(-abs(R.y)*10.);
+     vec3 F0=mix(vec3(.046),base,.36+.51*steel);
+     vec3 fresnel=F0+(.55-F0)*rim*(.32+.68*alloy);
+     vec3 sunRGB=vec3(2.23,1.64,1.03);
+     float facing=max(0.,dot(n,normalize(L+V)));
+     float a2=pow(rough,4.);
+     float den=1.+facing*facing*(a2-1.);
+     float spec=a2/(12.566*den*den+.0002);
+     c=base*(1.-.78*steel)*(fill*ao*contact+sunRGB*sun*mix(.36,1.,contact));
+     c+=fresnel*(env*contact*(1.-rough)*.81+sunRGB*sun*min(8.,spec))*(1.-.87*gasket);
    }
    c=mix(c,haze,1.-exp(-.0023*max(0.,dist-20.)));
  }
@@ -161,7 +181,10 @@ export function dunes(){
  return g;
 }
 export function parts(){
- const b=new Builder();airframe(b); const m=b.finalize(5);
+ const b=new Builder();b.lm(0);airframe(b); const m=b.finalize(.68);
+ const ao=visibility(m[0]);
+ // Flight uses object-space texture coordinates, leaving UVs for ambient visibility.
+ for(let i=0;i<ao.length;i++)m[0].uv.set([ao[i],-1],2*i);
  const hinge=new Builder();
  hinge.mat(8).tint(.65);rod(hinge,[0,0,0],[2.24,0,0],.156,16,.083);
  for(let i=0;i<17;i++)rod(hinge,[.61+i*.076,0,0],[.653+i*.076,0,0],.16-i*.002,14);
@@ -222,7 +245,7 @@ export function start(){
  canvas.onpointermove=e=>{if(!drag)return;az-=(e.clientX-drag[0])*.005;el=T.MathUtils.clamp(el+(e.clientY-drag[1])*.005,-.4,1.36);drag=[e.clientX,e.clientY];};
  canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=()=>{drag=null;};
  canvas.onwheel=e=>{e.preventDefault();target=T.MathUtils.clamp(target*Math.exp(e.deltaY*.001),9,45);};
- addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)paused=!paused;}if(e.code==='Escape')location.href='./?inspect&v=13';});
+ addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)paused=!paused;}if(e.code==='Escape')location.href='./?inspect&v=14';});
  const frame=now=>{
    const dt=Math.min(.05,(now-last)*.001);last=now;if(!paused)elapsed+=dt;
    d+=(target-d)*(1-Math.exp(-dt*9));aim(camera,az,el,d);

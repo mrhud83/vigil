@@ -15,6 +15,33 @@ export function airframe(b,gear=false) {
   const mix=(a,c,t)=>add(a,mul(sub(c,a),t));
   const normal=q=>norm(cross(sub(q[1],q[0]),sub(q[q.length-1],q[0])));
   const face=(q,d)=>{ if(dot(normal(q),d)<0)q=[...q].reverse(); b.poly(q); };
+  const steel=()=>b.mat(MAT.MACH).tint(1.93,1.85,1.69);
+  const seal=()=>b.mat(MAT.BLACK).tint(.68);
+  const off=(p,n,d)=>add(p,mul(n,d));
+  // Recessed washer and raised hex head, shared across the service panels.
+  function bolt(p,n,r=.021){
+    // A planar washer and hex cap keep the smallest fixings inexpensive.
+    const x=norm(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),y=cross(n,x);
+    const disc=(count,d,rad)=>b.poly(Array.from({length:count},(_,i)=>{
+      const t=i*2*Math.PI/count;
+      return off(off(off(p,n,d),x,rad*Math.cos(t)),y,rad*Math.sin(t));
+    }));
+    seal();disc(8,.004,r);
+    steel();disc(6,.007,r*.62);
+  }
+  function armor(q,dir,t,fasten=false){
+    if(dot(normal(q),dir)<0)q=[...q].reverse();
+    const n=normal(q),center=mul(q.reduce(add),1/q.length);
+    seal();face(q,dir);
+    const ring=(inset,h)=>q.map(p=>off(mix(p,center,inset),n,h));
+    const base=ring(.024,.004), lid=ring(.058,.019);
+    for(let i=0;i<q.length;i++){
+      const j=(i+1)%q.length;
+      paint(t*1.28);b.quad(base[i],base[j],lid[j],lid[i]);
+      if(fasten)bolt(mix(lid[i],off(center,n,.019),.19),n,.019);
+    }
+    paint(t);face(lid,n);
+  }
   const pane=(q,d,w,roof=false)=>{
     if(dot(normal(q),d)<0)q=q.reverse();
     // Area weighting gives mirrored panes the same optical slope.
@@ -29,6 +56,15 @@ export function airframe(b,gear=false) {
       if(t>1 || (roof && t>.4)) paint(t*.86);else dark(t*.69);
       for(let i=0;i<len;i++){const j=(i+1)%len;b.quad(prev[i],prev[j],ring[j],ring[i]);}
       prev=ring;
+    }
+    // Recessed captive screws in the heavier side and nose retainers.
+    if(!roof)for(let i=0;i<len;i++){
+      const j=(i+1)%len, run=V.len(sub(prev[i],prev[j]));
+      const count=Math.floor(run/.43+.55);
+      for(let k=0;k<count;k++){
+        const t=(k+.5)/count;
+        bolt(off(mix(mix(q[i],q[j],t),mix(prev[i],prev[j],t),.36),n,.021),n,.013);
+      }
     }
     b.group(GROUP.GLASS).mat(0).tint(roof?1:1.3,.94,.82).flags(FLAG.NOCAST);
     // Distance from each glass edge, including the clipped cheek corners.
@@ -57,10 +93,12 @@ export function airframe(b,gear=false) {
       const A=rings[k],B=rings[k+1];
       for(let j=0;j<5;j++){
         const q=[A[j],A[j+1],B[j+1],B[j]],dir=[up,side,side,down,down][j];
-        dark(.54);face(q,dir);
-        const mid=mix(mix(q[0],q[1],.5),mix(q[2],q[3],.5),.5);
-        const outer=q.map(p=>add(mix(p,mid,.018),mul(dir,.012)));
-        paint([.97,.82,.69,.57,.44][j]*(1-.035*(k%2)));face(outer,dir);
+        const tone=[.92,.75,.62,.49,.38][j]*(1-.062*(k%2));
+        if(j===2 && k>=2){
+          const h=mix(q[0],q[1],.24),l=mix(q[3],q[2],.24);
+          armor([q[0],h,l,q[3]],dir,tone*.78);
+          armor([h,q[1],q[2],l],dir,tone,true);
+        }else armor(q,dir,tone,j===0&&k<4);
       }
     }
     paint(.55);face(rings.at(-1),[0,0,-1]);
@@ -76,8 +114,35 @@ export function airframe(b,gear=false) {
     pane([C,Q,R,K,G,D],side,.067);
     dark(.62);face([B,Q,C],side);
     paint(.63);face([R,L,K],side);
-    paint(.84);face([B,F,L],up);face([F,U,W,L],side);face([ridge,T,U,F],up);
-    paint(.62);face([L,W,H,K],side);face([K,H,I,G],side);
+    paint(.84);face([B,F,L],up);face([F,U,W,L],side);
+    // Split the cheek into a removable service hatch, a sill and a narrow intake.
+    const S=mix(L,K,.32), X=mix(W,H,.29), Y=mix(H,K,.60);
+    armor([L,W,X,S],side,.68);
+    armor([S,X,H,Y],side,.57,true);
+    armor([S,Y,K],side,.49);
+    const low=mix(K,G,.67), back=mix(H,I,.62);
+    armor([K,H,back,low],side,.51);
+    armor([low,back,I,G],side,.38);
+    const rail=mix(K,H,.88);
+    dark(.38);beam(b,off(G,side,.014),off(rail,side,.02),.054,.05);
+    steel();rod(b,off(G,side,.035),off(rail,side,.045),.012,7);
+    // The cooling slots follow the sloping upper cap.
+    const nCap=norm(cross(sub(S,L),sub(W,L)));
+    const out=dot(nCap,side)<0?mul(nCap,-1):nCap;
+    for(let i=0;i<6;i++){
+      const t=.22+i*.102;
+      const a=off(mix(mix(L,S,t),mix(W,X,t),.24),out,.026);
+      const c=off(mix(mix(L,S,t),mix(W,X,t),.81),out,.026);
+      seal();beam(b,a,c,.041,.02,out);
+      paint(.76);beam(b,off(a,up,.018),off(c,up,.018),.013,.032,out);
+    }
+    // Recessed quarter-turn release on a dark escutcheon.
+    const hatch=mix(mix(S,X,.43),mix(Y,H,.43),.37);
+    const axisH=norm(sub(H,Y)),pin=off(hatch,side,.045);
+    seal();rod(b,hatch,pin,.123,16);
+    paint(.76);rod(b,pin,off(pin,side,.014),.097,16,.086);
+    dark(.38);rod(b,off(pin,side,.014),off(pin,side,.018),.071,16);
+    steel();beam(b,off(off(pin,side,.026),axisH,-.051),off(off(pin,side,.026),axisH,.051),.018,.022,side);
     paint(.56);face([D,G,E],side);face([E,G,I,at(0,1.04,4.4)],down);
     face([at(0,1.04,4.4),I,J],down);face([E,at(0,1.13,5.05),at(0,1.04,4.4)],down);
     // Shoulder armor, service panels and recessed vent banks.
@@ -86,8 +151,25 @@ export function airframe(b,gear=false) {
       const along=t=>add(P,mul(axis,t));
       dark(.65);rod(b,along(-.34),along(.13),.476,28,.43);
       paint(.54);rod(b,along(.13),along(.23),.44,32,.375);
-      dark(.49);b.blob(...P,.52,.455,.46,{segs:24,jitter:0,flat:false});
-      for(let j=0;j<3;j++)rod(b,along(.32+.05*j),along(.35+.05*j),.345-.035*j,24);
+      // Stepped drive housings, bronze locking ring and indexed flange bolts.
+      dark(.66);rod(b,along(.23),along(.36),.384,24,.35);
+      paint(.82);rod(b,along(.28),along(.344),.404,32,.394);
+      seal();rod(b,along(.345),along(.53),.272,24);
+      steel();rod(b,along(.37),along(.394),.317,24,.306);
+      dark(.68);rod(b,along(.40),along(.49),.292,24,.242);
+      const radial=norm(cross(axis,front));
+      for(let j=0;j<10;j++){
+        const t=(j+.5)*Math.PI/5;
+        const radialDir=add(mul(front,Math.cos(t)),mul(radial,Math.sin(t)));
+        bolt(off(along(.344),radialDir,.361),axis,.025);
+      }
+      // Paired oil lines run down the fixed side of each bearing.
+      for(let j=0;j<2;j++){
+        const path=[off(along(.215),front,.379),off(along(.18),front,.51),
+          off(along(-.11),front,.59),off(along(-.37),front,.59)].map(p=>off(p,radial,.055+j*.068));
+        dark(1.05);for(let i=1;i<path.length;i++)rod(b,path[i-1],path[i],.025,7);
+        steel();rod(b,path[0],mix(path[0],path[1],.57),.04,8);
+      }
     }
     for(let j=0;j<11;j++){
       const z=-2.64-.081*j;
@@ -101,15 +183,45 @@ export function airframe(b,gear=false) {
       b.mat(MAT.HULL).tint(1.88,1.82,1.62);
       face([at(x,2.15,z),at(x,2.47-j*.052,z-.055),at(x,2.28,z+.13)],side);
     }
+    // Small amber registration hash and inspection marks below the release.
+    for(let i=0;i<7;i++){
+      const p=off(off(pin,up,-.196),axisH,(i-3)*.035);
+      b.mat(MAT.HULL).tint(1.49,.72,.22);
+      beam(b,p,off(p,up,i===0||i===6?.055:.029),.014,.006,side);
+    }
+    // Bolted windscreen rails, bevelled spine cap and hinge knuckles.
+    const rimNormal=norm(add(up,mul(side,.53)));
+    const lip=t=>off(mix(B,L,t),rimNormal,.017);
+    paint(.81);beam(b,lip(.026),lip(.99),.047,.037,rimNormal);
+    for(let j=0;j<10;j++)bolt(off(lip(.065+j*.097),rimNormal,.018),rimNormal,.012);
+    for(const t of [.18,.71]){
+      dark(.66);rod(b,lip(t),lip(t+.072),.045,12);
+      for(let i=0;i<3;i++){steel();rod(b,lip(t+i*.032),lip(t+i*.032+.006),.048,12);}
+    }
+    armor([ridge,T,U,F],up,.84);
     dark(1.25); b.boxC(.49*s,1.05,2.34,.42,.25,3.64);
     for(let k=0;k<5;k++){
       paint(.54+.07*(k%2));b.boxC(.51*s,.93,1.03+.67*k,.46,.26,.61);
-      dark(.55);b.boxC(.51*s,.83,1.03+.67*k,.39,.094,.48);
+      const z=1.03+.67*k;
+      dark(.55);b.boxC(.51*s,.83,z,.39,.094,.48);
+      seal();b.boxC(.742*s,.926,z,.014,.147,.49);
+      paint(.49);b.boxC(.753*s,.926,z,.018,.109,.44);
+      for(const d of [-.17,.17])bolt(at(.762,.926,z+d),side,.026);
+      dark(.55);b.boxC(.51*s,1.03,z-.28,.49,.22,.044);
+    }
+    for(let i=0;i<2;i++){
+      const feed=z=>at(.78,1.08+i*.074,z);
+      dark(1.25);rod(b,feed(.76),feed(3.91),.03,9);
+      for(let j=0;j<5;j++){
+        const z=.79+.67*j;
+        paint(.78);rod(b,feed(z),feed(z+.046),.044,8);
+        dark(.49);beam(b,feed(z),at(.63,1.08+i*.074,z),.036,.065);
+      }
     }
     dark(.85);rod(b,at(.46,.99,3.39),at(.46,.99,4.34),.154,16);
     for(let j=0;j<3;j++)rod(b,at(.46,.99,4.06+j*.10),at(.46,.99,4.11+j*.10),.172,16);
     // Cabin lining and high-backed seats visible through the smoked glass.
-    dark(.24);b.boxC(.51*s,2.28,1.10,1.03,2.29,.12);
+    dark(.24);b.boxC(.51*s,2.16,1.10,1.03,2.04,.12);
     b.boxC(.38*s,1.32,3,.76,.11,3.46);
     b.mat(MAT.FABRIC).tint(.095);b.boxC(.44*s,2.12,2.21,.64,1.11,.25);b.boxC(.44*s,2.75,2.17,.38,.24,.20);
     dark(.43);b.boxC(.36*s,1.93,3.84,.70,.39,.50);
@@ -121,7 +233,16 @@ export function airframe(b,gear=false) {
         rod(b,at(.96,1.22,z*.43),heel,.077,14);
         paint(.56);beam(b,at(x,1.02,z*.79),at(x,.45,z*.94),.25,.20);
         dark(.68);rod(b,at(x-.22,1.08,z*.78),at(x+.22,1.08,z*.78),.17,18);
-        b.boxC(s*x,.087,z,.54,.17,1.14);b.boxC(s*x,.185,z,.37,.095,.72);
+        const strut=at(.96,1.22,z*.43);
+        steel();rod(b,mix(strut,heel,.53),heel,.084,12);
+        dark(.72);rod(b,strut,mix(strut,heel,.55),.118,12);
+        for(const t of [.10,.49,.55]){paint(.77);rod(b,mix(strut,heel,t),mix(strut,heel,t+.044),.137,12);}
+        const clevis=off(knee,side,.22);
+        steel();rod(b,clevis,off(clevis,side,.029),.123,14,.096);
+        bolt(off(clevis,side,.029),side,.071);
+        dark(.65);rod(b,off(heel,side,-.21),off(heel,side,.21),.112,14);
+        bolt(off(heel,side,.21),side,.053);
+        seal();b.boxC(s*x,.087,z,.54,.17,1.14);paint(.62);b.boxC(s*x,.185,z,.37,.095,.72);
       }
       b.group(GROUP.OPAQUE);
     }
@@ -132,4 +253,49 @@ export function airframe(b,gear=false) {
   }
   const [w,y,z]=prow[0];
   dark(.66);face([[-w,y,z],[w,y,z],[0,2.675,z]],front);
+}
+
+// Bake diffuse visibility once per rigid assembly. A temporary 5 cm grid
+// lets both renderers reuse the same occlusion without per-frame ray casts.
+export function visibility({pos:p,nrm:n,idx}){
+  const count=p.length/3, size=[0,0,0], lo=[Infinity,Infinity,Infinity];
+  const v=new Float32Array(p.length), ao=new Float32Array(count);
+  for(let i=0;i<p.length;i++)lo[i%3]=Math.min(lo[i%3],p[i]);
+  for(let i=0;i<p.length;i++){
+    v[i]=(p[i]-lo[i%3])*20+12;
+    size[i%3]=Math.max(size[i%3],Math.ceil(v[i])+13);
+  }
+  const w=size[0],plane=w*size[1], grid=new Uint8Array(plane*size[2]);
+  for(let i=0;i<idx.length;i+=3){
+    const a=3*idx[i],b=3*idx[i+1],c=3*idx[i+2];
+    const x=v[a],y=v[a+1],z=v[a+2];
+    const dx=v[b]-x,dy=v[b+1]-y,dz=v[b+2]-z;
+    const ex=v[c]-x,ey=v[c+1]-y,ez=v[c+2]-z;
+    const m=Math.ceil(1.25*Math.max(1,Math.hypot(dx,dy,dz),Math.hypot(ex,ey,ez)));
+    for(let j=0;j<=m;j++)for(let k=0;k<=m-j;k++){
+      const u=j/m,t=k/m;
+      grid[Math.floor(x+u*dx+t*ex)+w*Math.floor(y+u*dy+t*ey)+plane*Math.floor(z+u*dz+t*ez)]=1;
+    }
+  }
+  const rays=Array.from({length:26},(_,i)=>{
+    const h=(i+.5)/13-1,r=Math.sqrt(1-h*h);
+    return [r*Math.cos(i*2.39996),h,r*Math.sin(i*2.39996)];
+  });
+  for(let i=0;i<count;i++){
+    const j=i*3,nx=n[j],ny=n[j+1],nz=n[j+2];
+    const x=v[j]+1.28*nx,y=v[j+1]+1.28*ny,z=v[j+2]+1.28*nz;
+    let sum=0,blocked=0;
+    for(let k=0;k<rays.length;k++){
+      const d=rays[k],weight=nx*d[0]+ny*d[1]+nz*d[2];
+      if(weight<.08)continue;
+      sum+=weight;
+      for(let l=1;l<=10;l++){
+        if(grid[Math.floor(x+l*d[0])+w*Math.floor(y+l*d[1])+plane*Math.floor(z+l*d[2])]){
+          blocked+=weight*(1-l*.074);break;
+        }
+      }
+    }
+    ao[i]=1-.91*blocked/Math.max(.01,sum);
+  }
+  return ao;
 }

@@ -1,4 +1,4 @@
-import { glazing } from './glazing.js?v=13';
+import { glazing } from './glazing.js?v=14';
 // src/shaders.js — all GLSL (ES 3.00). Materials are THREE.RawShaderMaterial with glslVersion GLSL3.
 import { SKY, MATS, MAT, H } from '../world/defs.js';
 const fl = (x) => Number(x).toFixed(4);
@@ -478,6 +478,11 @@ void main(){
     albedo = mix(albedo,vec3(0.48,0.44,0.36),wear*0.48);
     rough = clamp(rough*0.74 + 0.13*stain - 0.21*wear,0.27,0.9);
   }
+  if(vRig>8.5 && layer==${MAT.MACH} && vTint.r>1.75){
+    albedo=mix(vec3(.43,.39,.32),vec3(.64,.61,.56),m2.g);
+    rough=.18+.14*m3.r;
+    N=normalize(mix(Ng,N,.22));
+  }
   float NdV = max(dot(N, V), 1e-3);
   float metal = mdl ? mMetal : uMetal[layer];
   metal *= 1.0 - sand;
@@ -497,6 +502,7 @@ void main(){
     ao *= 1.0-0.76*proximity*exp(-dot(foot*vec2(5.0,2.4),foot));
   }
   float aoc = ao * mix(1.0, cav, 0.8);
+  if(vRig>8.5)aoc*=vWet; // vertex visibility on rigid aircraft geometry
   // ---- direct sun
   float noise = ign(gl_FragCoord.xy), NdL = dot(N, uSunDir), sh = 0.0;
   if (NdL > 0.0 && dot(Ng, uSunDir) > -0.08) {
