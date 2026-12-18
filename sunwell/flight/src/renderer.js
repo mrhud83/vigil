@@ -3,44 +3,34 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=10';
+import * as S from './shaders.js?v=11';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
 import { makeLib } from '../world/lib.js';
-import { thopter } from '../world/thopter.js?v=10';
+import { thopter } from '../world/thopter.js?v=11';
 
 const HF = THREE.HalfFloatType;
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: HF, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 
-// The hull and the hall share a single baked index buffer. Retire only
-// the old canopy trim, identified by its material, paint and local station.
+// The legacy aircraft shares the hall index buffer. Keep the baked sand,
+ // but replace the moving surfaces with separate rigid and retractable meshes.
 function replaceCockpit(geo) {
   const {position,aMT}=geo.attributes, ix=geo.index.array;
   const co=Math.cos(-2.05), si=Math.sin(-2.05);
-  // Pull the dashboard hood inside the narrower front glazing.
-  for(let i=0;i<position.count;i++){
-    if(aMT.getX(i)!==MAT.BLACK || aMT.getY(i)!==210) continue;
-    const x=position.getX(i)+3.2,z=position.getZ(i)-1.4;
-    const station=si*x+co*z;
-    if(station<3.24 || station>3.86) continue;
-    const lateral=(co*x-si*z)*.68;
-    position.setX(i,co*lateral+si*station-3.2);
-    position.setZ(i,co*station-si*lateral+1.4);
-  }
   for(let i=0;i<ix.length;i+=3){
-    const v=ix[i], mat=aMT.getX(v), t=aMT.getY(v);
-    const hoop=mat===MAT.MACH && t===117;
-    if(!hoop && !(mat===MAT.HULL && t===138 && aMT.getZ(v)===132 && aMT.getW(v)===117)
-      && !(mat===MAT.BLACK && t===105)) continue;
-    const z=si*(position.getX(v)+3.2)+co*(position.getZ(v)-1.4);
-    if(z>(hoop?4.54:.87)) ix[i+1]=ix[i+2]=v;
+    const v=ix[i], mat=aMT.getX(v);
+    if(mat<MAT.HULL || mat>MAT.BLACK) continue;
+    const x=position.getX(v)+3.2,z=position.getZ(v)-1.4;
+    const station=si*x+co*z;
+    if(Math.abs(co*x-si*z)<3 && station>-10.3 && station<5.2 && position.getY(v)<4.3)
+      ix[i+1]=ix[i+2]=v;
   }
   const b=new Builder();
   thopter(b,{MAT,GROUP,FLAG,rng,V},{canopyOnly:true});
   const groups=b.finalize(4);
-  return [GROUP.OPAQUE,GROUP.GLASS].map(id=>{
+  return [GROUP.OPAQUE,GROUP.GLASS,GROUP.DECAL].map(id=>{
     const m=groups[id], n=m.mat.length, g=new THREE.BufferGeometry();
     const mt=new Uint8Array(4*n), nr=new Float32Array(4*n), light=new Float32Array(4*n);
     for(let i=0;i<n;i++){
@@ -51,7 +41,7 @@ function replaceCockpit(geo) {
     }
     for(const [name,array,size] of [['position',m.pos,3],['aNrm',nr,4],['uv',m.uv,2],
       ['aLight',light,4],['aMT',mt,4],['aLdir',new Float32Array(n*4),4],
-      ['aLM',new Float32Array(n*2).fill(-1),2],['aRig',new Float32Array(n).fill(9),1]])
+      ['aLM',new Float32Array(n*2).fill(-1),2],['aRig',new Float32Array(n).fill(id===GROUP.DECAL?10:9),1]])
       g.setAttribute(name,new THREE.BufferAttribute(array,size));
     g.setIndex(new THREE.BufferAttribute(m.idx,1));
     return g;
@@ -211,7 +201,7 @@ export class Pipeline {
       }
     }
     cockpit.forEach((g,i)=>{
-      const key=i?'glass':'opaque', m=new THREE.Mesh(g,this.mats[key].main);
+      const key=i===1?'glass':'opaque', m=new THREE.Mesh(g,this.mats[key].main);
       m.userData={key,zone:0}; m.onBeforeRender=this.meshes[0].onBeforeRender;
       m.frustumCulled=false; m.renderOrder=order[key];
       this.scene.add(m); this.meshes.push(m);
@@ -506,7 +496,7 @@ export class Pipeline {
     { // the wings come up to speed over a few seconds; the dust follows them, quicker to rise than to settle
       this.spinT = Math.min(1, Math.max(0, this.spinT + (this.rotorOn ? dt / 6 : -dt / 8)));
       const spin = this.spinT * this.spinT * (3 - 2 * this.spinT), hv = U.uHover.value, step = Math.min(0.07, dt), target = spin * spin;
-      hv.x = (hv.x + step * (2 + spin * 104)) % (Math.PI * 2); hv.y = spin * 0.112; hv.w = spin * 1.64;
+      hv.x = (hv.x + step * (2 + spin * 104)) % (Math.PI * 2); hv.y = spin * 0.096; hv.w = spin * 1.64;
       this.dust += (target - this.dust) * (1 - Math.exp(-dt / (target > this.dust ? 1.7 : 3.8)));
       this.uRotor.value = Math.sqrt(this.dust); this.U.uGust.value = Math.min(1, this.spinT * this.spinT * 1.2) * 0.5 + 0.5 * this.dust; this.U.uFlyerW.value.copy(this.plume.material.uniforms.uFlyer.value); this.uDens.value = 0.0044 * (this.air ?? 1) * (this.opts.haze ?? 1) * (1 + 0.24 * this.dust);
       // ---- take-off: ten seconds after the rotors start the flyer lifts, nose dipping as it comes unstuck, levels, climbs
@@ -543,6 +533,7 @@ export class Pipeline {
             pos.y = Math.max(pos.y,-dy);
           }
         }
+        hv.z = ss(1.5,8.5,alt);
         this.trackCamera?.(pos);
         this.follow?.(pos);
         const M = U.uBody.value.compose(pos, Q, new THREE.Vector3(1, 1, 1)).multiply(new THREE.Matrix4().makeTranslation(-f.pivot.x, -f.pivot.y, -f.pivot.z));

@@ -68,6 +68,10 @@ vec3 rotateBlade(vec3 p, vec2 dir, float angle){
 `;
 const RIGV = /* glsl */`
   if (aRig > 0.5 && aRig < 8.5) { int wi = int(aRig + 0.5) - 1; float wa = stroke(wi, uHover.x); P = uWingH[wi] + rotateBlade(P - uWingH[wi], uWingA[wi].xy, wa); RN = rotateBlade(RN, uWingA[wi].xy, wa); }
+  if (aRig > 9.5) {
+    vec3 keel=vec3(-3.2,1.35,1.4);
+    P=mix(P,keel+(P-keel)*vec3(.24,.08,.24),uHover.z);
+  }
   if (aRig > 0.5) { P = (uBody * vec4(P, 1.0)).xyz; RN = mat3(uBody) * RN; }   // 1-8: a wing, 9: the body; all of it flies together
 `;
 export const LIGHTFN = /* glsl */`
@@ -664,7 +668,9 @@ void main(){
   vec3 sky=mix(vec3(1.68,1.48,1.20),vec3(.63,.78,.92),sqrt(max(R.y,0.0)));
   sky*=0.44+0.082*uSunE.g;
   vec3 reflected=mix(room,sky,visible);
-  float F=.081+.919*pow(1.0-nv,5.0);
+  float F=.23+.77*pow(1.0-nv,4.0);
+  float roofPane=smoothstep(.48,.83,abs((mat3(uBodyI)*N).y));
+  reflected+=mix(vec3(.64,.43,.29),vec3(.53,.67,.68),roofPane)*(.32+.68*sunShadow(vP,N,0.5));
   // Only the six planar panes have a rectangular UV perimeter.
   vec2 margin=min(vUv,1.0-vUv);
   float edge=min(margin.x,margin.y);
@@ -679,7 +685,7 @@ void main(){
   // Bronze laminate catches a warmer secondary reflection at oblique angles.
   vec3 laminate=mix(vec3(1.0,.78,.54),vec3(.96,.94,.89),F);
   vec3 radiance=(reflected*laminate+vec3(.085,.052,.028))*F+glint+powder*vec3(.44,.31,.18)*(.3+sun*uSunE/PI);
-  float transmittance=exp(-.82/max(.57,nv))*(1.0-F)*(1.0-powder);
+  float transmittance=exp(-1.22/max(.57,nv))*(1.0-F)*(1.0-powder);
   outColor=vec4(mix(radiance,sealRGB,seal),1.0-transmittance*(1.0-seal));
 }
 `;
