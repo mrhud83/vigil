@@ -1,6 +1,6 @@
 // src/main.js — boot, UI, input, frame loop
 import * as THREE from '../vendor/three.module.min.js';
-import { Pipeline } from './renderer.js?v=23';
+import { Pipeline } from './renderer.js?v=24';
 import { loadWorld } from './world.js';
 import { Player } from './player.js?v=17';
 
@@ -12,7 +12,7 @@ const MOBILE = params.has('mobile') || (matchMedia('(pointer: coarse)').matches 
 const QUALITY = {
   mobile: { plume: 5000, scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, msaa: 0, tex: 512, decal: 2048 },
   performance: { scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, msaa: 0, tex: 512 },
-  balanced: { scale: 1, dpr: 2, shadowTaps: 12, shadowSize: 4096, aoTaps: 8, volSteps: 28, reflScale: 0.5, msaa: 2, tex: 1024 },
+  balanced: { scale: 1, dpr: 2, shadowTaps: 12, shadowSize: 4096, aoTaps: 8, volSteps: 24, reflScale: 0.5, msaa: 0, tex: 1024 },
   native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 40, reflScale: 0.5, msaa: 4, tex: 1024 },
   ultra: { scale: 1, dpr: 2, shadowTaps: 24, shadowSize: 8192, aoTaps: 14, volSteps: 64, reflScale: 0.75, msaa: 4, tex: 1024 },
 };
@@ -213,7 +213,7 @@ function resize() {
   const q = QUALITY[state.quality];
   const cap = state.quality === 'balanced' ? Math.sqrt(3200000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)) : q.dpr;
   const dpr = Math.min(devicePixelRatio || 1, q.dpr, cap);
-  const cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
+  const cw = Math.max(2, Math.round(canvas.clientWidth * dpr)), ch = Math.max(2, Math.round(canvas.clientHeight * dpr));
   camera.aspect = cw / ch; camera.fov = freeCam?.fov || (state.mm ? 2 * Math.atan(12 / state.mm) * 180 / Math.PI : (cw / ch < 1 ? 80 : (orbit ? 39 : 50)));   // lens: full-frame focal length, 24 mm tall gate
   camera.updateProjectionMatrix();
   pipe.resize(cw, ch, q.scale * state.adapt);
@@ -222,11 +222,20 @@ function resize() {
 
 // ---- HDR displays ------------------------------------------------------------------------------
 const hdrQuery = matchMedia('(dynamic-range: high)');
-function applyHdr() { const on = !!hdr && hdr.alive && (state.hdrWanted ?? hdrQuery.matches); const show = on && !rec; pipe.opts.hdr = show ? 1 : 0; if (!show) hdr?.hide();   // a recording films the plain canvas, which under HDR holds a dimmed frame: show and film standard range while it runs
-  $('hdr').disabled = !hdr; $('hdr').checked = on; $('stat').textContent = $('stat').textContent.replace(' · HDR', '') + (on ? ' · HDR' : ''); }
+function applyHdr() {
+  const ready = !!hdr?.alive;
+  const show = ready && (state.hdrWanted ?? hdrQuery.matches) && !rec;
+  pipe.opts.hdr = show ? 1 : 0;
+  if (!show) hdr?.hide();
+  $('hdr').disabled = !ready || !!rec;
+  $('hdr').checked = !!show;
+  $('hdrLabel').textContent = rec ? 'HDR paused for recording' :
+    ready ? 'HDR display' : hdrQuery.matches ? 'HDR output unavailable' : 'HDR not detected';
+  $('stat').textContent = $('stat').textContent.replace(' · HDR', '') + (show ? ' · HDR' : '');
+}
 async function setupHdr() {
   if (params.has('hdr')) state.hdrWanted = params.get('hdr') !== '0';
-  const start = async () => { if (!hdr && state.quality !== 'mobile' && (hdrQuery.matches || params.has('hdr'))) { try { const { createHdrPresenter } = await import('./hdr.js'); hdr = await createHdrPresenter(canvas, $('edr'), () => { hdr = null; applyHdr(); }); } catch (e) { console.warn('HDR output unavailable', e.message); } } applyHdr(); };
+  const start = async () => { if (!hdr && state.quality !== 'mobile' && (hdrQuery.matches || params.has('hdr'))) { try { const { createHdrPresenter } = await import('./hdr.js?v=24'); hdr = await createHdrPresenter(canvas, $('edr'), () => { hdr = null; applyHdr(); }); } catch (e) { console.warn('HDR output unavailable', e.message); } } applyHdr(); };
   hdrQuery.addEventListener('change', start); $('hdr').onchange = (e) => { state.hdrWanted = e.target.checked; applyHdr(); };
   await start();
 }
@@ -265,7 +274,7 @@ function ui() {
   for (const o of lensBtns) o.onclick = () => { setLens(+o.dataset.mm); if (freeCam) setShot(-1); };
   setLens(+(params.get('mm') || 0));
   $('drone').onclick = () => { explore(); if (!fly) toggleFly(); };
-  $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; pipe.setQuality(QUALITY[state.quality]); resize(); };
+  $('quality').onchange = (e) => { state.quality = e.target.value; state.adapt = 1; slow = acc = frames = 0; pipe.setQuality(QUALITY[state.quality]); resize(); };
   $('shafts').onchange = (e) => { pipe.q.vol = e.target.checked; };
   { const ok = !!(canvas.captureStream && window.MediaRecorder), mp4 = ok && ['video/mp4;codecs=avc1.640033', 'video/mp4'].some((m) => MediaRecorder.isTypeSupported(m)); $('filmRec').textContent = !ok ? 'Recording not supported' : mp4 ? 'Record MP4' : 'Record WebM'; $('filmRec').disabled = !ok; }
   $('light').onchange = () => pipe.setLight($('light').value);
@@ -282,7 +291,9 @@ function ui() {
   if (params.has('fly')) pipe.flyAt = +params.get('fly');
   if (params.has('rotors')) { pipe.rotorOn = true; pipe.spinT = 1; pipe.dust = 1; $('rotors').checked = true; }
   $('sound').onchange = (e) => { state.sound = e.target.checked; if (audio) audio.setEnabled(state.sound); else if (state.sound && state.mode === 'play') startAudio(); };
-  $('still').onclick = () => { pipe.render(camera, 0); canvas.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'sunwell.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }, 'image/png'); };
+  $('still').onclick = () => { const display = pipe.opts.hdr;
+    try { pipe.opts.hdr = 0; pipe.render(camera, 0); } finally { pipe.opts.hdr = display; }
+    canvas.toBlob((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'sunwell.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }, 'image/png'); };
   // Leaving the pointer lock (Escape) opens the menu and ends a recording, but only a lock that was really held: where the host
   // refuses the lock or takes it straight back, carry on without it (drag to look) instead of bouncing back to the menu.
   let lockAt = 0;
@@ -390,7 +401,7 @@ function frame(t) {
     camera.rotation.set(0, 0, 0); camera.lookAt(freeCam.t);
   }
   if (film) filmFrame(dt);
-  pipe.opts.reflY = player.levelY;
+
   if (!t0) t0 = t; pipe.fade = Math.min(1, (t - t0) / 1600) ** 2;
   pipe.render(camera, dt);
   if (rec?.copy) rec.copy.ctx.drawImage(canvas, 0, 0, rec.copy.width, rec.copy.height);
@@ -403,14 +414,18 @@ function frame(t) {
       underBreach: Math.max(0, 1 - Math.hypot(player.x, player.z) / 34), nearSlots: 0 });
   }
   // Require sustained headroom before scaling up. Ignore hidden tabs and startup.
-  if (document.hidden || !document.hasFocus() || pipe.frame < 45) return;
+  // Full and Highest keep their requested resolution. Only automatic
+  // profiles respond to sustained frame pressure, never to a single stall.
+  if (document.hidden || !document.hasFocus() || pipe.frame < 45 || rec ||
+      state.quality === 'native' || state.quality === 'ultra') return;
   acc += dt; frames++;
   if (acc > 1.5) {
     const ms = acc / frames * 1000;
     acc = frames = 0;
     slow = ms > 26 ? Math.max(0, slow) + 1 : ms < 18 ? Math.min(0, slow) - 1 : 0;
     if (slow >= 2 || slow <= -4) {
-      const next = THREE.MathUtils.clamp(state.adapt * (slow > 0 ? 0.87 : 1.08), MOBILE ? 0.5 : 0.65, 1);
+      const floor = MOBILE ? .55 : state.quality === 'balanced' ? .78 : .68;
+      const next = THREE.MathUtils.clamp(Math.round((state.adapt + (slow > 0 ? -.11 : .11))*100)/100, floor, 1);
       slow = 0;
       if (state.adapt !== next) { state.adapt = next; resize(); }
     }

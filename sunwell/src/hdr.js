@@ -1,11 +1,11 @@
 // src/hdr.js — extended-range presentation on HDR displays.
 // The WebGL canvas can only show 8-bit SDR. On a display with headroom we lay a WebGPU canvas over it, configured for
 // extended tone mapping (values above 1.0 are shown brighter than paper white), copy each finished frame across and scale it
-// back up. The film curve in the final pass leaves its shoulder open to 3.4x white when this is active.
+// back up. The film curve in the final pass leaves its shoulder open to 2.45x white when this is active.
 const WGSL = `
 @group(0) @binding(0) var frame: texture_2d<f32>;
 @vertex fn vs(@builtin(vertex_index) n: u32) -> @builtin(position) vec4f { let uv = vec2f(f32((n << 1u) & 2u), f32(n & 2u)); return vec4f(uv * 2. - vec2f(1.), 0., 1.); }
-@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f { let s = textureLoad(frame, vec2i(pos.xy), 0).rgb; return vec4f(s * pow(3.4, 1. / 2.2), 1.); }
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f { let s = textureLoad(frame, vec2i(pos.xy), 0).rgb; return vec4f(s * 1.5, 1.); }
 `;
 export async function createHdrPresenter(source, overlay, onLost = () => {}) {
   if (!navigator.gpu || !isSecureContext) return null;
