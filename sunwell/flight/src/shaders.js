@@ -1,3 +1,4 @@
+import { glazing } from './glazing.js?v=13';
 // src/shaders.js — all GLSL (ES 3.00). Materials are THREE.RawShaderMaterial with glslVersion GLSL3.
 import { SKY, MATS, MAT, H } from '../world/defs.js';
 const fl = (x) => Number(x).toFixed(4);
@@ -650,12 +651,13 @@ void main(){
 // canopy glass: alpha-blended after the opaque pass
 export const glassFrag = /* glsl */`
 ${COMMON}${VARY}${LIGHTFN}
-// Laminated canopy. Use the actual roof opening for the moving sky reflection;
-// the room probe alone is too far from the glazing to place the rim correctly.
+${glazing}
 void main(){
-  gRig = vRig;
-  vec3 V = normalize(cameraPosition-vP), N=normalize(vN);
-  if(dot(N,V)<0.0) N=-N;
+  gRig=vRig;
+  vec3 V=normalize(cameraPosition-vP), N=normalize(vN);
+  if(dot(N,V)<0.)N=-N;
+  vec3 parked=(uBodyI*vec4(vP,1.)).xyz;
+  vec4 wear=weatherPane(parked,vUv.x,N);
   float nv=sat(dot(N,V));
   vec3 R=reflect(-V,N);
   float roof=${fl(H.Y_TOP)}, lip=${fl(H.Y_LIP)};
@@ -664,29 +666,22 @@ void main(){
                 length(vP.xz+slope*max(lip-vP.y,0.0))-39.0);
   float visible=1.0-smoothstep(-0.65,0.65,rim);
   visible=mix(visible,1.0,smoothstep(roof-1.0,roof+2.0,vP.y))*smoothstep(0.0,0.04,R.y);
-  vec3 room=probeSpec(vP,R,0.055);
+  vec3 room=probeSpec(vP,R,.023+.11*wear.y+.033*wear.w);
   vec3 sky=mix(vec3(1.68,1.48,1.20),vec3(.63,.78,.92),sqrt(max(R.y,0.0)));
   sky*=0.44+0.082*uSunE.g;
   vec3 reflected=mix(room,sky,visible);
-  float F=.23+.77*pow(1.0-nv,4.0);
-  float roofPane=smoothstep(.48,.83,abs((mat3(uBodyI)*N).y));
-  reflected+=mix(vec3(.64,.43,.29),vec3(.53,.67,.68),roofPane)*(.32+.68*sunShadow(vP,N,0.5));
-  // Only the six planar panes have a rectangular UV perimeter.
-  vec2 margin=min(vUv,1.0-vUv);
-  float edge=min(margin.x,margin.y);
-  float pane=1.0-step(1.1,vTint.r);
-  float fw=clamp(fwidth(edge)*.60,0.001,0.025);
-  float seal=pane*(1.0-smoothstep(.009-fw,.009+fw,edge));
-  float buildup=pane*exp(-max(edge,0.0)*27.0);
-  float powder=(.012+.13*buildup)*texture(uNoise,vUv*vec2(1.7,3.9)).r;
-  float sun=max(dot(N,uSunDir),0.0)*sunShadow(vP,N,ign(gl_FragCoord.xy));
-  vec3 glint=min(vec3(16.0),specGGX(N,V,uSunDir,.115,vec3(.046))*uSunE*sun);
-  vec3 sealRGB=vec3(.008,.009,.010)+.004*uSunE*sun;
-  // Bronze laminate catches a warmer secondary reflection at oblique angles.
-  vec3 laminate=mix(vec3(1.0,.78,.54),vec3(.96,.94,.89),F);
-  vec3 radiance=(reflected*laminate+vec3(.085,.052,.028))*F+glint+powder*vec3(.44,.31,.18)*(.3+sun*uSunE/PI);
-  float transmittance=exp(-1.22/max(.57,nv))*(1.0-F)*(1.0-powder);
-  outColor=vec4(mix(radiance,sealRGB,seal),1.0-transmittance*(1.0-seal));
+  float F=.175+.825*pow(1.-nv,4.5);
+  float sun=max(dot(N,uSunDir),0.)*sunShadow(vP,N,.5);
+  float glancing=max(dot(R,uSunDir),0.);
+  float rough=.082+.055*wear.w+.105*wear.y;
+  vec3 glint=min(vec3(22.),specGGX(N,V,uSunDir,rough,vec3(.052))*uSunE*sun);
+  glint+=uSunE*sun*(.095*pow(glancing,33.)+.025*pow(glancing,7.));
+  vec3 laminate=mix(vec3(.88,.68,.51),vec3(.94,.97,1.),smoothstep(-.16,.33,R.y));
+  vec3 radiance=reflected*laminate*F*(.91+.18*wear.w)+glint;
+  radiance+=vec3(.014,.011,.009)+vec3(.55,.36,.20)*(.28+sun*uSunE/PI)*
+    (.19*wear.y+wear.z*(.42+3.*pow(glancing,9.)));
+  float transmission=exp(-2.55/max(.46,nv))*(1.-F)*exp(-wear.y*2.);
+  outColor=vec4(mix(radiance,vec3(.006,.005,.004),wear.x),1.-transmission*(1.-wear.x));
 }
 `;
 
