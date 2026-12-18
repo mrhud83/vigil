@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → planar reflections (floor, nearest pool) → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=16';
+import * as S from './shaders.js?v=17';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
@@ -86,6 +86,76 @@ function shoeBeds(geo) {
       if(i && j) { const v=base+j*(nx+1)+i; idx.push(v-nx-2,v-1,v,v-nx-2,v,v-nx-1); }
     }
   }
+  return groundMesh(pos,uv,idx,light,mt);
+}
+
+// Match the baked 128-sided landing disc. The riser cap is proud of the
+// existing wall, with a chipped arris and a shallow sand fillet at its foot.
+function stepEdges(geo) {
+  const pos=[],idx=[],uv=[],mt=[],light=[], random=rng(9117);
+  const count=128*8, tau=2*Math.PI, half=Math.PI/128;
+  const {position,aMT,aLight}=geo.attributes;
+  const rings=H.STEPS.map(([r])=>Array.from({length:128},()=>[0,0,0,0]));
+  for(let i=0;i<position.count;i++){
+    if(aMT.getX(i)!==MAT.PAD)continue;
+    const x=position.getX(i),z=position.getZ(i),y=position.getY(i);
+    if(y>=0||Math.abs(y/.225-Math.round(y/.225))<.001)continue;
+    const k=Math.floor(-y/.225);
+    if(k>=rings.length||Math.abs(Math.hypot(x,z)-H.STEPS[k][0])>.04)continue;
+    const a=rings[k][Math.floor((Math.atan2(z,x)/tau+1)*128)%128];
+    for(let c=0;c<3;c++)a[c]+=THREE.DataUtils.fromHalfFloat(aLight.array[4*i+c]);
+    a[3]++;
+  }
+  for(let k=0;k<H.STEPS.length;k++){
+    const [r,y]=H.STEPS[k],floor=H.STEPS[k+1]?.[1]??H.Y_FLOOR;
+    const radius=a=>r*Math.cos(half)/Math.cos((a%(2*half))-half);
+    const point=(a,d,h,mat,tint,wall)=>{
+      const rad=radius(a)+d,x=Math.cos(a)*rad,z=Math.sin(a)*rad;
+      pos.push(x,h,z);if(wall)uv.push(a*r*3,h*3);else uv.push(x,z);
+      mt.push(mat,tint,tint,tint);
+      const v=rings[k][Math.floor(a/tau*128)%128];
+      for(let c=0;c<3;c++)light.push(THREE.DataUtils.toHalfFloat(v[3]?v[c]/v[3]:[.28,.22,.16][c]));
+      light.push(0);
+    };
+    const profile=[];
+    for(let j=0;j<count;j++){
+      const a=tau*j/count,chip=.003+random()**6*.022;
+      const drift=Math.max(0,.34+.34*Math.sin(17*a+k)+.27*Math.sin(39*a+4*k)+.19*Math.sin(87*a)+random()*.18);
+      profile.push({chip,drift});
+    }
+    for(const wall of [true,false]){
+      const base=pos.length/3;
+      for(let j=0;j<=count;j++){
+        const {chip,drift}=profile[j%count],a=tau*j/count;
+        const section=wall?[[.001,y+.001,126],[.027-chip*.5,y-.013-chip,144],[.029,y-.059,127],[.03,floor-.004,93]]:
+          [[.018,floor+.009+.077*drift,97],[.055+.055*drift,floor+.006+.038*drift,112],[.105+.24*drift,floor+.002+.008*drift,119],[.155+.32*drift,floor-.008,124]];
+        for(const [d,h,t] of section)point(a,d,h,wall?MAT.ROCK:MAT.PAD,t,wall);
+        if(j)for(let i=0;i<3;i++){
+          const b=base+4*j+i;
+          idx.push(b-4,b,b+1,b-4,b+1,b-3);
+        }
+      }
+    }
+    // Wind-sorted grit clusters in the lee of the lip.
+    for(let j=0;j<165;j++){
+      const angle=random()*tau;
+      for(let p=0;p<5;p++){
+        const a=angle+.012*random(),d=.09+.49*random()**2;
+        const w=.012+.048*random()**3,base=pos.length/3;
+        const top=floor+w*(.45+random()*.48),t=44+Math.floor(random()*55);
+        point(a,d,top,MAT.PAD,t,false);
+        for(let m=0;m<5;m++){
+          const u=m*tau/5;
+          point(a+Math.sin(u)*w/r,d+Math.cos(u)*w*.78,floor-.002,MAT.PAD,t-10,false);
+          idx.push(base,base+1+(m+1)%5,base+1+m);
+        }
+      }
+    }
+  }
+  return groundMesh(pos,uv,idx,light,mt);
+}
+
+function groundMesh(pos,uv,idx,light,mt){
   if(!idx.length) return null;
   const g=new THREE.BufferGeometry(), n=pos.length/3;
   g.setIndex(idx); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
@@ -209,8 +279,8 @@ export class Pipeline {
       m.frustumCulled=false; m.renderOrder=order[key];
       this.scene.add(m); this.meshes.push(m);
     });
-    const beds=shoeBeds(world.groups.opaque);
-    if (beds) {
+    for(const beds of [shoeBeds(world.groups.opaque),stepEdges(world.groups.opaque)]) {
+      if(!beds)continue;
       const m=new THREE.Mesh(beds,this.mats.opaque.main);
       m.userData={key:'opaque',zone:0}; m.onBeforeRender=this.meshes[0].onBeforeRender;
       this.scene.add(m); this.meshes.push(m);

@@ -1,7 +1,7 @@
 // src/player.js — a body-worn camera on a walking person.
 // The world is described by floor patches (flat rects and ramps, possibly on several levels), height grids (rubble) and box colliders.
 // Where there is no floor you cannot go; a patch between knee and head height is a ledge; a long drop is an edge.
-// The gait runs at a fixed 120 Hz: stride-locked sway and bounce, a small heel-strike shudder, breathing, lean into turns.
+// The gait runs at a fixed 120 Hz: stride-locked sway and bounce, a small heel-strike shudder, breathing, level horizon.
 const R = 0.255, STEP = 0.42, HEAD = 1.7, DROP = 1.35, H = 1 / 120;
 const WALK = 1.5, JOG = 3.1, RUN = 5.6, CROUCH = 0.8, EYE = 1.66, EYE_CROUCH = 1.09;
 const RING = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707]];
@@ -14,7 +14,7 @@ export class Player {
   constructor(camera, meta) {
     this.cam = camera; this.floors = meta.floors || []; this.grids = meta.grids || []; this.col = meta.colliders || []; this.waters = meta.waters || [];
     this.x = 0; this.y = 0; this.z = 0; this.vx = 0; this.vz = 0; this.vy = 0;
-    this.yaw = 0; this.pitch = 0; this.sYaw = 0; this.sPitch = 0; this.roll = 0; this.nod = 0; this.lean = 0;
+    this.yaw = 0; this.pitch = 0; this.sYaw = 0; this.sPitch = 0; this.nod = 0;
     this.eye = EYE; this.stride = 0; this.steps = 0; this.heel = 9; this.heelAmp = 0; this.breath = 0; this.exert = 0; this.t = 0; this.acc = 0;
     this.gait = 0; this.speed = 0; this.grounded = true; this.surf = 'stone'; this.levelY = 0; this.wade = 0; this.fwdSpeed = 0;
     this.motion = 1;      // "body movement" amount 0..1
@@ -25,7 +25,7 @@ export class Player {
   place(x, z, tx, ty, tz, yHint = 0.3) {
     this.x = x; this.z = z; const g = this.support(x, z, yHint); this.y = g ? g.y : 0; this.vx = this.vz = this.vy = 0;
     const dx = tx - x, dz = tz - z, dy = ty - (this.y + EYE);
-    this.yaw = this.sYaw = Math.atan2(-dx, -dz); this.pitch = this.sPitch = Math.atan2(dy, Math.hypot(dx, dz)); this.roll = this.nod = 0; this.levelY = this.y; this.sync(0);
+    this.yaw = this.sYaw = Math.atan2(-dx, -dz); this.pitch = this.sPitch = Math.atan2(dy, Math.hypot(dx, dz)); this.nod = 0; this.levelY = this.y; this.sync(0);
   }
   // highest walkable surface under (x, z) that the feet can reach, or null
   support(x, z, feet) {
@@ -84,10 +84,9 @@ export class Player {
     } else { this.y += (g.y - this.y) * damp(22, h); this.vy = 0; this.grounded = true; }
     this.surf = this.waterAt(this.x, this.z, this.y + 0.01) ? 'water' : g.surf; if (g.level && g.surf !== 'water' && this.grounded) this.levelY = g.y;
     const sp = Math.hypot(this.vx, this.vz); this.speed = sp;
-    // forward / sideways speed in the body frame: nod and lean
-    const fwd = -sn * this.vx - cs * this.vz, side = cs * this.vx - sn * this.vz, acc = (fwd - this.fwdSpeed) / h; this.fwdSpeed = fwd;
+    // forward speed in the body frame drives pitch
+    const fwd = -sn * this.vx - cs * this.vz, acc = (fwd - this.fwdSpeed) / h; this.fwdSpeed = fwd;
     this.nod += (Math.max(-0.02, Math.min(0.02, -acc * 0.0032)) - this.nod) * damp(7, h);
-    this.lean = side / WALK;
     // stride
     this.gait += (Math.min(1.5, sp / WALK) - this.gait) * damp(8, h);
     if (this.grounded && sp > 0.05) {
@@ -110,12 +109,9 @@ export class Player {
   update(dt, inp) {
     this.t += dt; this.in = inp;
     this.yaw += inp.dyaw; this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch + inp.dpitch));
-    const prevYaw = this.sYaw, k = damp(65, dt);
+    const k = damp(65, dt);
     this.sYaw += (this.yaw - this.sYaw) * k; this.sPitch += (this.pitch - this.sPitch) * k;
     this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= H) { this.step(H); this.acc -= H; }
-    const yawRate = (this.sYaw - prevYaw) / Math.max(dt, 1e-4);
-    const rollT = Math.max(-0.028, Math.min(0.028, 0.006 * yawRate - 0.009 * this.lean)) * this.motion;
-    this.roll += (rollT - this.roll) * damp(9.5, dt);
     this.sync(dt);
   }
   sync() {
@@ -128,13 +124,11 @@ export class Player {
     // slow postural drift: a body is never perfectly still
     const dYaw = (Math.sin(t * 0.61) * 0.6 + Math.sin(t * 1.27 + 1.3) * 0.4) * 0.0042 * m + 0.0016 * Math.sin(c + 1.2) * a;
     const dPitch = (Math.sin(t * 0.47 + 0.7) * 0.6 + Math.sin(t * 1.03) * 0.4) * 0.0036 * m + 0.0022 * Math.sin(2 * c + 0.4) * a + 0.0026 * Math.sin(this.breath - 0.6) * ex * m + this.nod * m;
-    let dRoll = 0.0045 * Math.sin(c + 0.2) * a + (Math.sin(t * 0.38 + 2.1)) * 0.0016 * m;
     const tr = (0.00042 + 0.0011 * Math.min(1.6, this.gait) + 0.0022 * this.heelAmp * Math.exp(-this.heel * 14)) * m;
     const tY = (Math.sin(t * 53.1) * 0.5 + Math.sin(t * 71.7 + 1.9) * 0.3 + Math.sin(t * 29.3 + 0.4) * 0.6) * tr;
     const tP = (Math.sin(t * 47.3 + 2.2) * 0.5 + Math.sin(t * 83.9) * 0.3 + Math.sin(t * 33.1 + 4.1) * 0.6) * tr;
-    dRoll += Math.sin(t * 41.9 + 0.8) * 0.5 * tr;
     const sn = Math.sin(this.sYaw), cs = Math.cos(this.sYaw), cam = this.cam;
     cam.position.set(this.x + cs * lat, this.y + this.eye + vert, this.z - sn * lat);
-    cam.rotation.order = 'YXZ'; cam.rotation.set(this.sPitch + dPitch + tP, this.sYaw + dYaw + tY, this.roll + dRoll);
+    cam.rotation.order = 'YXZ'; cam.rotation.set(this.sPitch + dPitch + tP, this.sYaw + dYaw + tY, 0);
   }
 }
