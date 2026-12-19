@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → optional pool reflection → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=25';
+import * as S from './shaders.js?v=26';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
@@ -338,8 +338,9 @@ export class Pipeline {
     const old = this.mats; if (old) for (const k in old) for (const p in old[k]) old[k][p].dispose();
     const blend = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
     const mul = { ...blend, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
-    // Mirror-coated canopy. Keep the same depth in the scene, fog and TAA.
-    const glass = { side: THREE.DoubleSide, depthWrite: true, blending: THREE.NoBlending };
+    // The coating contributes reflected radiance; the framebuffer supplies
+    // the transmitted cabin. Draw only the outward face of each pane.
+    const glass = { ...blend, polygonOffset: false, depthWrite: true, side: THREE.FrontSide };
     this.mats = {
       opaque: {
         main: this._mat(S.worldVert, S.worldFrag, { PASS_MAIN: 1, ...sh }),
@@ -367,7 +368,7 @@ export class Pipeline {
       },
       glass: {
         main: this._mat(S.worldVert, S.glassFrag, { PASS_MAIN: 1 }, glass),
-        pre: this._mat(S.preVert, S.preFrag, {}, glass),
+        pre: this._mat(S.preVert, S.preFrag, {}, { side: THREE.FrontSide }),
         refl: this._mat(S.worldVert, S.glassFrag, { PASS_REFL: 1 }, glass),
       },
     };
@@ -388,7 +389,7 @@ export class Pipeline {
       down: fs(S.bloomDownFrag, { uTex: u(null), uTexel: u(new THREE.Vector2()), uFirst: u(0), uEx: u(0.19), uAdapt: adapt, uExpo: u(null) }),
       up: fs(S.bloomUpFrag, { uTex: u(null), uPrev: u(null), uTexel: u(new THREE.Vector2()), uMix: u(0.5) }),
       meter: fs(S.meterFrag, { uTex: u(null), uDepth: U.uDepth, uSunUV: u(this.sunUV), uAspect: u(1), uRate: u(1), uMode: u(0) }, {}, meterBlend),
-      final: fs(S.finalFrag, { uBlur: u(new THREE.Vector2()), uHDR: u(null), uBloom: u(null), uExpo: u(null), uFlare: u(null), uNoise: U.uNoise, uRes: u(new THREE.Vector2()), uSunUV: u(this.sunUV), uEV: u(0), uLens: u(1), uSharp: u(0.5), uTime: U.uTime, uHalo: u(0.225), uFade: u(1), uKey: key, uAdapt: adapt, uHDRout: u(0), uFlareAmt: u(0.46) }),
+      final: fs(S.finalFrag, { uBlur: u(new THREE.Vector2()), uHDR: u(null), uBloom: u(null), uExpo: u(null), uFlare: u(null), uNoise: U.uNoise, uRes: u(new THREE.Vector2()), uSunUV: u(this.sunUV), uEV: u(0), uLens: u(1), uSharp: u(0.5), uTime: U.uTime, uHalo: u(0.225), uFade: u(1), uKey: key, uAdapt: adapt, uHDRout: u(0), uShadowLift: u(0), uFlareAmt: u(0.46) }),
     };
   }
 
@@ -419,7 +420,7 @@ export class Pipeline {
   setLight(name) {
     // Elevation, azimuth, direct irradiance, relative sky fill and aerosol density.
     const presets = {
-      amber: [68, 309, [11.7, 8.55, 5.43], 0.54, 1.16],
+      amber: [68, 309, [11.7, 8.55, 5.43], 0.665, 1.16],
       noon: [74, 184, [11.4, 10.6, 9.65], 1.0, 0.73],
       dusk: [46, 191, [7.5, 3.35, 1.64], 0.47, 1.58],
     };
@@ -428,6 +429,7 @@ export class Pipeline {
     this.U.uSunDir.value.set(Math.cos(e)*Math.cos(a), Math.sin(e), Math.cos(e)*Math.sin(a));
     this.U.uSunE.value.fromArray(rgb);
     this.opts.bounce = fill;
+    this.opts.shadowLift = name === 'amber' ? .16 : 0;
     this.air = density;
     if (this.world) {
       this._shadow(); this._probes();
@@ -662,7 +664,7 @@ export class Pipeline {
       fu.uBlur.value.set(bx, by); p.copy(f);
     }
     fu.uHDR.value = hdr.texture; fu.uBloom.value = T.up[0].texture; fu.uExpo.value = T.expo.texture; fu.uFlare.value = T.sun.texture; fu.uRes.value.set(this.cw, this.ch);
-    fu.uEV.value = o.ev; fu.uLens.value = o.lens; fu.uSharp.value = o.sharp * (q.taa ? 1.15 : 0.8); fu.uFade.value = this.fade; fu.uHDRout.value = o.hdr;
+    fu.uEV.value = o.ev; fu.uLens.value = o.lens; fu.uSharp.value = o.sharp * (q.taa ? 1.15 : 0.8); fu.uFade.value = this.fade; fu.uHDRout.value = o.hdr; fu.uShadowLift.value = o.shadowLift ?? 0;
     this._fs(fx.final, null);
   }
 }

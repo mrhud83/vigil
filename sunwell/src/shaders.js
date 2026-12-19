@@ -740,13 +740,14 @@ void main(){
   if(dot(N,V)<0.)N=-N;
   vec3 parked=(uBodyI*vec4(vP,1.)).xyz;
   vec4 wear=weatherPane(parked,vUv.x,N);
-  float nv=sat(dot(N,V));
   // A slight crown in the broad cheek laminate rolls highlights across it.
   vec3 vertical=mat3(uBody)*vec3(0.,1.,0.);
   float cheek=step(1.15,vTint.r)*smoothstep(.8,1.5,length(parked.xz-vec2(-3.2,1.4)));
   float along=dot(parked.xz-vec2(-3.2,1.4),vec2(-.88736,-.46107));
   cheek*=1.-smoothstep(5.29,5.52,along);
   N=normalize(N+vertical*cheek*(.064*(parked.y-1.96)+.016*(along-3.6)));
+  float nv=sat(dot(N,V));
+  float facing=smoothstep(.7,.92,dot(mat3(uBodyI)*N,vec3(-.88736,0.,-.46107)));
   vec3 R=reflect(-V,N);
   float roof=${fl(H.Y_TOP)}, lip=${fl(H.Y_LIP)};
   vec2 slope=R.xz/max(R.y,0.001);
@@ -761,14 +762,18 @@ void main(){
   vec3 pad=vP+rayLength*R;
   float inPad=below*(1.-smoothstep(40.,44.,length(pad.xz)));
   float indoors=1.-smoothstep(19.,38.,vP.y);
-  float blur=.023+.052*wear.y+.014*wear.w;
+  float blur=.012+.048*wear.y+.012*wear.w;
   vec3 room=probeSpec(vP,R,blur);
   vec3 floorColor=textureLod(uProbe,pad-uProbePos,sqrt(blur)*5.).rgb;
   vec2 solar=uSunDir.xz/max(.1,uSunDir.y);
   float pool=1.-smoothstep(-.64,.64,max(length(pad.xz+solar*roof)-40.95,
                                         length(pad.xz+solar*lip)-39.));
   vec3 litSand=vec3(.076,.088,.104)*uSunE*uSunDir.y;
-  floorColor=max(floorColor,vec3(.06,.043,.031)+litSand*pool);
+  // The nose faces the pad. Modulate the reflected light by the actual
+  // shadow at the ray hit and preserve the stone detail from the cube.
+  float light=pool*shadow1(vec3(pad.x,.035,pad.z));
+  vec3 stone=vec3(.072,.055,.043)+litSand*light;
+  floorColor=mix(min(floorColor,vec3(2.2)),stone,.44+.20*(1.-light));
   room=mix(room,floorColor,inPad*indoors);
   vec3 sky=mix(vec3(1.68,1.48,1.20),vec3(.45,.67,.92),sqrt(max(R.y,0.0)));
   sky*=.68+.11*uSunE.g;
@@ -778,17 +783,24 @@ void main(){
   vec3 bounce=mix(vec3(.105,.15,.215)*(.55+.45*N.y),
                   vec3(.029,.031,.035)*uSunE,low*.72);
   vec3 reflected=mix(room+bounce,sky,visible);
-  float F=.75+.25*pow(1.-nv,3.2);
+  // Smoked laminate transmits the most at normal incidence. The three
+  // nose panes have different inclinations and catch different floor angles.
+  float fresnel=pow(1.-nv,3.);
+  float incidence=smoothstep(.16,.85,-R.y);
+  float base=mix(.59,.48-.20*incidence,facing);
+  float F=mix(base,.985,fresnel);
+  float transmission=mix(.19,.265,facing)*nv*nv*(1.-wear.x)*(1.-.68*sat(wear.y));
   float sun=max(dot(N,uSunDir),0.)*sunShadow(vP,N,.5);
   float glancing=max(dot(R,uSunDir),0.);
   float rough=.082+.055*wear.w+.105*wear.y;
   vec3 glint=min(vec3(22.),specGGX(N,V,uSunDir,rough,vec3(.135))*uSunE*sun);
   glint+=uSunE*sun*(.17*pow(glancing,33.)+.035*pow(glancing,7.));
   vec3 laminate=mix(vec3(.97,.83,.68),vec3(.94,.97,1.),smoothstep(-.16,.33,R.y));
+  laminate*=mix(vec3(1.),vec3(.78,.91,.99),facing);
   vec3 radiance=reflected*laminate*F*(.91+.18*wear.w)+glint;
   radiance+=vec3(.014,.011,.009)+vec3(.55,.36,.20)*(.28+sun*uSunE/PI)*
     (.19*wear.y+wear.z*(.42+3.*pow(glancing,9.)));
-  outColor=vec4(mix(radiance,vec3(.006,.005,.004),wear.x),1.);
+  outColor=vec4(mix(radiance,vec3(.006,.005,.004),wear.x),1.-transmission);
 }
 `;
 
@@ -1085,7 +1097,7 @@ void main(){
 
 export const finalFrag = /* glsl */`
 precision highp float; in vec2 vUv; uniform vec2 uBlur; uniform sampler2D uHDR; uniform sampler2D uBloom; uniform sampler2D uExpo; uniform sampler2D uFlare; uniform sampler2D uNoise; uniform vec2 uRes; uniform vec3 uSunUV;
-uniform float uEV, uLens, uSharp, uTime, uHalo, uFade, uKey, uAdapt, uHDRout, uFlareAmt;
+uniform float uEV, uLens, uSharp, uTime, uHalo, uFade, uKey, uAdapt, uHDRout, uFlareAmt, uShadowLift;
 layout(location = 0) out vec4 outColor;
 float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float rnd(vec2 p){ vec3 q = fract(p.xyx * vec3(.1031, .103, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -1154,7 +1166,7 @@ void main(){
   float hot = smoothstep(0.65, 4.0, l);
   vec3 balance = mix(vec3(1.055, 1.0, 0.89), vec3(0.83, 0.995, 1.19), shade);
   c = mix(vec3(l), c, 0.78 - 0.24 * hot) * balance;
-  c *= 1. - .095*shade;
+  c *= 1. + (uShadowLift - .095)*shade;
   c = film(max(c, vec3(0.0)));
   c += vec3(.00023,.00035,.00046);
   c = mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));
