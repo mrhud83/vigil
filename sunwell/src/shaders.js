@@ -7,6 +7,7 @@ export const NWAKE = 24, NWATER = 6, NMODEL = 64;   // NMODEL: scanned-model tex
 export const COMMON = /* glsl */`
 precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow; precision highp sampler3D;
 #define PI 3.14159265359
+uniform float uLook;   // 0: the slate light (cool print, deep shade, a hard shaft); 1: the amber light (warm print, the hall full of glowing dust)
 uniform vec3 uSunDir; uniform vec3 uSunE; uniform float uTime; uniform vec2 uJit;   // uJit: per-frame offset of the dither pattern (temporal accumulation averages it)
 float sat(float x){ return clamp(x, 0.0, 1.0); }
 float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -25,7 +26,7 @@ vec3 skyBase(vec3 d){
 }
 // full sky for display: a pale dust-laden sky and the sun disc
 vec3 skyFull(vec3 d, sampler2D noiseTex){
-  vec3 c = skyBase(d) * vec3(0.73, 0.85, 1.0);   // as seen: a grey desert sky, darker than sunlit rock (the light it sheds keeps its warmth)
+  vec3 c = skyBase(d) * mix(vec3(0.73, 0.85, 1.0), vec3(1.12, 1.06, 0.98), uLook);   // as seen: a grey desert sky, darker than sunlit rock (the light it sheds keeps its warmth)
   float mu = dot(d, uSunDir);
   if (d.y > 0.0) {
     vec2 cp = d.xz / (d.y + 0.25);
@@ -65,9 +66,10 @@ float shadow1(vec3 P){
 }
 float sunShadow(vec3 P, vec3 N, float noise){
   float ndl = sat(dot(N, uSunDir));
-  vec3 s = (uShadowM * vec4(P + N * (0.018 + 0.05 * (1.0 - ndl)), 1.0)).xyz;
+  float texel = uShadowP.x * uShadowT.x;   // one shadow texel in metres: a coarse map (phones) needs its offsets scaled up or flat ground stripes itself
+  vec3 s = (uShadowM * vec4(P + N * (max(0.018, texel * 0.9) + 0.05 * (1.0 - ndl)), 1.0)).xyz;
   if (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) return 1.0;
-  float phi = noise * 6.2831853, bias = 0.022 / uShadowP.z;
+  float phi = noise * 6.2831853, bias = max(0.022, texel * 0.8) / uShadowP.z;
 #ifdef SHADOW_TAPS
   vec2 inv = 1.0 / uShadowP.xy; float srm = uShadowP.w * 26.0, bd = 0.0, bn = 0.0;   // search radius in metres
   for (int i = 0; i < 8; i++) { float d = texture(uShadowD, s.xy + vogel(i, 8, phi) * srm * inv).r; if (d < s.z - bias) { bd += d; bn += 1.0; } }
@@ -75,7 +77,8 @@ float sunShadow(vec3 P, vec3 N, float noise){
   float dist = (s.z - bd / bn) * uShadowP.z;
   vec2 r = clamp(dist * uShadowP.w * inv, uShadowT * 1.2, srm * inv);
   float sum = 0.0;
-  for (int i = 0; i < SHADOW_TAPS; i++) sum += texture(uShadow, vec3(s.xy + vogel(i, SHADOW_TAPS, phi + 1.7) * r, s.z - bias));
+  float slope = sqrt(max(0.0, 1.0 - ndl * ndl)) / max(ndl, 0.25), wide = bias + max(r.x, r.y) * uShadowP.x * slope * 0.9 / uShadowP.z;   // a wide tap reaches further across the map: ground tilted to the sun needs that much more bias
+  for (int i = 0; i < SHADOW_TAPS; i++) sum += texture(uShadow, vec3(s.xy + vogel(i, SHADOW_TAPS, phi + 1.7) * r, s.z - wide));
   return sum / float(SHADOW_TAPS);
 #else
   return texture(uShadow, vec3(s.xy, s.z - bias));
@@ -314,6 +317,18 @@ void main(){
     ar = mix(ar, texture(uTexA, vec3(uc, fl)), kc * 0.55); nh = mix(nh, texture(uTexN, vec3(uc, fl)), kc * 0.55);
     ar.rgb *= mix(vec3(1.0), texture(uTexA, vec3(ub * 0.23 + 0.11, fl)).rgb / max(mean, vec3(0.02)), cliffRock ? 0.35 : 0.45) * (0.90 + 0.20 * q1.b);
   }
+  if (!mdl && layer == ${MAT.FLOOR} && Ng.y > 0.55) {
+    // the hall floor is the living rock, levelled: no laid joints, only the stone's own fractures. Irregular plates a few
+    // metres across, each a shade apart, parted by thin dark cracks with a worn lip; finer hairlines inside them.
+    vec2 w = texture(uNoise, vP.xz * 0.013 + 0.6).rg - 0.5;
+    for (int o = 0; o < 2; o++) {
+      vec2 p = (vP.xz + w * (o == 0 ? 5.0 : 1.6)) / (o == 0 ? 6.3 : 1.7) + float(o) * 7.3, ip = floor(p), fp = fract(p), id = ip; float d1 = 8.0, d2 = 8.0;
+      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(float(i), float(j)), r = g + vec2(hash12(ip + g), hash12(ip + g + 17.3)) - fp; float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; id = ip + g; } else if (d < d2) d2 = d; }
+      float edge = sqrt(d2) - sqrt(d1), gate = o == 0 ? 1.0 : step(0.55, hash12(id + 3.1)) * 0.45;
+      float crack = (1.0 - smoothstep(0.0, o == 0 ? 0.012 : 0.02, edge)) * gate, lip = (1.0 - smoothstep(0.0, 0.11, edge)) * gate;
+      ar.rgb *= (o == 0 ? 0.88 + 0.24 * hash12(id) : 1.0) * (1.0 - 0.16 * lip) * (1.0 - 0.55 * crack); nh.b -= 0.25 * crack;
+    }
+  }
   vec3 albedo = ar.rgb; float rough = ar.a, height = nh.b, cav = nh.a;
   albedo *= vTint;
   albedo *= (0.84 + 0.32 * jtone) * mix(vec3(1.035, 1.0, 0.95), vec3(0.97, 1.0, 1.045), hash12(jid.yx + 4.1));
@@ -368,23 +383,24 @@ void main(){
       stone *= (0.90 + 0.20 * hash12(sid)) * (1.0 - 0.22 * jlip); stone = mix(stone, albedo * 1.04, jline * 0.85);
       albedo = mix(albedo, stone, bare); rough = mix(rough, 0.72, bare);
       N = normalize(mix(N, Ng + stN.xzy * vec3(0.55, 0.0, 0.55), bare));
-      // wind ripples in the sand that remains: fine ones underfoot, broad low ones that carry across the disc
-      float sandy = 1.0 - bare, wob = texture(uNoise, q * 0.07).r;
-      float rp = sin(q.x * 31.0 + wob * 16.0) * (1.0 - smoothstep(3.0, 16.0, dist)) * 0.7;
-      float rp2 = sin(q.x * 5.2 + wob * 9.0 + texture(uNoise, q * 0.013).g * 12.0) * (1.0 - smoothstep(30.0, 110.0, dist)) * smoothstep(0.25, 0.6, texture(uNoise, q * vec2(0.006, 0.02) + 0.4).b);
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * (rp * 0.16 + rp2 * 0.22) * sandy); albedo *= 1.0 + (0.10 * rp2 + 0.07 * rp) * sandy;
     }
     vec2 sau = vP.xz / ${fl(MATS[MAT.SAND].rep)}, sau2 = mat2(0.80, -0.60, 0.60, 0.80) * sau * 0.47 + 0.3; float sak = smoothstep(0.38, 0.62, texture(uNoise, vP.xz * 0.017 + 0.9).r);
     vec4 sa = mix(texture(uTexA, vec3(sau, ${fl(MAT.SAND)})), texture(uTexA, vec3(sau2, ${fl(MAT.SAND)})), sak);
     albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
-    if (layer == ${MAT.SAND}) {   // wind ripples on the drifts
-      float rp = sin(q.x * 38.0 + texture(uNoise, q * 0.09).r * 14.0) * (1.0 - smoothstep(3.0, 16.0, dist));
-      N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10); albedo *= 1.0 + 0.05 * rp;
-    }
   }
   float NdV = max(dot(N, V), 1e-3);
   float metal = mdl ? mMetal : uMetal[layer];
+  if (!mdl && layer == ${MAT.HULL}) {
+    float blade=1.-smoothstep(.65,.70,vTint.r);
+    float weather=smoothstep(.33,.71,.62*m2.g+.38*m3.b);
+    vec3 enamel=mix(vec3(.44,.425,.365),vec3(.62,.595,.51),weather);
+    float grain=clamp(lum(ar.rgb)/.37,.67,1.24);
+    vec3 plated=enamel*grain*vTint*(.87+.13*cav);
+    albedo=mix(plated,albedo*vec3(.85,.85,.83),blade);
+    metal=mix(.13,.53,blade);
+    rough=mix(.51+.26*weather,.40+.18*weather,blade);
+  }
   metal *= 1.0 - sand;
   vec3 F0 = mix(vec3(0.04), albedo, metal), diffC = albedo * (1.0 - metal);
   float ao = 1.0;
@@ -424,7 +440,7 @@ void main(){
   if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(vP, Lf); float nl = max(dot(N, Lf), 0.0); col += (diffC / PI + specGGX(N, V, Lf, rough, F0)) * f * nl; }
 #endif
   if (int(vMat + 0.5) == ${MAT.GLOW} && vTint.r > 1.93) col = vec3(1.0, vTint.g * 0.5, vTint.b * 0.5) * 1.6 * (0.55 + 0.45 * abs(normalize(vN).y * 0.5 + 0.5));   // a glowing surface (see GLOW_E)
-  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, vec3(1.6, 1.6, 1.52), (1.0 - exp(-dist * 0.0038)) * 0.30);   // open air: sunlit dust between the eye and the cliff
+  if (vP.y > ${fl(H.Y_TOP + 1.2)}) col = mix(col, mix(vec3(1.6, 1.6, 1.52), vec3(1.9, 1.62, 1.22), uLook), (1.0 - exp(-dist * mix(0.0038, 0.0062, uLook))) * mix(0.30, 0.62, uLook));   // open air: sunlit dust between the eye and the cliff
   col = min(max(col, vec3(0.0)), vec3(2000.0)); outColor = vec4(col, 1.0);
 }
 `;
@@ -540,8 +556,13 @@ void main(){
   vec3 dustC = vec3(0.52, 0.44, 0.32) * (bIrr + uSunE * sh * NdL / PI);
   vec3 refl = probeSpec(vP, reflect(-V, N), 0.06) * clamp(sqrt(lum(bIrr) / uProbeLum), 0.4, 1.8) * vTint;
   vec3 spec = specGGX(N, V, uSunDir, 0.12, vec3(0.07)) * uSunE * sh * NdL;
-  float a = sat(0.30 + dirt + F);
-  outColor = vec4(dustC * dirt + refl * F + spec, a);
+  vec3 R=reflect(-V,N);
+  vec2 rim=vP.xz+R.xz*(28.2-vP.y)/max(R.y,.025);
+  float opening=smoothstep(.05,.15,R.y)*(1.-smoothstep(37.,39.,length(rim)));
+  refl+=vec3(2.5,1.97,1.39)*opening;
+  dirt*=.48;
+  float a = .82+.16*F;
+  outColor = vec4((dustC*dirt + refl*(.105+.79*F)*vec3(.86,.73,.58) + spec)/a, a);
 }
 `;
 
@@ -654,10 +675,10 @@ void main(){
     float dn = texture(uNoise, q.xz + q.y * 0.37).r * 0.6 + texture(uNoise, q.xy * 2.3 + q.z * 0.61).g * 0.4;
     vec3 pv = (p - uVolMin) / (uVolMax - uVolMin);
     vec4 amb4 = texture(uProbeVol, pv);
-    float dens = uDensity * amb4.a * (0.45 + 1.0 * dn) * (1.0 + 0.5 * exp(-max(p.y, 0.0) * 0.30)) * exp(-max(p.y - 40.0, 0.0) * 0.03);
+    float dens = uDensity * mix(1.0, 1.75, uLook) * amb4.a * (0.45 + 1.0 * dn) * (1.0 + 0.5 * exp(-max(p.y, 0.0) * 0.30)) * exp(-max(p.y - 40.0, 0.0) * 0.03);
     vec3 s = (uShadowM * vec4(p, 1.0)).xyz;
     float sh = (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
-    vec3 S = (uSunE * sh * ph * 2.3 + amb4.rgb * 0.22) * vec3(1.0, 0.90, 0.74);   // the shaft of sunlit dust is the picture: strong in the sun, thin in the shade
+    vec3 S = (uSunE * sh * ph * mix(2.3, 1.25, uLook) + amb4.rgb * mix(0.22, 0.62, uLook)) * vec3(1.0, 0.90, 0.74);   // the shaft of sunlit dust is the picture: strong in the sun, thin in the shade
     if (uFlash.x > 0.0) { vec3 Lf = uFlashPos - p; float d2 = dot(Lf, Lf); Lf *= inversesqrt(d2); float c = dot(-Lf, uFlashDir); S += uFlash.x * vec3(1.0, 0.93, 0.8) * smoothstep(uFlash.y, uFlash.z, c) / (d2 + 2.5) * hg(dot(rd, -Lf), 0.6) * 0.2; }
     float a = dens * ds; Lacc += T * S * a; T *= exp(-a);
   }
@@ -819,7 +840,7 @@ void main(){
 
 export const finalFrag = /* glsl */`
 precision highp float; in vec2 vUv; uniform vec2 uBlur; uniform sampler2D uHDR; uniform sampler2D uBloom; uniform sampler2D uExpo; uniform sampler2D uFlare; uniform sampler2D uNoise; uniform vec2 uRes; uniform vec3 uSunUV;
-uniform float uEV, uLens, uSharp, uTime, uHalo, uFade, uKey, uAdapt, uHDRout, uFlareAmt;
+uniform float uEV, uLens, uSharp, uTime, uHalo, uFade, uKey, uAdapt, uHDRout, uFlareAmt, uLook;
 layout(location = 0) out vec4 outColor;
 float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 float rnd(vec2 p){ vec3 q = fract(p.xyx * vec3(.1031, .103, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -862,18 +883,19 @@ void main(){
   vec4 reading = texture(uExpo, vec2(0.5));
   float ex = exp2(uEV) * uKey * adaptGain(reading.r, uAdapt);
   c += sunFlare(st, texture(uFlare, vec2(0.5)).r, asp) * mix(0.5, 1.3, uLens) / ex * uFlareAmt;
-  c *= ex * 0.60;
-  { float l0 = dot(c, vec3(0.2126, 0.7152, 0.0722)); c *= mix(0.66, 1.0, smoothstep(0.015, 0.30, l0)) * (1.0 + 0.14 * smoothstep(0.45, 1.3, l0)); }   // deeper shade against a brighter pool of sun
+  c *= ex * mix(0.60, 1.0, uLook);
+  { float l0 = dot(c, vec3(0.2126, 0.7152, 0.0722)); c *= mix(mix(0.66, 1.0, smoothstep(0.015, 0.30, l0)) * (1.0 + 0.14 * smoothstep(0.45, 1.3, l0)), 1.0, uLook); }   // deeper shade against a brighter pool of sun
   c *= mix(1.0 - 0.16 * r2, 1.0 - 0.26 * r2 - 0.29 * r2 * r2, uLens);
   float l = lum(c);
   // cool white balance at the low end only: shade goes blue-green, the amber light source keeps its colour
   float toe = 1.0 - smoothstep(0.038, 0.43, l);
   // one warm, dusty key: amber through the middle, cream at the top, and shade that stays a soft olive-brown
-  vec3 balance = vec3(0.95, 1.0, 1.10) * mix(vec3(1.0, 1.0, 0.97), vec3(1.0, 1.0, 0.94), toe) * mix(vec3(1.0), vec3(1.0, 0.99, 0.95), smoothstep(0.5, 2.2, l));
+  vec3 balance = mix(vec3(0.95, 1.0, 1.10) * mix(vec3(1.0, 1.0, 0.97), vec3(1.0, 1.0, 0.94), toe) * mix(vec3(1.0), vec3(1.0, 0.99, 0.95), smoothstep(0.5, 2.2, l)),
+    mix(vec3(1.07, 1.0, 0.86), vec3(1.03, 1.0, 0.93), toe) * mix(vec3(1.0), vec3(1.0, 0.965, 0.875), smoothstep(0.5, 2.2, l)), uLook);
   c = max(vec3(0.0), mix(vec3(l), c, mix(0.92, 0.6, toe)) * balance);
   c = film(c);
   c = pow(c, vec3(1.0 / 2.2));
-  c += vec3(0.020, 0.019, 0.014) * (1.0 - c) * (1.0 - c);   // lifted blacks, as in a dusty print
+  c += mix(vec3(0.020, 0.019, 0.014), vec3(0.090, 0.072, 0.050), uLook) * (1.0 - c) * (1.0 - c);   // lifted blacks, as in a dusty print
   float noise = rnd(gl_FragCoord.xy + fract(uTime) * 61.0) - rnd(gl_FragCoord.yx - fract(uTime) * 37.0 + 14.0);
   c += noise * 0.030 * (1.0 - 0.71 * min(1.0, lum(c))) * mix(0.35, 1.0, uLens);
   // soft fall-off at the edge of the image circle and the rounded housing of a small body camera

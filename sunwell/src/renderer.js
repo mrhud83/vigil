@@ -45,6 +45,7 @@ export class Pipeline {
     const u = (v) => ({ value: v });
     const v4s = (n) => Array.from({ length: n }, () => new THREE.Vector4(0, 0, -100, 0));
     // uniforms shared by every world material
+    this.uLook = u(0);   // which light the hall is shown in (see COMMON in shaders.js)
     this.U = {
       uSunDir: u(new THREE.Vector3(...SUN_DIR)), uSunE: u(new THREE.Vector3(...SUN_E)), uTime: u(0), uJit: u(new THREE.Vector2()),
       uShadow: u(null), uShadowD: u(null), uShadowM: u(new THREE.Matrix4()), uShadowP: u(new THREE.Vector4()), uShadowT: u(new THREE.Vector2()),
@@ -64,7 +65,7 @@ export class Pipeline {
     this.wakeI = 0; this.prevVP = new THREE.Matrix4(); this.sunUV = new THREE.Vector3();
   }
 
-  _mat(vs, fs, defines = {}, extra = {}, uniforms = this.U) { return new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms, defines, ...extra }); }
+  _mat(vs, fs, defines = {}, extra = {}, uniforms = this.U) { if (!uniforms.uLook) uniforms.uLook = this.uLook; return new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: vs, fragmentShader: fs, uniforms, defines, ...extra }); }
 
   // a ring spreading across water from (x, z)
   addWake(x, z, strength = 1) { this.U.uWake.value[this.wakeI = (this.wakeI + 1) % S.NWAKE].set(x, z, this.time, strength); }
@@ -97,8 +98,9 @@ export class Pipeline {
     // one mesh per (group, zone): shared buffers, its own draw range, bounds and reflection probe
     this.meshes = []; this.zoneProbe = meta.zones.map(() => null);
     const order = { opaque: 0, cutout: 1, decal: 10, decalB: 11, glass: 20 };
-    for (const key of ['opaque', 'cutout', 'decal', 'decalB', 'glass']) {
-      const geo = world.groups[key === 'decalB' ? 'decal' : key]; if (!geo) continue; const pos = geo.attributes.position.array, idx = geo.index.array;
+    for (const batch of ['opaque', 'flyer', 'cutout', 'decal', 'decalB', 'glass']) {
+      const key = batch==='flyer' ? 'opaque' : batch;
+      const geo = world.groups[batch === 'decalB' ? 'decal' : batch]; if (!geo) continue; const pos = geo.attributes.position.array, idx = geo.index.array;
       for (const rg of geo.userData.ranges) {
         const g = new THREE.BufferGeometry(); for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]); g.setIndex(geo.index); g.setDrawRange(rg.start, rg.count);
         const box = new THREE.Box3(), v = new THREE.Vector3();
