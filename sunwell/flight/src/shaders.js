@@ -140,8 +140,35 @@ float sunShadow0(vec3 P, vec3 N, float noise){
   return texture(uShadow, vec3(s.xy, s.z - bias));
 #endif
 }
+#ifdef PASS_MAIN
+uniform sampler2DShadow uPadDepth;
+uniform mat4 uPadMatrix;
+float padVisibility(vec3 P, vec3 N, float noise){
+  if (P.y < -.1 || P.y > .15 || N.y < .85 || uHover.z >= 1. || uBodyCast < .5)
+    return sunShadow0(P,N,noise);
+  vec3 q=(uPadMatrix*vec4(P,1.)).xyz;
+  vec2 border=abs(q.xy-.5);
+  float fade=max(uHover.z,smoothstep(.40,.49,max(border.x,border.y)));
+  if (fade>=1.) return sunShadow0(P,N,noise);
+  // Fixed tent filter over bilinear comparisons. Keep the receiver depth
+  // offset large enough for the slanted light in Dusk.
+  vec2 stepUV=1.35/vec2(textureSize(uPadDepth,0));
+  q.z-=(.012+36.*stepUV.x*length(uSunDir.xz)/max(.3,uSunDir.y))/uShadowP.z;
+  float sum=0.;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    float w=float((2-abs(x))*(2-abs(y)));
+    sum+=w*texture(uPadDepth,vec3(q.xy+vec2(x,y)*stepUV,q.z));
+  }
+  if(fade<=0.) return sum/16.;
+  return mix(sum/16.,sunShadow0(P,N,noise),fade);
+}
+#endif
 float sunShadow(vec3 P, vec3 N, float noise){
+#ifdef PASS_MAIN
+  float visibility = padVisibility(P,N,noise)*wingSun(P);
+#else
   float visibility = sunShadow0(P,N,noise)*wingSun(P);
+#endif
   // The aircraft leaves the local shadow map above the roof. Ease out its
   // self-shadow before that happens, independent of the viewer's height.
   return gRig > 0.5 ? mix(visibility,1.0,smoothstep(40.0,62.0,P.y)) : visibility;

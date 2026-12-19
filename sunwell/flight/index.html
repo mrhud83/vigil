@@ -199,7 +199,7 @@
   addEventListener("error", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = e.message || "Something failed to load"; });
   addEventListener("unhandledrejection", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = String(e.reason && e.reason.message || e.reason); });
 </script>
-<script type="module" src="./src/main.js?v=28"></script>
+<script type="module" src="./src/main.js?v=29"></script>
 <button type="button" id="recdot" aria-label="Stop recording"><i></i>REC · Esc to stop</button>
 </body>
 </html>

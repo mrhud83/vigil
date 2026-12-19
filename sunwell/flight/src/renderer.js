@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → optional pool reflection → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=27';
+import * as S from './shaders.js?v=29';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
@@ -14,6 +14,21 @@ import { thopter } from '../world/thopter.js?v=14';
 const HF = THREE.HalfFloatType;
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: HF, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+
+// Loose floor stones share the cliff material. Compact the baked ranges
+// before any render pass so they disappear from depth and reflections too.
+function clearFloorRocks(geo) {
+  const {position,aMT}=geo.attributes, ix=geo.index.array;
+  for (const range of geo.userData.ranges) {
+    let write=range.start;
+    for(let i=range.start,end=i+range.count;i<end;i+=3){
+      const v=ix[i];
+      if(aMT.getX(v)===MAT.ROCK && position.getY(v)<1) continue;
+      ix[write++]=v; ix[write++]=ix[i+1]; ix[write++]=ix[i+2];
+    }
+    range.count=write-range.start;
+  }
+}
 
 // The legacy aircraft shares the hall index buffer. Keep the baked sand,
  // but replace the moving surfaces with separate rigid and retractable meshes.
@@ -144,7 +159,7 @@ export class Pipeline {
     this.U = {
       uSunDir: u(new THREE.Vector3(...SUN_DIR)), uSunE: u(new THREE.Vector3(...SUN_E)), uTime: u(0), uJit: u(new THREE.Vector2()),
       uWingH: u([0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector3(0, -50, 0))), uWingA: u([0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector3(1, 0, 1))), uHover: u(new THREE.Vector4()), uGust: u(0), uFlyerW: u(new THREE.Vector3()), uBody: u(new THREE.Matrix4()), uBodyI: u(new THREE.Matrix4()), uBodyCast: u(1),
-      uShadow: u(null), uShadowD: u(null), uShadowM: u(new THREE.Matrix4()), uShadowP: u(new THREE.Vector4()), uShadowT: u(new THREE.Vector2()),
+      uPadDepth: u(null), uPadMatrix: u(new THREE.Matrix4()), uShadow: u(null), uShadowD: u(null), uShadowM: u(new THREE.Matrix4()), uShadowP: u(new THREE.Vector4()), uShadowT: u(new THREE.Vector2()),
       uProbe: u(null), uProbePos: u(new THREE.Vector3(0, 6.5, 1)), uProbeMin: u(new THREE.Vector3(-30, -1.2, -9)), uProbeMax: u(new THREE.Vector3(30, 16, 9)), uProbeLum: u(0.1),
       uFlash: u(new THREE.Vector4(0, Math.cos(0.42), Math.cos(0.20), 0)), uFlashPos: u(new THREE.Vector3()), uFlashDir: u(new THREE.Vector3(0, 0, -1)),
       uNoise: u(noiseTexture()), uWaterRect: u(v4s(S.NWATER)), uWaterInfo: u(v4s(S.NWATER).map((v) => v.set(0, 0, 0, 0))), uWaterBox: u(v4s(S.NWATER)), uWake: u(v4s(S.NWAKE)),
@@ -193,6 +208,7 @@ export class Pipeline {
     this._buildMaterials();
     // one mesh per (group, zone): shared buffers, its own draw range, bounds and reflection probe
     this.meshes = []; this.zoneProbe = meta.zones.map(() => null);
+    clearFloorRocks(world.groups.opaque);
     const cockpit=replaceCockpit(world.groups.opaque);
     const order = { opaque: 0, cutout: 1, decal: 10, decalB: 11, glass: 20 };
     for (const key of ['opaque', 'cutout', 'decal', 'decalB']) {
@@ -415,6 +431,9 @@ export class Pipeline {
     const r = this.r; for (const m of this.meshes || []) m.visible = true;
     this._pass('shadow');
     for (const t of [this.shadowRT, this.shadowDRT]) { r.setRenderTarget(t); r.clear(true, true, false); r.render(this.scene, this.shadowCam); }
+    if (this.U.uHover.value.z < 1 && this.U.uBodyCast.value) {
+      r.setRenderTarget(this.padRT); r.clear(true,true,false); r.render(this.scene,this.padCam);
+    }
     r.setRenderTarget(null);
   }
   setLight(name) {
@@ -453,6 +472,18 @@ export class Pipeline {
     const mkRT = (s, cmp) => { const d = new THREE.DepthTexture(s, s, big ? THREE.UnsignedShortType : THREE.UnsignedIntType); if (cmp) { d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; } else d.minFilter = d.magFilter = THREE.NearestFilter; return new THREE.WebGLRenderTarget(s, s, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: d, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); };
     this.shadowRT?.dispose(); this.shadowDRT?.dispose();
     this.shadowRT = mkRT(SZ, true); this.shadowDRT = mkRT(Math.min(2048, SZ / 2), false);
+    // Keep the tight projection fixed to the pad to avoid texel crawl.
+    // Reuse the hall depth range and update only while the gear is down.
+    const pad = this.padCam = cam.clone();
+    const centre = new THREE.Vector3(-3.2,0,1.4).applyMatrix4(cam.matrixWorldInverse);
+    pad.left=centre.x-9; pad.right=centre.x+9;
+    pad.bottom=centre.y-9; pad.top=centre.y+9;
+    pad.updateProjectionMatrix();
+    this.padRT?.dispose();
+    this.padRT=mkRT(SZ>=4096?2048:1024,true);
+    U.uPadDepth.value=this.padRT.depthTexture;
+    U.uPadMatrix.value.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1)
+      .multiply(pad.projectionMatrix).multiply(cam.matrixWorldInverse);
     this.shadowCam = cam; this._shadowDraw();
     U.uShadow.value = this.shadowRT.depthTexture; U.uShadowD.value = this.shadowDRT.depthTexture;
     U.uShadowM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
