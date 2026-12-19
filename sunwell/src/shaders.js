@@ -85,15 +85,30 @@ float wingSun(vec3 pw){
   float cov = 0.0; vec2 sl = sd.xz / max(sd.y, 0.2);
   for (int i = 0; i < 8; i++) {
     vec3 h = uWingH[i]; vec2 ax = uWingA[i].xy; float len = uWingA[i].z;
-    if (p.y > h.y - 0.25) continue;
-    vec2 base = h.xz - (h.y - p.y) * sl, dl = p.xz - base; float span = dot(dl, ax);
-    if (span < 0.45 || span > len + 1.8 || abs(dot(dl, vec2(-ax.y, ax.x))) > 2.6) continue;
+    if (len < 2.1 || p.y >= h.y) continue;
+    vec2 base = h.xz - (h.y - p.y) * sl, dl = p.xz - base;
+    float span = dot(dl, ax);
+    if (span < -.25 || span > len + 1.8 || abs(dot(dl, vec2(-ax.y, ax.x))) > 2.6) continue;
+    // The actuator, clamp and foil are one moving caster. The blade mesh
+    // starts 1.9 m outboard, but its socket starts at the hinge.
+    int samples = uHover.w < .001 ? 1 : 6;
     for (int j = 0; j < 6; j++) {
-      float a = stroke(i, uHover.x + ((float(j) + 0.5) / 6.0 - 0.5) * uHover.w);
-      vec2 line = ax * cos(a) - sl * (sin(a) - 0.016);
-      float t = dot(dl, line) / dot(line, line), edge = length(dl - t * line);
-      float width = mix(0.35, 0.10, clamp((t - 2.0) / (len - 2.0), 0.0, 1.0));
-      cov += (1.0 - smoothstep(width - 0.055, width + 0.09, edge)) * smoothstep(1.4, 2.0, t) * (1.0 - smoothstep(len - 0.30, len + 0.04, t)) / 6.0;
+      if (j >= samples) break;
+      float a = stroke(i, uHover.x + ((float(j)+.5)/float(samples)-.5)*uHover.w);
+      float sa=sin(a), ca=cos(a);
+      vec2 line=ax*ca-sl*sa;
+      float inv=1./max(dot(line,line),.001);
+      float t=dot(dl,line)*inv;
+      float f=clamp((t-1.9)/(len-1.9),0.,1.);
+      // Match the model's downward rake and quadratic droop at the tip.
+      vec2 ray=dl-(ax*sa+sl*ca)*(.00792*t+.0088*f*f*len);
+      t=dot(ray,line)*inv;
+      float edge=length(ray-clamp(t,0.,len)*line);
+      float sleeve=.129+.034*(1.-smoothstep(.14,.32,t))+.016*smoothstep(1.62,1.78,t);
+      float foil=mix(.35,.105,pow(f,1.3))*(.45+.55*smoothstep(0.,.06,f));
+      float width=mix(sleeve,foil,smoothstep(1.84,1.96,t));
+      float penumbra=clamp(.012+.012*(h.y-p.y),.019,.075);
+      cov+=(1.-smoothstep(width-penumbra,width+penumbra,edge))/float(samples);
     }
   }
   return 1.0 - clamp(cov, 0.0, 1.0);
