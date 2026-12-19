@@ -1,6 +1,6 @@
 // src/main.js — boot, UI, input, frame loop
 import * as THREE from '../vendor/three.module.min.js';
-import { Pipeline } from './renderer.js?v=24';
+import { Pipeline } from './renderer.js?v=25';
 import { loadWorld } from './world.js';
 import { Player } from './player.js?v=17';
 
@@ -46,11 +46,19 @@ async function boot() {
     pipe.addWake(x + cs * o, z - sn * o, (surface === 'water' ? 0.75 : 0.45) + strength * 0.6);
   };
   goto(state.place);
+  const initialOrbit = params.has('inspect') || params.has('film');
+  const initialDrone = !initialOrbit && !['view','loc','walk','intro'].some(k => params.has(k));
+  if (initialDrone) launchDrone();
   if (params.has('view')) { const v = params.get('view').split(',').map(Number); view(...v); }
   resize(); addEventListener('resize', resize);
   setLoad(1, 'Ready'); window.__swStarted = true;
   ui(); setupHdr(); requestAnimationFrame(frame);
-  setTimeout(() => { $('loader').classList.add('gone'); $('intro').hidden = false; $('gear').hidden = false; state.mode = params.has('play') ? 'play' : 'intro'; if (params.has('inspect') || params.has('film')) { setMode('play'); orbitOn(); } else if (state.mode === 'play') { $('intro').hidden = true; $('dial').hidden = !(MOBILE || 'ontouchstart' in window); } }, 350);
+  setTimeout(() => {
+    $('loader').classList.add('gone');
+    $('gear').hidden = false;
+    setMode(initialDrone || initialOrbit || params.has('play') ? 'play' : 'intro');
+    if (initialOrbit) orbitOn();
+  }, 350);
   window.__sunwell = { pipe, player, camera, state, goto, view, world, THREE, free: () => { freeCam = null; }, walk, setShot, toggleFly };
 }
 function fail(msg) { window.__swLog?.('FAIL ' + msg); $('loading').textContent = msg; }
@@ -184,7 +192,7 @@ function composeShot(pos) {
 }
 function setShot(i) {
   orbitOff();
-  const s = SHOTS[i]; if (!s) { shot = null; freeCam = null; document.body.classList.remove('cine'); resize(); return; }
+  const s = SHOTS[i]; if (!s) { fly = null; shot = null; freeCam = null; document.body.classList.remove('cine'); resize(); return; }
   shot = { ...s, t0: performance.now() }; fly = null; freeCam = { p: new THREE.Vector3(...s.p), t: new THREE.Vector3(...s.t), fov: s.fov };
   document.body.classList.add('cine'); $('shot').textContent = s.name; resize();
 }
@@ -204,9 +212,21 @@ function orbitOn() {
     camera.lookAt(pos.x, pos.y + 0.25, pos.z);
   };
 }
+// Start just outside the three rings. Keep the drone and look controller
+// in sync so the first live frame has the same pose as the loading frame.
+function launchDrone() {
+  const p = new THREE.Vector3(-56.52, .15, 3.0);
+  const yaw = Math.atan2(p.x + 3.2, p.z - 1.4);
+  const pitch = THREE.MathUtils.degToRad(20);
+  player.yaw = player.sYaw = yaw;
+  player.pitch = player.sPitch = pitch;
+  fly = { p, v: new THREE.Vector3(), yaw, pitch };
+  camera.position.copy(p);
+  camera.rotation.set(pitch, yaw, 0);
+}
 function toggleFly() {
-  if (fly) { fly = null; return; }
-  setShot(-1); fly = { p: camera.position.clone(), v: new THREE.Vector3(), yaw: player.sYaw, pitch: player.sPitch };
+  if (fly) { setShot(-1); return; }
+  setShot(-1); fly = { p: camera.position.clone(), v: new THREE.Vector3(), yaw: player.sYaw, pitch: player.sPitch }; resize();
 }
 
 function resize() {
@@ -214,7 +234,7 @@ function resize() {
   const cap = state.quality === 'balanced' ? Math.sqrt(3200000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)) : q.dpr;
   const dpr = Math.min(devicePixelRatio || 1, q.dpr, cap);
   const cw = Math.max(2, Math.round(canvas.clientWidth * dpr)), ch = Math.max(2, Math.round(canvas.clientHeight * dpr));
-  camera.aspect = cw / ch; camera.fov = freeCam?.fov || (state.mm ? 2 * Math.atan(12 / state.mm) * 180 / Math.PI : (cw / ch < 1 ? 80 : (orbit ? 39 : 50)));   // lens: full-frame focal length, 24 mm tall gate
+  camera.aspect = cw / ch; camera.fov = freeCam?.fov || (state.mm ? 2 * Math.atan(12 / state.mm) * 180 / Math.PI : (cw / ch < 1 ? 80 : (orbit ? 39 : fly ? 53.7 : 50)));   // lens: full-frame focal length, 24 mm tall gate
   camera.updateProjectionMatrix();
   pipe.resize(cw, ch, q.scale * state.adapt);
   $('stat').textContent = `${pipe.w} × ${pipe.h} · ${state.quality[0].toUpperCase() + state.quality.slice(1)}${pipe.opts.hdr ? ' · HDR' : ''}`;
@@ -258,6 +278,7 @@ async function startAudio() {
 function lock() { if ('ontouchstart' in window) return; try { const p = canvas.requestPointerLock?.(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* drag-to-look still works */ } }
 function explore() { startAudio(); setMode('play'); lock(); canvas.focus(); }
 function ui() {
+  canvas.addEventListener('pointerdown', () => { if (state.mode === 'play') startAudio(); });
   const sel = $('start');
   places.forEach((p, i) => { const o = document.createElement('button'); o.type = 'button'; o.textContent = p.name; o.setAttribute('aria-pressed', i === state.place); o.onclick = () => { goto(i); for (const c of sel.children) c.setAttribute('aria-pressed', c === o); }; sel.appendChild(o); });
   if ('ontouchstart' in window) document.body.classList.add('touch');
@@ -323,7 +344,7 @@ function ui() {
     if (orbit && /^(Key[WASD]|Space)$/.test(k)) orbitOff();
     if (/^Digit[1-4]$/.test(k)) { setShot(+k.slice(5) - 1); return; }
     if (k === 'Digit0' || (shot && /^(Key[WASD]|Space)$/.test(k))) setShot(-1);
-    if (k === 'KeyV') { toggleFly(); return; }
+    if (k === 'KeyV') { if (!e.repeat) toggleFly(); return; }
     if (k === 'BracketLeft' || k === 'BracketRight') { stepLens(k === 'BracketLeft' ? -1 : 1); return; }
     if (k === 'KeyP') { if (rec) stopRec(); else startRec(); return; }
 
@@ -387,13 +408,14 @@ function frame(t) {
   if (fly) { const f = inp.f, st = inp.s; inp.f = 0; inp.s = 0; player.update(dt, inp); inp.f = f; inp.s = st; } else player.update(dt, inp);
   if (fly) {   // drone: the same look, free of the floor
     // a heavy camera: slow cruise, long ease in and out of every move, and the look itself glides after the mouse
-    const kl = 1 - Math.exp(-dt * 4.5); fly.yaw += (player.sYaw - fly.yaw) * kl; fly.pitch += (player.sPitch - fly.pitch) * kl;
+    const kl = state.mode === 'play' ? 1 - Math.exp(-dt * 4.5) : 0; fly.yaw += (player.sYaw - fly.yaw) * kl; fly.pitch += (player.sPitch - fly.pitch) * kl;
     const sp = (inp.run ? 11 : 4) * (inp.crouch ? 0.35 : 1), cy = Math.cos(fly.yaw), sy = Math.sin(fly.yaw), cp = Math.cos(fly.pitch), spt = Math.sin(fly.pitch);
     const up = (keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
     const want = new THREE.Vector3((-sy * cp * inp.f + cy * inp.s) * sp, (spt * inp.f + up) * sp, (-cy * cp * inp.f - sy * inp.s) * sp);
     fly.v.lerp(want, 1 - Math.exp(-dt * 1.15)); fly.p.addScaledVector(fly.v, dt);
     const r = Math.hypot(fly.p.x, fly.p.z), y = fly.p.y, lim = y > 17.5 ? (y > 25 ? 150 : 24.5) : 58.2; if (r > lim) { fly.p.x *= lim / r; fly.p.z *= lim / r; }
-    fly.p.y = Math.max(0.4, Math.min(r > 25 ? Math.max(16.4, Math.min(y, 16.4)) : 140, fly.p.y));
+    const minY = THREE.MathUtils.lerp(.4, .12, THREE.MathUtils.smoothstep(r, 47, 51));
+    fly.p.y = Math.max(minY, Math.min(r > 25 ? Math.max(16.4, Math.min(y, 16.4)) : 140, fly.p.y));
     camera.position.copy(fly.p); camera.rotation.set(fly.pitch, fly.yaw, 0);
   }
   if (freeCam) {

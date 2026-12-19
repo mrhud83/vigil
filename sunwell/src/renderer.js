@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → optional pool reflection → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=24';
+import * as S from './shaders.js?v=25';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
@@ -419,7 +419,7 @@ export class Pipeline {
   setLight(name) {
     // Elevation, azimuth, direct irradiance, relative sky fill and aerosol density.
     const presets = {
-      amber: [49, 216, [12.6, 7.65, 3.68], 0.63, 1.28],
+      amber: [68, 309, [11.7, 8.55, 5.43], 0.54, 1.16],
       noon: [74, 184, [11.4, 10.6, 9.65], 1.0, 0.73],
       dusk: [46, 191, [7.5, 3.35, 1.64], 0.47, 1.58],
     };
