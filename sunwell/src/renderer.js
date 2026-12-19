@@ -420,7 +420,9 @@ export class Pipeline {
   setLight(name) {
     // Elevation, azimuth, direct irradiance, relative sky fill and aerosol density.
     const presets = {
-      amber: [68, 309, [11.7, 8.55, 5.43], 0.665, 1.16],
+      // Aim along the fuselage so both wing banks cast beside their mounts.
+      // Scale direct light by sin(68°) / sin(84°) to preserve floor exposure.
+      amber: [84, 208, [10.91, 7.97, 5.06], 0.665, 1.16],
       noon: [74, 184, [11.4, 10.6, 9.65], 1.0, 0.73],
       dusk: [46, 191, [7.5, 3.35, 1.64], 0.47, 1.58],
     };
