@@ -271,6 +271,7 @@ export const worldFrag = /* glsl */`
 ${COMMON}${VARY}${LIGHTFN}${WAKEFN}${CONTACT}${MODELFN}
 uniform sampler2DArray uTexA; uniform sampler2DArray uTexN; uniform float uRep[${MATS.length}]; uniform float uMetal[${MATS.length}]; uniform float uRelief[${MATS.length}]; uniform float uParallax;
 uniform float uGust; uniform vec3 uFlyerW;
+uniform sampler3D uProbeVol; uniform vec3 uVolMin, uVolMax;
 uniform sampler2D uAO; uniform float uJoint[${MATS.length}];
 // Each vertex of a triangular lattice selects a different part of the
 // photograph. Neighbours share samples along their edge. Filter with the
@@ -531,13 +532,6 @@ void main(){
     }
   }
   N = normalize(mix(N, Ng, max(gustS, gustR * 0.6) * 0.75));   // moving sand hides the grain under it
-  // The face shares the tread finish. Only the indirect illumination
-  // falls off near its foot, where less of the hall is visible.
-  float stepFill=1.06;
-  if(riser){
-    float topY=rxz<44.3?0.:(rxz<46.?-.225:-.45);
-    stepFill-=.21*smoothstep(.13,.225,topY-vP.y);
-  }
   // Recessed joints trap oxide. Exposed bevels polish with wear.
   if (vRig > 8.5 && (layer == ${MAT.HULL} || layer == ${MAT.MACH})) {
     float wear = smoothstep(0.055,0.31,length(fwidth(Ng))) * (1.0-smoothstep(9.0,26.0,dist));
@@ -583,6 +577,14 @@ void main(){
   vec3 col = (diffC / PI + specGGX(N, V, uSunDir, rough, F0)) * sunL * max(NdL, 0.0);
   // ---- baked indirect (multi-bounce GI), tilted by the dominant direction so relief reads in the shade
   vec3 bIrr, bLd; baked(bIrr, bLd);
+  // The landing has separate baked charts for each tread, the floor and
+  // the vertical faces. Use one continuous bounce field across those joins.
+  if (bed && rxz>34. && rxz<58.) {
+    vec3 pos=vec3(vP.x,1.4,vP.z);
+    vec3 bounce=textureLod(uProbeVol,(pos-uVolMin)/(uVolMax-uVolMin),0.).rgb;
+    float weight=smoothstep(34.,42.,rxz)*(1.-smoothstep(49.,58.,rxz));
+    bIrr=mix(bIrr,bounce,.86*weight);
+  }
   if (vRig > 0.5) {
     float outside = smoothstep(20.0, 45.0, vP.y);
     vec3 fill = mix(vec3(0.38, 0.27, 0.17), vec3(0.80, 0.72, 0.61), Ng.y * 0.5 + 0.5);
@@ -591,14 +593,6 @@ void main(){
   }
   float dk = max(0.15, 1.0 + 2.4 * dot(N - Ng, bLd));
   vec3 irr = mix(vec3(0.018, 0.032, 0.058), bIrr * dk, uBounce);
-  // Sand around the steps reflects diffuse light up into their shaded faces.
-  // Prevent the narrow contact shadow from swallowing the entire riser.
-  if(riser || (padLike && rxz>43.48 && vP.y<-.06)){
-    vec3 fill=vec3(.46,.375,.285)*mix(.24,1.,uBounce);
-    float amount=riser?stepFill:.66;
-    irr=max(irr,fill*amount);
-    aoc=mix(aoc,1.,riser?.51:.28);
-  }
   col += diffC * irr * aoc;
 #ifndef PASS_PROBE
   // ---- indirect specular
@@ -610,6 +604,11 @@ void main(){
   if (uFlash.x > 0.0) { vec3 Lf; vec3 f = flashLight(vP, Lf); float nl = max(dot(N, Lf), 0.0); col += (diffC / PI + specGGX(N, V, Lf, rough, F0)) * f * nl; }
 #endif
   if (int(vMat + 0.5) == ${MAT.GLOW} && vTint.r > 1.93) col = vec3(1.0, vTint.g * 0.5, vTint.b * 0.5) * 1.6 * (0.55 + 0.45 * abs(normalize(vN).y * 0.5 + 0.5));   // a glowing surface (see GLOW_E)
+  // Retain detail in the sunlit rock above the opening.
+  if(layer==${MAT.ROCK} && vP.y>${fl(H.Y_TOP)}){
+    float peak=lum(col);
+    col*=inversesqrt(1.+.10*peak*peak);
+  }
   // A local highlight shoulder preserves sand colour while the camera is in shade.
   if(bed){
     float energy=lum(col);
@@ -913,7 +912,7 @@ void main(){
     float dens = uDensity * mix(amb4.a,0.44,smoothstep(14.0,64.0,p.y)) * (0.55 + 0.85 * smoothstep(0.26, 0.74, dn)) * (1.0 + 0.85 * exp(-max(p.y, 0.0) * 0.42)) * exp(-max(p.y - 40.0, 0.0) * 0.03);
     vec3 s = (uShadowM * vec4(p, 1.0)).xyz;
     float sh = (s.x < 0.0 || s.y < 0.0 || s.x > 1.0 || s.y > 1.0 || s.z > 1.0) ? 1.0 : texture(uShadow, vec3(s.xy, s.z - 0.05 / uShadowP.z));
-    vec3 S = uSunE * sh * ph * vec3(1.16, 0.96, 0.69) + amb4.rgb * vec3(0.22, 0.26, 0.32);
+    vec3 S = uSunE * sh * ph * vec3(1.16, 0.96, 0.69) + amb4.rgb * vec3(0.18, 0.215, 0.27);
     if (uFlash.x > 0.0) { vec3 Lf = uFlashPos - p; float d2 = dot(Lf, Lf); Lf *= inversesqrt(d2); float c = dot(-Lf, uFlashDir); S += uFlash.x * vec3(1.0, 0.93, 0.8) * smoothstep(uFlash.y, uFlash.z, c) / (d2 + 2.5) * hg(dot(rd, -Lf), 0.6) * 0.2; }
     float segment = exp(-dens * ds); Lacc += T * S * (1.0 - segment); T *= segment;
   }
@@ -1155,6 +1154,7 @@ void main(){
   float hot = smoothstep(0.65, 4.0, l);
   vec3 balance = mix(vec3(1.055, 1.0, 0.89), vec3(0.83, 0.995, 1.19), shade);
   c = mix(vec3(l), c, 0.78 - 0.24 * hot) * balance;
+  c *= 1. - .095*shade;
   c = film(max(c, vec3(0.0)));
   c += vec3(.00023,.00035,.00046);
   c = mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));
