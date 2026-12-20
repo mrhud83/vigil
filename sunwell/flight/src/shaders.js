@@ -430,10 +430,30 @@ void main(){
   } else if(bed){
     // Collar stone matched to the drum colour. Keep the metre-scale variations continuous
     // across meshes, including the buried edges of the raised drifts.
+    // Two scattered copies of the scan at unrelated sizes and turns, crossfaded by world noise, so no pit or stain
+    // of the photograph is met again at a fixed spacing. The photograph's dark pores are pressed nearly flat: at
+    // any distance they read as a pattern of identical dots, not as stone.
+    vec4 arB, nhB; vec2 sB=mat2(.766,.643,-.643,.766)*stoneUV*.161+vec2(.37,.71);
     stoneScan(stoneUV*.43,sx*.43,sy*.43,${fl(MAT.CAST)},ar,nh);
-    vec3 mean=${v3(MATS[MAT.WALL].albedo)};
-    ar.rgb=mean+.52*(ar.rgb-${v3(MATS[MAT.CAST].albedo)});
+    stoneScan(sB,mat2(.766,.643,-.643,.766)*sx*.161,mat2(.766,.643,-.643,.766)*sy*.161,${fl(MAT.CAST)},arB,nhB);
+    float kB=smoothstep(.3,.7,texture(uNoise,stoneUV*.0131+.21).g*.6+m1.a*.4);
+    ar=mix(ar,arB,kB); nh=mix(nh,nhB,kB);
+    vec3 castMean=${v3(MATS[MAT.CAST].albedo)}, rel=ar.rgb/castMean-1.;
+    rel*=mix(vec3(.22),vec3(.42),step(0.,rel));
+    rel*=1.-.6*smoothstep(6.,30.,dist);
+    ar.rgb=${v3(MATS[MAT.WALL].albedo)}*(1.+rel);
     ar.rgb*=.88+.14*m1.b+.10*m2.r;
+  } else if (layer == ${MAT.SAND}) {
+    // The ground above the opening runs out for hundreds of metres: one 2 m photograph laid in a grid shows as a
+    // lattice from the air. Scatter it in turned hexagons at two sizes, and flatten its grain with distance.
+    vec4 arB, nhB; mat2 tw = mat2(0.643, 0.766, -0.766, 0.643);
+    stoneScan(uv, gx, gy, fl, ar, nh);
+    stoneScan(tw * uv * 0.37 + 0.53, tw * gx * 0.37, tw * gy * 0.37, fl, arB, nhB);
+    float kB = smoothstep(0.32, 0.68, texture(uNoise, mp * 0.0083 + 0.4).b * 0.6 + m1.g * 0.4);
+    ar = mix(ar, arB, kB); nh = mix(nh, nhB, kB);
+    vec3 mean = textureLod(uTexA, vec3(uv, fl), 9.0).rgb;
+    ar.rgb = mean + (ar.rgb - mean) * mix(1.0, 0.45, smoothstep(8.0, 60.0, dist));
+    ar.rgb *= (0.84 + 0.32 * (m1.r * 0.6 + m2.g * 0.4)) * (0.9 + 0.2 * texture(uNoise, mp * 0.0047 + 0.13).r);
   } else {
     ar = textureGrad(uTexA, vec3(uv, fl), gx, gy); nh = textureGrad(uTexN, vec3(uv, fl), gx, gy);
     // ---- break up the tiling: a much larger copy of the same layer drifts the value, world noise drifts the tone
@@ -549,7 +569,7 @@ void main(){
     albedo*=1.-(riser?.15:.37)*joint;
     // Broad feathered deposits, with light dust caught in sheltered joints.
     vec2 field=ground+1.12*(m1.rg-.5)+.085*(m2.ga-.5);
-    vec4 pocket=textureLod(uNoise,field*.057+vec2(.53,.12),2.4);
+    vec4 pocket=.5+(textureLod(uNoise,field*.057+vec2(.53,.12),2.4)+textureLod(uNoise,mat2(.6,-.8,.8,.6)*field*.0229+vec2(.17,.61),1.4)-1.)*.7071;
 
     float back=min(abs(rxz-43.5),min(abs(rxz-45.15),abs(rxz-46.8)));
     float bank=exp(-back*8.)*step(.06,-vP.y);
@@ -563,7 +583,7 @@ void main(){
     vec3 powder=vec3(.50,.41,.286)*(.97+.055*pocket.r+.013*fleck.a);
     albedo*=1.+near*.135*(fleck.g-.5);
     albedo=mix(albedo,powder*vTint,sand);
-    rough=mix(.73+.09*(ar.a-.75)+.04*stoneTone,.93,sand);
+    rough=mix(.88+.06*(ar.a-.75)+.03*stoneTone,.985,sand);
     cav=mix(1.-.23*pore,.99,sand);
     vec2 slope=(fleck.rg-.5)*.036*near*(1.-sand);
     vec3 bump=riser ? tan_*dot(slope,tan_.xz)-vec3(0.,dot(slope,rad.xz),0.) : vec3(slope.x,0.,slope.y);
@@ -588,9 +608,9 @@ void main(){
     bool floorish = layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK};
     lvl += 0.22 * (1.0 - smoothstep(0.0, 7.0, abs(rxz - ${fl(H.STEPS[0][0] + 2.0)})));                                   // sand carried off the disc lies thick round its edge
     sand = floorish ? smoothstep(0.44, 0.86, lvl + jm * 0.30) * 0.94 : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
-    vec4 sa = texture(uTexA, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}));
-    albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.93, sand); cav = mix(cav, 1.0, sand * 0.8);
-    N = normalize(mix(N, Ng + (texture(uTexN, vec3(vP.xz / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)})).xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
+    vec4 sa, sn; stoneScan(vP.xz / ${fl(MATS[MAT.SAND].rep)}, dx / ${fl(MATS[MAT.SAND].rep)}, dy / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}, sa, sn);
+    albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.985, sand); cav = mix(cav, 1.0, sand * 0.8);
+    N = normalize(mix(N, Ng + (sn.xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
     if (layer == ${MAT.SAND} && !padLike) {   // wind ripples on the drifts
       float rp = sin(q.x * 38.0 + texture(uNoise, q * 0.09).r * 14.0) * (1.0 - smoothstep(3.0, 16.0, dist));
       N = normalize(N + vec3(wd.x, 0.0, wd.y) * rp * 0.10); albedo *= 1.0 + 0.05 * rp;
