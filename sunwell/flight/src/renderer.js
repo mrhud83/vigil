@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → optional pool reflection → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=34';
+import * as S from './shaders.js?v=35';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
 import { MAT_RELIEF } from './materials.js';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
@@ -24,6 +24,22 @@ function clearFloorRocks(geo) {
     for(let i=range.start,end=i+range.count;i<end;i+=3){
       const v=ix[i];
       if(aMT.getX(v)===MAT.ROCK && position.getY(v)<1) continue;
+      ix[write++]=v; ix[write++]=ix[i+1]; ix[write++]=ix[i+2];
+    }
+    range.count=write-range.start;
+  }
+}
+
+// The baked drifts round the steps sat as soft mounds over the treads and
+// read as lumps of foam, not sand. Drop them; the drifts at the wall and on
+// the disc stay. Their walkable grids are dropped in world.js.
+function clearStairDrifts(geo) {
+  const {position,aMT}=geo.attributes, ix=geo.index.array;
+  for (const range of geo.userData.ranges) {
+    let write=range.start;
+    for(let i=range.start,end=i+range.count;i<end;i+=3){
+      const v=ix[i];
+      if(aMT.getX(v)===MAT.SAND && position.getY(v)<-0.3 && Math.hypot(position.getX(v),position.getZ(v))<66) continue;
       ix[write++]=v; ix[write++]=ix[i+1]; ix[write++]=ix[i+2];
     }
     range.count=write-range.start;
@@ -209,6 +225,7 @@ export class Pipeline {
     // one mesh per (group, zone): shared buffers, its own draw range, bounds and reflection probe
     this.meshes = []; this.zoneProbe = meta.zones.map(() => null);
     clearFloorRocks(world.groups.opaque);
+    clearStairDrifts(world.groups.opaque);
     const cockpit=replaceCockpit(world.groups.opaque);
     const order = { opaque: 0, cutout: 1, decal: 10, decalB: 11, glass: 20 };
     for (const key of ['opaque', 'cutout', 'decal', 'decalB']) {

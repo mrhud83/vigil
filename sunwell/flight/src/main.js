@@ -1,7 +1,7 @@
 // src/main.js — boot, UI, input, frame loop
 import * as THREE from '../vendor/three.module.min.js';
-import { Pipeline } from './renderer.js?v=34';
-import { loadWorld } from './world.js';
+import { Pipeline } from './renderer.js?v=35';
+import { loadWorld } from './world.js?v=35';
 import { Player } from './player.js?v=17';
 
 const $ = (id) => document.getElementById(id);
