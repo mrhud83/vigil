@@ -442,7 +442,7 @@ void main(){
     rel*=mix(vec3(.22),vec3(.42),step(0.,rel));
     rel*=1.-.6*smoothstep(6.,30.,dist);
     ar.rgb=${v3(MATS[MAT.WALL].albedo)}*(1.+rel);
-    ar.rgb*=.88+.14*m1.b+.10*m2.r;
+    ar.rgb*=.95+.05*m1.b+.04*m2.r;
   } else if (layer == ${MAT.SAND}) {
     // The ground above the opening runs out for hundreds of metres: one 2 m photograph laid in a grid shows as a
     // lattice from the air. Scatter it in turned hexagons at two sizes, and flatten its grain with distance.
@@ -543,7 +543,7 @@ void main(){
     fleck=.5+fleck*.7071;
     m3=.5+(m3+texture(uNoise,mat2(.8,-.6,.6,.8)*mp*.47+.19)-1.)*.7071;
     float pore=smoothstep(.72,.95,fleck.r*.65+fleck.a*.35)*near;
-    albedo*=1.-.26*pore+.128*(m3.g-.5);
+    albedo*=1.-.20*pore+.05*(m3.g-.5);
     // Long staggered courses, centred on the parked craft. Cut the stone
     // in metres, independently of the scan coordinates and sand deposits.
     vec2 axis=vec2(.88736,.46107), across=vec2(-axis.y,axis.x);
@@ -577,8 +577,10 @@ void main(){
     float rise=riser?0.:smoothstep(.005,.084,vP.y-level);
     float cover=.59*pocket.b+.24*m1.r+.17*pocket.g+.07*bank;
     float settle=edgeFade*exp(-gap*5.)*smoothstep(.43,.78,pocket.a);
-    sand=max(.72*smoothstep(.703,.91,cover),rise*(.52+.29*pocket.r));
-    sand=max(sand,max(.055*settle,.38*gustS));
+    // No broad pockets of sand on the stone: from any height they read as stains, not drifts. Only a trace of
+    // dust settles into sheltered joints, and nothing lies on the steps.
+    float steps=smoothstep(41.5,43.,rxz)*(1.-smoothstep(47.3,48.8,rxz));
+    sand=max(rise*(.52+.29*pocket.r)*(1.-steps),max(.055*settle*(1.-steps),.38*gustS));
     sand*=upf;
     vec3 powder=vec3(.50,.41,.286)*(.97+.055*pocket.r+.013*fleck.a);
     albedo*=1.+near*.135*(fleck.g-.5);
@@ -664,10 +666,18 @@ void main(){
   vec3 bIrr, bLd; baked(bIrr, bLd);
   // The landing has separate baked charts for each tread, the floor and
   // the vertical faces. Use one continuous bounce field across those joins.
-  if (bed && rxz>34. && rxz<58.) {
+  // The loose stones were baked into the floor's light and then cleared (renderer.js clearFloorRocks): each left a
+  // small dark spot. The brightest of a few nearby light-map texels drops spots that small but keeps broad shade.
+  if (bed && vLM.x >= 0.0) {
+    vec2 t = 2.0 / vec2(textureSize(uLM, 0)); vec3 m = bIrr;
+    m = max(m, texture(uLM, vLM + vec2(t.x, 0.)).rgb); m = max(m, texture(uLM, vLM - vec2(t.x, 0.)).rgb);
+    m = max(m, texture(uLM, vLM + vec2(0., t.y)).rgb); m = max(m, texture(uLM, vLM - vec2(0., t.y)).rgb);
+    bIrr = min(m, bIrr * 1.8 + 1e-3);
+  }
+  if (bed && rxz>31. && rxz<61.) {
     vec3 pos=vec3(vP.x,1.4,vP.z);
     vec3 bounce=textureLod(uProbeVol,(pos-uVolMin)/(uVolMax-uVolMin),0.).rgb;
-    float weight=smoothstep(34.,42.,rxz)*(1.-smoothstep(49.,58.,rxz));
+    float weight=smoothstep(31.,38.,rxz)*(1.-smoothstep(54.,61.,rxz));   // also covers where the removed step drifts were baked
     bIrr=mix(bIrr,bounce,.86*weight);
   }
   if (vRig > 0.5) {

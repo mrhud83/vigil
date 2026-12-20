@@ -56,6 +56,8 @@ export async function loadWorld(dir = 'data', onProgress = () => {}) {
     const d = new THREE.DataTexture(new Uint8Array(buf, lm.dir, lm.w * lm.h * 4), lm.w, lm.h, THREE.RGBAFormat, THREE.UnsignedByteType);
     d.minFilter = d.magFilter = THREE.LinearFilter; d.generateMipmaps = false; d.needsUpdate = true; tex.lmDir = d;
   }
+  // the floor-level drifts round the steps are not drawn (renderer.js clearStairDrifts): nothing to walk on there
+  meta.grids = (meta.grids || []).filter((g) => !(Math.min(...g.data) < -0.3 && Math.hypot(g.x0 + g.nx * g.d / 2, g.z0 + g.nz * g.d / 2) < 66));
   for (const g of meta.grids || []) g.data = Float32Array.from(g.data);
   return { meta, groups, probeData, tex, modelImages: await modelImages };
 }
