@@ -542,8 +542,9 @@ void main(){
     vec4 fleck=texture(uNoise,stoneUV*2.91+.2*m3.ba)+texture(uNoise,mat2(.6,.8,-.8,.6)*stoneUV*3.77+.43)-1.;
     fleck=.5+fleck*.7071;
     m3=.5+(m3+texture(uNoise,mat2(.8,-.6,.6,.8)*mp*.47+.19)-1.)*.7071;
-    float pore=smoothstep(.72,.95,fleck.r*.65+fleck.a*.35)*near;
-    albedo*=1.-.20*pore+.05*(m3.g-.5);
+    // (A pore term thresholded this value noise; cut that hard it draws little four-armed stars, not pits.)
+    float pore=0.;
+    albedo*=1.+.05*(m3.g-.5);
     // Long staggered courses, centred on the parked craft. Cut the stone
     // in metres, independently of the scan coordinates and sand deposits.
     vec2 axis=vec2(.88736,.46107), across=vec2(-axis.y,axis.x);
@@ -575,22 +576,48 @@ void main(){
     float bank=exp(-back*8.)*step(.06,-vP.y);
     float level=rxz<43.5?0.:(rxz<45.15?-.225:(rxz<46.8?-.45:-.675));
     float rise=riser?0.:smoothstep(.005,.084,vP.y-level);
-    float cover=.59*pocket.b+.24*m1.r+.17*pocket.g+.07*bank;
     float settle=edgeFade*exp(-gap*5.)*smoothstep(.43,.78,pocket.a);
     // No broad pockets of sand on the stone: from any height they read as stains, not drifts. Only a trace of
     // dust settles into sheltered joints, and nothing lies on the steps.
     float steps=smoothstep(41.5,43.,rxz)*(1.-smoothstep(47.3,48.8,rxz));
     sand=max(rise*(.52+.29*pocket.r)*(1.-steps),max(.055*settle*(1.-steps),.38*gustS));
     sand*=upf;
-    vec3 powder=vec3(.50,.41,.286)*(.97+.055*pocket.r+.013*fleck.a);
-    albedo*=1.+near*.135*(fleck.g-.5);
-    albedo=mix(albedo,powder*vTint,sand);
-    rough=mix(.88+.06*(ar.a-.75)+.03*stoneTone,.985,sand);
+    // Sand on the landing area is the photographed sand, scattered so it never tiles, with its own grain and relief.
+    vec4 sg, sgn; stoneScan(ground/${fl(MATS[MAT.SAND].rep)}, dx/${fl(MATS[MAT.SAND].rep)}, dy/${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}, sg, sgn);
+    vec2 wdir=vec2(.86,.5), wq=vec2(dot(ground,wdir),dot(ground,vec2(-wdir.y,wdir.x)));
+    // The drifts' edges break up along the grain instead of following the mesh.
+    rise=riser?0.:smoothstep(.0,.07,vP.y-level+.03*(sgn.b-.5)+.02*(pocket.r-.5));
+    sand=max(rise*(.82+.18*pocket.r)*(1.-steps),max(.055*settle*(1.-steps),.38*gustS));
+    // Drifting sand: thin streamers of loose grains blown across the landing stone, long along the wind and
+    // narrow across it, travelling downwind; slower broad gusts make them come and go.
+    float wisp=0.;
+    if(padLike){
+      float s1=texture(uNoise,vec2(wq.x*.035-uTime*.085,wq.y*.38)).r;
+      float s2=texture(uNoise,vec2(wq.x*.08-uTime*.19+.3,wq.y*.83+.5)).g;
+      float gusts=texture(uNoise,vec2(wq.x*.011-uTime*.021,wq.y*.031+.2)).b;
+      wisp=smoothstep(.58,.9,s1*.55+s2*.45+.16*(sgn.b-.5))*smoothstep(.4,.75,gusts)*clamp(.35+.9*sgn.b,0.,1.)*.26*(1.-steps);
+    }
+    float cover=max(sand,wisp);
+    cover*=upf;
+    vec3 grains=sg.rgb*vTint*(.92+.10*pocket.r);
+    albedo*=1.+near*.06*(fleck.g-.5);
+    albedo=mix(albedo,grains,cover);
+    rough=mix(.88+.06*(ar.a-.75)+.03*stoneTone,.985,cover);
+    sand=cover;
     cav=mix(1.-.23*pore,.99,sand);
     vec2 slope=(fleck.rg-.5)*.036*near*(1.-sand);
     vec3 bump=riser ? tan_*dot(slope,tan_.xz)-vec3(0.,dot(slope,rad.xz),0.) : vec3(slope.x,0.,slope.y);
     vec3 baseN=layer==${MAT.SAND}?normalize(mix(Ng,vec3(0.,1.,0.),.72)):Ng;
     N=normalize(baseN+bump);
+    if(sand>.01 && !riser){
+      // the grain of the photograph, and wind ripples a hand's breadth apart that creep slowly downwind
+      vec2 gn=(sgn.xy-.5)*.9;
+      float ph=wq.x*27.+texture(uNoise,wq*vec2(.05,.11)).r*13.-uTime*.32;
+      float rp=sin(ph)*(1.-smoothstep(4.,18.,dist))*smoothstep(.25,.8,rise);
+      vec3 sN=normalize(baseN+vec3(gn.x,0.,gn.y)+vec3(wdir.x,0.,wdir.y)*rp*.14);
+      N=normalize(mix(N,sN,sand));
+      albedo*=1.+.05*rp*sand;
+    }
     if(padLike && rxz<12.){
       // Footprints stay behind on takeoff. Their compressed centres are
       // darker than the fresh, loose grains thrown up along the edges.
