@@ -1,7 +1,7 @@
 // src/main.js — boot, UI, input, frame loop
 import * as THREE from '../vendor/three.module.min.js';
-import { Pipeline } from './renderer.js?v=36';
-import { loadWorld } from './world.js?v=36';
+import { Pipeline } from './renderer.js?v=37';
+import { loadWorld } from './world.js?v=37';
 import { Player } from './player.js?v=17';
 
 const $ = (id) => document.getElementById(id);
@@ -28,7 +28,7 @@ async function boot() {
   places.unshift({ name: 'Flight line', at: [-16, 9], look: [-2, 2.45, 2], y: 0 });
   setLoad(0.44, 'Sweeping the sand'); await tick();
   const Q = QUALITY[state.quality] || QUALITY.balanced;
-  const { createMaterialTextures } = await import('./materials.js');
+  const { createMaterialTextures } = await import('./materials.js?v=2');
   const mt = await createMaterialTextures(pipe.r, THREE, +(params.get('tex') || Q.tex), (f) => setLoad(0.44 + f * 0.46, 'Sweeping the sand'));
   // this world has no painted signs or leaves: the engine's decal and cut-out slots get one blank texel each
   const decal = new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1); decal.format = THREE.RGBAFormat; decal.needsUpdate = true;

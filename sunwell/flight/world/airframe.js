@@ -48,12 +48,15 @@ export function airframe(b,gear=false) {
     const len=q.length;
     const n=norm(q.reduce((sum,p,i)=>add(sum,cross(p,q[(i+1)%len])),[0,0,0]));
     let prev=q;
-    for(const [gap,h,t] of [[.012,.012,1.24],[w,.012,.74],[w+.012,-.014,.32],[w+.031,-.022,.12]]){
+    // A painted retainer frame, not a band of black: chamfered outer lip, a raised face split by a shallow groove,
+    // a dark machined step down to the glass and a thin rubber gasket against it.
+    const kind={lip:()=>paint(1.07),face:()=>paint(.80),groove:()=>dark(.62),inner:()=>paint(.70),step:()=>dark(.55),gasket:()=>seal()};
+    for(const [gap,h,k] of [[.012,.012,'lip'],[w*.48,.018,'face'],[w*.52,.011,'groove'],[w*.58,.016,'groove'],[w,.014,'inner'],[w+.01,-.006,'step'],[w+.022,-.016,'step'],[w+.031,-.022,'gasket']]){
       const ring=q.map((p,i)=>{
         const u=norm(sub(q[(i+len-1)%len],p)),v=norm(sub(q[(i+1)%len],p));
         return add(add(p,mul(add(u,v),gap/Math.max(.25,1+dot(u,v)))),mul(n,h));
       });
-      if(t>1 || (roof && t>.4)) paint(t*.86);else dark(t*.69);
+      kind[k]();
       for(let i=0;i<len;i++){const j=(i+1)%len;b.quad(prev[i],prev[j],ring[j],ring[i]);}
       prev=ring;
     }
@@ -128,7 +131,7 @@ export function airframe(b,gear=false) {
     // Clipped forward corner and separate brow above each cheek light.
     const Q=mix(B,L,.088), R=mix(B,L,.86);
     pane([C,Q,R,K,G,D],side,.067);
-    dark(.62);face([B,Q,C],side);
+    paint(.66);face([B,Q,C],side);
     paint(.63);face([R,L,K],side);
     paint(.84);face([B,F,L],up);face([F,U,W,L],side);
     // Split the cheek into a removable service hatch, a sill and a narrow intake.
@@ -293,7 +296,7 @@ export function airframe(b,gear=false) {
     pane([[-w,y,z],[w,y,z],[W,Y,Z],[-W,Y,Z]],front,[.068,.073,.085][i]);
   }
   const [w,y,z]=prow[0];
-  dark(.66);face([[-w,y,z],[w,y,z],[0,2.675,z]],front);
+  paint(.7);face([[-w,y,z],[w,y,z],[0,2.675,z]],front);
 }
 
 // Bake diffuse visibility once per rigid assembly. A temporary 5 cm grid
