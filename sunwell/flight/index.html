@@ -188,7 +188,7 @@
         <button class="text" id="restart">Back to the start</button>
         <button id="close" aria-label="Close"></button>
       </div>
-      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>O orbit · wheel zoom · L light · R rotors · 0 on foot · V drone (Space up, Q down, Shift faster) · [ ] lens · F full screen</span></p>
+      <p class="help"><span>W A S D walk · mouse looks · Shift hurries · C crouches</span><span>O orbit · wheel zoom · L light · R rotors · 0 on foot · V drone (E up, Q down, Shift faster) · [ ] lens · F full screen</span></p>
     </div>
   </aside>
 
@@ -199,7 +199,7 @@
   addEventListener("error", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = e.message || "Something failed to load"; });
   addEventListener("unhandledrejection", function (e) { var l = document.getElementById("loading"); if (l && !window.__swStarted) l.textContent = String(e.reason && e.reason.message || e.reason); });
 </script>
-<script type="module" src="./src/main.js?v=30"></script>
+<script type="module" src="./src/main.js?v=31"></script>
 <button type="button" id="recdot" aria-label="Stop recording"><i></i>REC · Esc to stop</button>
 </body>
 </html>

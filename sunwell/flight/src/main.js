@@ -410,7 +410,7 @@ function frame(t) {
     // a heavy camera: slow cruise, long ease in and out of every move, and the look itself glides after the mouse
     const kl = state.mode === 'play' ? 1 - Math.exp(-dt * 4.5) : 0; fly.yaw += (player.sYaw - fly.yaw) * kl; fly.pitch += (player.sPitch - fly.pitch) * kl;
     const sp = (inp.run ? 11 : 4) * (inp.crouch ? 0.35 : 1), cy = Math.cos(fly.yaw), sy = Math.sin(fly.yaw), cp = Math.cos(fly.pitch), spt = Math.sin(fly.pitch);
-    const up = (keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
+    const up = (keys.has('KeyE') || keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
     const want = new THREE.Vector3((-sy * cp * inp.f + cy * inp.s) * sp, (spt * inp.f + up) * sp, (-cy * cp * inp.f - sy * inp.s) * sp);
     fly.v.lerp(want, 1 - Math.exp(-dt * 1.15)); fly.p.addScaledVector(fly.v, dt);
     const r = Math.hypot(fly.p.x, fly.p.z), y = fly.p.y, lim = y > 17.5 ? (y > 25 ? 150 : 24.5) : 58.2; if (r > lim) { fly.p.x *= lim / r; fly.p.z *= lim / r; }
