@@ -244,21 +244,46 @@ export function airframe(b,gear=false) {
     if(gear){
       b.group(GROUP.DECAL);
       for(const [z,x] of [[2.7,2.3],[-2.5,2.1]]){
-        const hip=at(.98,1.43,z*.22),knee=at(x,1.08,z*.78),heel=at(x,.19,z);
-        dark(1);beam(b,hip,knee,.25,.26);rod(b,knee,heel,.105,16);
-        rod(b,at(.96,1.22,z*.43),heel,.077,14);
-        paint(.56);beam(b,at(x,1.02,z*.79),at(x,.45,z*.94),.25,.20);
-        dark(.68);rod(b,at(x-.22,1.08,z*.78),at(x+.22,1.08,z*.78),.17,18);
-        const strut=at(.96,1.22,z*.43);
-        steel();rod(b,mix(strut,heel,.53),heel,.084,12);
-        dark(.72);rod(b,strut,mix(strut,heel,.55),.118,12);
-        for(const t of [.10,.49,.55]){paint(.77);rod(b,mix(strut,heel,t),mix(strut,heel,t+.044),.137,12);}
-        const clevis=off(knee,side,.22);
-        steel();rod(b,clevis,off(clevis,side,.029),.123,14,.096);
-        bolt(off(clevis,side,.029),side,.071);
-        dark(.65);rod(b,off(heel,side,-.21),off(heel,side,.21),.112,14);
-        bolt(off(heel,side,.21),side,.053);
-        seal();b.boxC(s*x,.087,z,.54,.17,1.14);paint(.62);b.boxC(s*x,.185,z,.37,.095,.72);
+        // A jointed, insect-like leg: the thigh reaches out and up to a knee carried above the hip, a slim
+        // two-stage shin drops to the ankle, and the foot is a long sand shoe turned up at both ends.
+        const hip=at(.98,1.40,z*.22),knee=at(x+.16,1.50,z*.80),ankle=at(x,.33,z);
+        const along=t=>mix(knee,ankle,t);
+        const axis=norm(cross(sub(knee,hip),sub(ankle,knee))), back=norm(cross(axis,sub(ankle,knee)));
+        // thigh: a deep narrow arm with a cover plate, and a tension brace slung beneath it
+        dark(1);beam(b,hip,knee,.15,.23);
+        paint(.56);beam(b,off(mix(hip,knee,.14),up,.125),off(mix(hip,knee,.80),up,.125),.165,.03);
+        dark(.8);rod(b,at(.95,1.10,z*.20),off(mix(hip,knee,.74),up,-.14),.036,8);
+        for(const t of [.3,.52,.74])bolt(off(off(mix(hip,knee,t),up,.02),axis,.078),axis,.022);
+        // knee: a drum on the hinge line, capped in steel on both faces
+        dark(.68);rod(b,off(knee,axis,-.16),off(knee,axis,.16),.15,20);
+        for(const g of [1,-1]){
+          const face=mul(axis,g), cap=off(knee,face,.16);
+          steel();rod(b,cap,off(cap,face,.028),.112,16,.088);
+          bolt(off(cap,face,.028),face,.06);
+        }
+        // shin: dark outer sleeve, bright inner rod, clamp rings, and a scissor link that keeps the foot square
+        const sleeve=along(.56);
+        dark(.72);rod(b,knee,sleeve,.082,14);
+        for(const t of [.10,.50]){paint(.77);rod(b,along(t),along(t+.045),.102,14);}
+        steel();rod(b,sleeve,ankle,.05,12);
+        const apex=off(along(.75),back,.21);
+        dark(.6);beam(b,along(.55),apex,.052,.034,axis);beam(b,apex,along(.94),.052,.034,axis);
+        steel();rod(b,off(apex,axis,-.045),off(apex,axis,.045),.026,8);
+        // retraction ram from the keel to the upper shin
+        const ram=at(.96,1.22,z*.43), grip=along(.30);
+        dark(.72);rod(b,ram,mix(ram,grip,.58),.074,12);
+        for(const t of [.08,.52]){paint(.77);rod(b,mix(ram,grip,t),mix(ram,grip,t+.04),.09,12);}
+        steel();rod(b,mix(ram,grip,.56),grip,.044,12);
+        // ankle: a pin through two cheeks standing on the shoe
+        dark(.65);rod(b,off(ankle,side,-.17),off(ankle,side,.17),.082,14);
+        bolt(off(ankle,side,.17),side,.045);bolt(off(ankle,side,-.17),mul(side,-1),.045);
+        for(const g of [-1,1]){dark(.8);b.boxC(s*x+g*.125,.23,z,.04,.27,.24);}
+        // sand shoe: rubber sole, plated top, a stiffening spine, toe and heel turned up, and two trim rods to the shin
+        seal();b.boxC(s*x,.03,z,.50,.06,.90);
+        beam(b,at(x,.03,z+.43),at(x,.155,z+.67),.50,.055);beam(b,at(x,.03,z-.43),at(x,.125,z-.61),.50,.055);
+        paint(.62);b.boxC(s*x,.083,z,.42,.046,.80);
+        dark(.7);b.boxC(s*x,.135,z,.10,.06,.64);
+        steel();rod(b,along(.90),at(x,.14,z+.36),.016,6);rod(b,along(.90),at(x,.14,z-.36),.016,6);
       }
       b.group(GROUP.OPAQUE);
     }
