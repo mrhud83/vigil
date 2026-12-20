@@ -432,7 +432,7 @@ void main(){
     // across meshes, including the buried edges of the raised drifts.
     stoneScan(stoneUV*.43,sx*.43,sy*.43,${fl(MAT.CAST)},ar,nh);
     vec3 mean=${v3(MATS[MAT.WALL].albedo)};
-    ar.rgb=mean+.76*(ar.rgb-${v3(MATS[MAT.CAST].albedo)});
+    ar.rgb=mean+.52*(ar.rgb-${v3(MATS[MAT.CAST].albedo)});
     ar.rgb*=.88+.14*m1.b+.10*m2.r;
   } else {
     ar = textureGrad(uTexA, vec3(uv, fl), gx, gy); nh = textureGrad(uTexN, vec3(uv, fl), gx, gy);
@@ -517,7 +517,11 @@ void main(){
   float sand = 0.0; int wi = -1; float wet = 0.0;
   if(bed){
     // Honed stone. Only fine, nondirectional mineral grain perturbs the normal.
-    vec4 fleck=texture(uNoise,stoneUV*2.91+.2*m3.ba);
+    // Two turned copies at unrelated sizes, summed at full contrast: neither the grain nor the
+    // pace-wide mottling can then be found again one tile along.
+    vec4 fleck=texture(uNoise,stoneUV*2.91+.2*m3.ba)+texture(uNoise,mat2(.6,.8,-.8,.6)*stoneUV*3.77+.43)-1.;
+    fleck=.5+fleck*.7071;
+    m3=.5+(m3+texture(uNoise,mat2(.8,-.6,.6,.8)*mp*.47+.19)-1.)*.7071;
     float pore=smoothstep(.72,.95,fleck.r*.65+fleck.a*.35)*near;
     albedo*=1.-.26*pore+.128*(m3.g-.5);
     // Long staggered courses, centred on the parked craft. Cut the stone
@@ -542,9 +546,7 @@ void main(){
     float stoneTone=hash12(id+5.37)-.5;
     albedo*=1.+.155*stoneTone;
     float edgeFade=1.-smoothstep(.07,.44,edge.x<edge.y?footprint.x:footprint.y);
-    // Arrises chip where slabs meet; the nicks hold shadow and dust.
-    float chip=smoothstep(.56,.8,m3.r*.6+fleck.b*.4)*exp(-gap*30.)*edgeFade*(1.-smoothstep(6.,20.,dist));
-    albedo*=1.-(riser?.15:.37)*joint-.2*chip;
+    albedo*=1.-(riser?.15:.37)*joint;
     // Broad feathered deposits, with light dust caught in sheltered joints.
     vec2 field=ground+1.12*(m1.rg-.5)+.085*(m2.ga-.5);
     vec4 pocket=textureLod(uNoise,field*.057+vec2(.53,.12),2.4);
@@ -559,27 +561,11 @@ void main(){
     sand=max(sand,max(.055*settle,.38*gustS));
     sand*=upf;
     vec3 powder=vec3(.50,.41,.286)*(.97+.055*pocket.r+.013*fleck.a);
-    vec4 wide=texture(uNoise,mat2(.8,-.6,.6,.8)*ground*.083+.41);   // turned against the other fields so nothing lines up
-    // Old spills and damp leave soft darker blots a pace or two across.
-    albedo*=1.-.13*smoothstep(.5,.78,m2.g*.4+wide.g*.45+m3.b*.15*near)*(1.-sand);
-    // The wind lays the finest sand in long thin streaks, a few centimetres wide and metres long.
-    vec2 lee=vec2(dot(ground,vec2(.86,.5)),dot(ground,vec2(-.5,.86)))+vec2(2.6,.9)*(m1.ab-.5)+vec2(.5,.16)*(m2.rb-.5);
-    float veil=texture(uNoise,lee*vec2(.019,.41)+.37).r*.55+texture(uNoise,lee*vec2(.057,1.37)).g*.45;
-    veil=smoothstep(.47,.8,veil+.16*(m1.g-.5))*upf*(riser?0.:1.)*(1.-smoothstep(9.,30.,dist));   // too fine to see from far off, where it would only alias
-    sand=max(sand,.3*veil);
     albedo*=1.+near*.135*(fleck.g-.5);
     albedo=mix(albedo,powder*vTint,sand);
-    // Traffic polishes the stone in patches; the sheen breaks up at a glancing view.
-    float polish=smoothstep(.42,.74,m2.b*.5+wide.r*.5);
-    rough=mix(.75+.12*(ar.a-.75)+.04*stoneTone-.17*polish,.93,sand);
+    rough=mix(.73+.09*(ar.a-.75)+.04*stoneTone,.93,sand);
     cav=mix(1.-.23*pore,.99,sand);
     vec2 slope=(fleck.rg-.5)*.036*near*(1.-sand);
-    // Honed, not flat: the scan's relief survives at reduced strength, with a
-    // finer grain near the eye. Loose sand carries its own coarser grain.
-    vec4 grit=texture(uNoise,stoneUV*13.7+.31);
-    float mid=1.-smoothstep(5.,30.,dist);
-    slope+=(nh.rg-.5)*.34*mid*(1.-sand)+(grit.rg-.5)*near*mix(.075,.16,sand);
-    albedo*=1.+near*mix(.11,.07,sand)*(grit.b-.5);
     vec3 bump=riser ? tan_*dot(slope,tan_.xz)-vec3(0.,dot(slope,rad.xz),0.) : vec3(slope.x,0.,slope.y);
     vec3 baseN=layer==${MAT.SAND}?normalize(mix(Ng,vec3(0.,1.,0.),.72)):Ng;
     N=normalize(baseN+bump);

@@ -86,6 +86,8 @@ export function airframe(b,gear=false) {
     [-6.8,3.32,.40,3.23,.49,3.07,.43,2.55,.32,2.41],
     [-9.18,3.21,.19,3.16,.23,3.08,.21,2.92,.14,2.88]
   ];
+  // The boom ends in a dark machined cap with a stepped lip.
+  dark(.8); b.boxC(0,3.045,-9.33,.36,.3,.34); dark(.6); b.boxC(0,3.03,-9.56,.24,.18,.16);
   for(const s of [-1,1]){
     const side=[s,0,0], at=(x,y,z)=>[s*x,y,z];
     const rings=stations.map(([z,h,a,y,b,v,c,w,d,l])=>[at(0,h,z),at(a,y,z),at(b,v,z),at(c,w,z),at(d,l,z),at(0,l,z)]);
@@ -102,6 +104,20 @@ export function airframe(b,gear=false) {
       }
     }
     paint(.55);face(rings.at(-1),[0,0,-1]);
+    // Tail surfaces: a swept tailplane above and a longer canted fin below, both
+    // carried past the end of the boom. Thin plate with a chamfered edge all round.
+    const plate=(P,th,tone)=>{
+      const n=normal(P), c=mul(P.reduce(add),.25), I=P.map(p=>mix(p,c,.07));
+      for(const g of [1,-1]){
+        const o=I.map(p=>off(p,n,g*th)), out=mul(n,g);
+        paint(tone*(g*n[1]>0?1:.62)); face(o,out);
+        paint(tone*1.12);
+        for(let e=0;e<4;e++){ const f=(e+1)%4; face([P[e],P[f],o[f],o[e]],add(sub(mix(P[e],P[f],.5),c),out)); }
+      }
+    };
+    plate([at(.31,3.15,-7.25),at(.19,3.13,-9.05),at(1.24,3.43,-10.35),at(1.02,3.37,-9.55)],.03,.88);
+    plate([at(.33,2.74,-7.55),at(.15,2.93,-9.1),at(1.08,1.72,-10.75),at(.88,1.83,-9.95)],.034,.8);
+    dark(.9); b.boxC(s*.2,3.14,-8.2,.1,.07,1.5); b.boxC(s*.19,2.86,-8.4,.09,.07,1.3);   // root fairings
     const [T,U,W,H,I,J]=rings[0];
     const [B,C,D,E]=prow.map(([x,y,z])=>at(x,y,z));
     const A=at(0,2.675,5.68);
