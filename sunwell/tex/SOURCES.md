@@ -11,6 +11,7 @@ for its layer in `world/defs.js`.
 | concrete_layers | darker stone of bays, piers, plinths | https://polyhaven.com/a/concrete_layers |
 | dirty_concrete | hall floor slabs | https://polyhaven.com/a/dirty_concrete |
 | dense_sand | the landing disc, blown sand and drifts | https://polyhaven.com/a/dense_sand |
+| concrete_floor_01 | grain of the honed floor and landing stone | https://polyhaven.com/a/concrete_floor_01 |
 | rock_face_03 | sandstone above the opening | https://polyhaven.com/a/rock_face_03 |
 | metal_plate_02 | the flyer's skin | https://polyhaven.com/a/metal_plate_02 |
 | blue_metal_plate | dark machined parts | https://polyhaven.com/a/blue_metal_plate |

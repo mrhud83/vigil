@@ -1,6 +1,6 @@
 import { glazing } from './glazing.js?v=17';
 // src/shaders.js — all GLSL (ES 3.00). Materials are THREE.RawShaderMaterial with glslVersion GLSL3.
-import { SKY, MATS, MAT, H } from '../world/defs.js';
+import { SKY, MATS, MAT, H } from '../world/defs.js?v=2';
 const fl = (x) => Number(x).toFixed(4);
 const v3 = (a) => `vec3(${a.map((x) => x.toFixed(4)).join(',')})`;
 export const NWAKE = 24, NWATER = 6, NMODEL = 64;   // NMODEL: scanned-model texture slots (world/models.js MAX_SLOTS)
@@ -430,18 +430,16 @@ void main(){
   } else if(bed){
     // Collar stone matched to the drum colour. Keep the metre-scale variations continuous
     // across meshes, including the buried edges of the raised drifts.
-    // Two scattered copies of the scan at unrelated sizes and turns, crossfaded by world noise, so no pit or stain
-    // of the photograph is met again at a fixed spacing. The photograph's dark pores are pressed nearly flat: at
-    // any distance they read as a pattern of identical dots, not as stone.
-    vec4 arB, nhB; vec2 sB=mat2(.766,.643,-.643,.766)*stoneUV*.161+vec2(.37,.71);
-    stoneScan(stoneUV*.43,sx*.43,sy*.43,${fl(MAT.CAST)},ar,nh);
-    stoneScan(sB,mat2(.766,.643,-.643,.766)*sx*.161,mat2(.766,.643,-.643,.766)*sy*.161,${fl(MAT.CAST)},arB,nhB);
+    // Honed sandstone: an even, fine-grained photograph with no stains or patches of its own (the board-cast
+    // concrete used before carried dark blotches that no amount of scattering could hide). Two scattered copies at
+    // unrelated sizes and turns, so its grain never lines up; the grain softens with distance as real stone does.
+    vec4 arB, nhB; mat2 tw=mat2(.766,.643,-.643,.766); float gr=1./${fl(MATS[MAT.GRAIN].rep)};
+    stoneScan(stoneUV*gr,sx*gr,sy*gr,${fl(MAT.GRAIN)},ar,nh);
+    stoneScan(tw*stoneUV*gr*.43+vec2(.37,.71),tw*sx*gr*.43,tw*sy*gr*.43,${fl(MAT.GRAIN)},arB,nhB);
     float kB=smoothstep(.3,.7,texture(uNoise,stoneUV*.0131+.21).g*.6+m1.a*.4);
-    ar=mix(ar,arB,kB); nh=mix(nh,nhB,kB);
-    vec3 castMean=${v3(MATS[MAT.CAST].albedo)}, rel=ar.rgb/castMean-1.;
-    rel*=mix(vec3(.22),vec3(.42),step(0.,rel));
-    rel*=1.-.6*smoothstep(6.,30.,dist);
-    ar.rgb=${v3(MATS[MAT.WALL].albedo)}*(1.+rel);
+    ar=mix(ar,arB,kB*.5); nh=mix(nh,nhB,kB*.5);
+    vec3 grainMean=${v3(MATS[MAT.GRAIN].albedo)};
+    ar.rgb=grainMean+(ar.rgb-grainMean)*mix(1.,.45,smoothstep(5.,30.,dist));
     ar.rgb*=.95+.05*m1.b+.04*m2.r;
   } else if (layer == ${MAT.SAND}) {
     // The ground above the opening runs out for hundreds of metres: one 2 m photograph laid in a grid shows as a

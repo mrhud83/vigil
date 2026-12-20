@@ -1,6 +1,6 @@
 // src/materials.js — the surface library: photo-scanned sets (Poly Haven, CC0) packed into two texture arrays.
 // A: sRGB albedo matched to the layer's mean colour (world/defs.js) + roughness. N: normal xy, height, cavity.
-import { MATS } from '../world/defs.js';
+import { MATS } from '../world/defs.js?v=2';
 export const MAT_RELIEF = MATS.map((m) => m.relief || 0);
 const _mc = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
 const _q = [];

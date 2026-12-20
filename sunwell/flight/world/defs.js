@@ -18,6 +18,7 @@ export const MATS = [
   { name: 'FABRIC',  albedo: [0.580, 0.580, 0.580], photo: 'rough_linen',  rep: 0.6, relief: 0.001, metal: 0, joint: 0 },    // cloth, tinted per vertex
   { name: 'BLACK',   albedo: [0.012, 0.011, 0.010], photo: 'blue_metal_plate',   rep: 1.4, relief: 0.0,   metal: 0, joint: 0 },    // voids, rubber, cabin interior
   { name: 'GLOW',    albedo: [0.580, 0.560, 0.520], photo: 'concrete_wall_007',  rep: 2.0, relief: 0.0,   metal: 0, joint: 0 },    // lamps: tint(2, g, b) emits (1, g/2, b/2) * GLOW_E
+  { name: 'GRAIN',   albedo: [0.300, 0.252, 0.190], con: 0.42, photo: 'concrete_floor_01', rep: 1.9, relief: 0.0,   metal: 0, joint: 0 },    // fine even grain of the honed floor and landing stone (sampled by the floor shader, placed on no mesh)
 ];
 export const MAT = Object.fromEntries(MATS.map((m, i) => [m.name, i]));
 export const GLOW_MAT = MAT.GLOW;

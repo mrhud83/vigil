@@ -3,13 +3,13 @@
 //   jittered depth/normal prepass → SSAO → optional pool reflection → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=36';
-import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js';
-import { MAT_RELIEF } from './materials.js';
+import * as S from './shaders.js?v=37';
+import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js?v=2';
+import { MAT_RELIEF } from './materials.js?v=2';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
 import { makeLib } from '../world/lib.js';
-import { visibility } from '../world/airframe.js?v=16';
-import { thopter } from '../world/thopter.js?v=16';
+import { visibility } from '../world/airframe.js?v=17';
+import { thopter } from '../world/thopter.js?v=17';
 
 const HF = THREE.HalfFloatType;
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: HF, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
@@ -115,6 +115,22 @@ function shoeBeds(geo) {
       const taper=1-THREE.MathUtils.smoothstep(Math.hypot(x/.97,z/1.30),.62,1);
       pos.push(X,bank*taper-.003,Z); uv.push(X,Z); light.push(...irr,0); mt.push(MAT.PAD,128,128,128);
       if(i && j) { const v=base+j*(nx+1)+i; idx.push(v-nx-2,v-1,v,v-nx-2,v,v-nx-1); }
+    }
+  }
+  return groundMesh(pos,uv,idx,light,mt);
+}
+
+// The collar's soffit and the ceiling tiers above it meet at vertical steps whose baked edges do not quite close:
+// the bright sky shows through as a row of sparkling pixels. A plain stone band set just inside each step, hidden in the stone, seals it.
+function sealRoofSteps(){
+  const pos=[],uv=[],idx=[],light=[],mt=[], N=256;
+  const dim=[.035,.03,.024].map(v=>THREE.DataUtils.toHalfFloat(v));
+  for(const [r,y0,y1] of [[H.R_T1-.06,H.Y_LIP+.04,H.Y_T1-.04],[H.R_T2-.06,H.Y_T1+.04,H.Y_T2-.04]]){
+    const base=pos.length/3;
+    for(let i=0;i<=N;i++){
+      const a=i/N*Math.PI*2, c=Math.cos(a), sn=Math.sin(a);
+      for(const y of [y0,y1]){ pos.push(r*c,y,r*sn); uv.push(a*r,y); light.push(...dim,0); mt.push(MAT.CAST,128,128,128); }
+      if(i){ const v=base+i*2; idx.push(v-2,v,v-1, v,v+1,v-1); }
     }
   }
   return groundMesh(pos,uv,idx,light,mt);
@@ -246,6 +262,10 @@ export class Pipeline {
       m.frustumCulled=false; m.renderOrder=order[key];
       this.scene.add(m); this.meshes.push(m);
     });
+    const seal=sealRoofSteps();
+    { const m=new THREE.Mesh(seal,this.mats.opaque.main);
+      m.userData={key:'opaque',zone:0}; m.onBeforeRender=this.meshes[0].onBeforeRender;
+      this.scene.add(m); this.meshes.push(m); }
     const beds=shoeBeds(world.groups.opaque);
     if(beds){
       const m=new THREE.Mesh(beds,this.mats.opaque.main);
