@@ -242,13 +242,18 @@ const WIND = /* glsl */`
 `;
 export const worldVert = /* glsl */`
 in vec3 position; in vec4 aNrm; in vec2 uv; in vec2 aLM; in vec4 aMT; in vec4 aLight; in vec4 aLdir; in float aRig;
-uniform mat4 viewMatrix, projectionMatrix; uniform float uTime;
+uniform mat4 viewMatrix, projectionMatrix; uniform float uTime; uniform vec2 uRes;
 ${WINGFN}
 flat out float vRig; out float vBladeFade; out vec3 vP; out vec3 vN; out vec2 vUv; out vec2 vLM; flat out float vMat; out vec3 vTint; out vec3 vIrr; out vec3 vLd; out float vWet;
 void main(){ vec3 P = position, RN = aNrm.xyz;
   vBladeFade = 0.0; if (aRig > 0.5 && aRig < 8.5) { int bi = int(aRig + 0.5) - 1; vBladeFade = smoothstep(1.3, 2.1, dot(position.xz - uWingH[bi].xz, uWingA[bi].xy)) * smoothstep(0.25, 0.62, uHover.w); }   // at speed the blade itself cannot be seen, only its blur
 ${WIND}
 ${RIGV}
+  if (aRig > 0.5 && aRig < 8.5) {
+    // Far away a blade is thinner than a pixel and breaks into flickering dashes. Keep it about a pixel thick.
+    float metresPerPixel = 2.0 * (projectionMatrix * viewMatrix * vec4(P, 1.0)).w / (projectionMatrix[1][1] * max(uRes.y, 1.0));
+    P += RN * clamp(0.55 * metresPerPixel - 0.012, 0.0, 0.2);
+  }
   vRig = aRig; vP = P; vN = RN; vWet = aNrm.w; vUv = uv; vLM = aLM; vMat = aMT.x; vTint = aMT.yzw / 127.5; vIrr = aLight.rgb; vLd = aLdir.xyz; gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
 #ifdef DECAL
   bool bronze = (int(aMT.x + 0.5) & 7) == 2;
@@ -406,7 +411,7 @@ void main(){
   }
   }
 #endif
-  vec4 ar, nh; float mMetal = 0.0;
+  vec4 ar, nh; float mMetal = 0.0, rockTilt = 0.0;
   // Lock large-scale weathering to the aircraft as it translates and banks.
   vec3 materialP = vP, materialN = Ng;
   if (vRig > 0.5) {
@@ -427,7 +432,7 @@ void main(){
     // across meshes, including the buried edges of the raised drifts.
     stoneScan(stoneUV*.43,sx*.43,sy*.43,${fl(MAT.CAST)},ar,nh);
     vec3 mean=${v3(MATS[MAT.WALL].albedo)};
-    ar.rgb=mean+.52*(ar.rgb-${v3(MATS[MAT.CAST].albedo)});
+    ar.rgb=mean+.76*(ar.rgb-${v3(MATS[MAT.CAST].albedo)});
     ar.rgb*=.88+.14*m1.b+.10*m2.r;
   } else {
     ar = textureGrad(uTexA, vec3(uv, fl), gx, gy); nh = textureGrad(uTexN, vec3(uv, fl), gx, gy);
@@ -448,6 +453,19 @@ void main(){
     ar = mix(ar, texture(uTexA, vec3(ub, fl)), kb * 0.75); nh = mix(nh, texture(uTexN, vec3(ub, fl)), kb * 0.75);
     ar = mix(ar, texture(uTexA, vec3(uc, fl)), kc * 0.55); nh = mix(nh, texture(uTexN, vec3(uc, fl)), kc * 0.55);
     ar.rgb *= mix(vec3(1.0), texture(uTexA, vec3(ub * 0.23 + 0.11, fl)).rgb / max(mean, vec3(0.02)), 0.35) * (0.90 + 0.20 * q1.b);
+    // Sandstone is laid down in beds: thick courses and thin laminae, gently warped, alternately pale and iron-dark,
+    // parted by thin shadowed seams. Each bed stands a little proud of the next, so its top catches the sun and its
+    // underside holds shade. Desert varnish runs down the steep faces. Without these the rounded masses read as cloud.
+    float yb = vP.y + (q1.r - 0.5) * 5.0 + (q2.g - 0.5) * 1.4;
+    #define BEDS(y) (texture(uNoise, vec2((y) * 0.037, along * 0.0011 + 0.3)).r * 0.56 + texture(uNoise, vec2((y) * 0.19, along * 0.0043 + 0.7)).g * 0.44)
+    float beds = BEDS(yb), steep = 1.0 - smoothstep(0.55, 0.92, abs(Ng.y));
+    rockTilt = (BEDS(yb + 0.3) - BEDS(yb - 0.3)) * 1.9 * steep;
+    ar.rgb *= mix(vec3(0.56, 0.50, 0.45), vec3(1.14, 1.09, 1.02), smoothstep(0.34, 0.66, beds));
+    float seam = abs(fract(yb * 0.43 + q2.b * 0.6) - 0.5) * 2.0;
+    ar.rgb *= 1.0 - 0.42 * steep * (1.0 - smoothstep(0.0, 0.16, seam)) * smoothstep(0.3, 0.6, q1.g);
+    float varnish = smoothstep(0.50, 0.78, texture(uNoise, vec2(along * 0.027, vP.y * 0.0045 + 0.1)).b * 0.7 + q2.r * 0.3) * steep;
+    ar.rgb *= 1.0 - 0.40 * varnish;
+    nh.a *= 1.0 - 0.4 * (1.0 - smoothstep(0.30, 0.42, beds));
   }
   vec3 albedo = ar.rgb; float rough = ar.a, height = nh.b, cav = nh.a;
   albedo *= vTint;
@@ -493,6 +511,7 @@ void main(){
   nt.z = sqrt(max(0.0, 1.0 - min(1.0, dot(nt.xy, nt.xy))));
   vec3 N = normalize(TB * nt + jtilt);
 #endif
+  if (rockTilt != 0.0) N = normalize(N - vec3(0.0, rockTilt, 0.0));
   albedo *= 1.0 + (nd.a - 0.72) * 0.55 * near; cav *= mix(1.0, nd.a, 0.5 * near);
   // ---- blown sand: lies in the joints, in the hollows of the surface, in long tongues downwind, banked at steps and walls
   float sand = 0.0; int wi = -1; float wet = 0.0;
@@ -523,7 +542,9 @@ void main(){
     float stoneTone=hash12(id+5.37)-.5;
     albedo*=1.+.155*stoneTone;
     float edgeFade=1.-smoothstep(.07,.44,edge.x<edge.y?footprint.x:footprint.y);
-    albedo*=1.-.37*joint;
+    // Arrises chip where slabs meet; the nicks hold shadow and dust.
+    float chip=smoothstep(.56,.8,m3.r*.6+fleck.b*.4)*exp(-gap*30.)*edgeFade*(1.-smoothstep(6.,20.,dist));
+    albedo*=1.-(riser?.15:.37)*joint-.2*chip;
     // Broad feathered deposits, with light dust caught in sheltered joints.
     vec2 field=ground+1.12*(m1.rg-.5)+.085*(m2.ga-.5);
     vec4 pocket=textureLod(uNoise,field*.057+vec2(.53,.12),2.4);
@@ -538,11 +559,27 @@ void main(){
     sand=max(sand,max(.055*settle,.38*gustS));
     sand*=upf;
     vec3 powder=vec3(.50,.41,.286)*(.97+.055*pocket.r+.013*fleck.a);
+    vec4 wide=texture(uNoise,mat2(.8,-.6,.6,.8)*ground*.083+.41);   // turned against the other fields so nothing lines up
+    // Old spills and damp leave soft darker blots a pace or two across.
+    albedo*=1.-.13*smoothstep(.5,.78,m2.g*.4+wide.g*.45+m3.b*.15*near)*(1.-sand);
+    // The wind lays the finest sand in long thin streaks, a few centimetres wide and metres long.
+    vec2 lee=vec2(dot(ground,vec2(.86,.5)),dot(ground,vec2(-.5,.86)))+vec2(2.6,.9)*(m1.ab-.5)+vec2(.5,.16)*(m2.rb-.5);
+    float veil=texture(uNoise,lee*vec2(.019,.41)+.37).r*.55+texture(uNoise,lee*vec2(.057,1.37)).g*.45;
+    veil=smoothstep(.47,.8,veil+.16*(m1.g-.5))*upf*(riser?0.:1.)*(1.-smoothstep(9.,30.,dist));   // too fine to see from far off, where it would only alias
+    sand=max(sand,.3*veil);
     albedo*=1.+near*.135*(fleck.g-.5);
     albedo=mix(albedo,powder*vTint,sand);
-    rough=mix(.73+.09*(ar.a-.75)+.04*stoneTone,.93,sand);
+    // Traffic polishes the stone in patches; the sheen breaks up at a glancing view.
+    float polish=smoothstep(.42,.74,m2.b*.5+wide.r*.5);
+    rough=mix(.75+.12*(ar.a-.75)+.04*stoneTone-.17*polish,.93,sand);
     cav=mix(1.-.23*pore,.99,sand);
     vec2 slope=(fleck.rg-.5)*.036*near*(1.-sand);
+    // Honed, not flat: the scan's relief survives at reduced strength, with a
+    // finer grain near the eye. Loose sand carries its own coarser grain.
+    vec4 grit=texture(uNoise,stoneUV*13.7+.31);
+    float mid=1.-smoothstep(5.,30.,dist);
+    slope+=(nh.rg-.5)*.34*mid*(1.-sand)+(grit.rg-.5)*near*mix(.075,.16,sand);
+    albedo*=1.+near*mix(.11,.07,sand)*(grit.b-.5);
     vec3 bump=riser ? tan_*dot(slope,tan_.xz)-vec3(0.,dot(slope,rad.xz),0.) : vec3(slope.x,0.,slope.y);
     vec3 baseN=layer==${MAT.SAND}?normalize(mix(Ng,vec3(0.,1.,0.),.72)):Ng;
     N=normalize(baseN+bump);

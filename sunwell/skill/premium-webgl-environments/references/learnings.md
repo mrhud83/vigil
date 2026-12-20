@@ -69,3 +69,10 @@ Newest first. One entry per lesson: date, the rule, the evidence (a frame, a mea
 - **GLSL `smoothstep` with edge0 > edge1 is undefined**; write `1.0 - smoothstep(lo, hi, x)`.
 - **Owner feedback (twice): the canyon "does not look like natural canyon rocks".** Boulder scans enlarged 13-28 times read as a pile of giant pebbles; a sea-cliff scan stepped in benches read as a mountain, not a wall. What matched the still was the cliff strip drawn out about three times more in height than in length and kept shallow: its bedding becomes the vertical flutes and stains of a sheer sandstone face. Describe the reference rock's form in words first (sheer or stepped, rounded or broken, streak direction) and pick or deform the scan to that form.
 - **A mirrored instance (negative scale) flips `gl_FrontFacing`.** Flipping the normal on back faces then turns every mirrored rock black. Do not flip normals by facing on meshes that may be mirrored.
+
+## 2026-12-20 (flight scene: realism review from frames)
+
+- **A noise tile used at a small scale is invisible up close and a grid from above.** A 1.6 m repeat mixed into pad stains at 13 % drew a lattice across the whole disc from the gallery. Rule: any field stronger than a few percent must repeat over tens of metres, be turned against the other fields, and fade by distance if its detail is finer than a pixel there. Check every floor change from the highest view as well as eye height.
+- **A honed floor still needs three scales of imperfection to read as stone**: blots a pace across, wind-laid streaks centimetres wide and metres long, and grain near the eye. Evidence: eye-height frames before and after; the smooth version read as plastic.
+- **Rounded rock in shade reads as cloud.** Albedo bedding (pale and iron-dark courses, thin seams, varnish on steep faces) made it read as sandstone; tilting normals per bed to fake ledges made bright caustic-like veins and had to be cut to a third. Form is still the limit: use scans for the cliff.
+- **Thin blades far away**: inflate along the normal to about one pixel in the vertex shader.
