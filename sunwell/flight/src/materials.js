@@ -49,7 +49,7 @@ export async function createMaterialTextures(renderer, THREE, size = 1024, onPro
     else for (let k = 0; k < size * size; k++) { const o = i * px + k * 4; A[o] = A[o + 1] = A[o + 2] = 128; A[o + 3] = 200; N[o] = N[o + 1] = 128; N[o + 2] = 128; N[o + 3] = 255; }
     if (onProgress) onProgress(++done / n);
   }));
-  const aniso = renderer.capabilities.getMaxAnisotropy();
+  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());   // 16x costs twice the reads of 8x on the floor at grazing angles for little visible gain
   const mk = (data, srgb) => {
     const t = new THREE.DataArrayTexture(data, size, size, n); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;

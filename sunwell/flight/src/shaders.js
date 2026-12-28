@@ -241,6 +241,7 @@ const WIND = /* glsl */`
 #endif
 `;
 export const worldVert = /* glsl */`
+invariant gl_Position;   // the depth-only and shaded draws of the main pass must land on exactly the same depth
 in vec3 position; in vec4 aNrm; in vec2 uv; in vec2 aLM; in vec4 aMT; in vec4 aLight; in vec4 aLdir; in float aRig;
 uniform mat4 viewMatrix, projectionMatrix; uniform float uTime; uniform vec2 uRes;
 ${WINGFN}
@@ -363,6 +364,9 @@ void main(){
   int layer = int(vMat + 0.5); bool mdl = layer >= 128; int slot = layer - 128; if (mdl) layer = 0; float fl = float(layer);
   gRig = vRig;
   if (vBladeFade > 0.02 && vBladeFade > ign(gl_FragCoord.xy) * 0.98) discard;
+#ifdef DEPTH_ONLY
+  outColor = vec4(0.0); return;   // the main pass lays down depth first, so the full shading runs once per pixel
+#endif
   vec3 Ng = normalize(vN);
   vec3 Vv = cameraPosition - vP; float dist = length(Vv); vec3 V = Vv / dist;
   vec2 uv = mdl ? vUv : vUv / uRep[layer];
@@ -435,9 +439,11 @@ void main(){
     // unrelated sizes and turns, so its grain never lines up; the grain softens with distance as real stone does.
     vec4 arB, nhB; mat2 tw=mat2(.766,.643,-.643,.766); float gr=1./${fl(MATS[MAT.GRAIN].rep)};
     stoneScan(stoneUV*gr,sx*gr,sy*gr,${fl(MAT.GRAIN)},ar,nh);
-    stoneScan(tw*stoneUV*gr*.43+vec2(.37,.71),tw*sx*gr*.43,tw*sy*gr*.43,${fl(MAT.GRAIN)},arB,nhB);
-    float kB=smoothstep(.3,.7,texture(uNoise,stoneUV*.0131+.21).g*.6+m1.a*.4);
-    ar=mix(ar,arB,kB*.5); nh=mix(nh,nhB,kB*.5);
+    float kB=smoothstep(.3,.7,texture(uNoise,stoneUV*.0131+.21).g*.6+m1.a*.4)*(1.-smoothstep(30.,45.,dist));
+    if(kB>.01){   // each scattered lookup is six filtered reads: take the second only where it shows
+      stoneScan(tw*stoneUV*gr*.43+vec2(.37,.71),tw*sx*gr*.43,tw*sy*gr*.43,${fl(MAT.GRAIN)},arB,nhB);
+      ar=mix(ar,arB,kB*.5); nh=mix(nh,nhB,kB*.5);
+    }
     vec3 grainMean=${v3(MATS[MAT.GRAIN].albedo)};
     ar.rgb=grainMean+(ar.rgb-grainMean)*mix(1.,.45,smoothstep(5.,30.,dist));
     ar.rgb*=.95+.05*m1.b+.04*m2.r;
@@ -446,9 +452,11 @@ void main(){
     // lattice from the air. Scatter it in turned hexagons at two sizes, and flatten its grain with distance.
     vec4 arB, nhB; mat2 tw = mat2(0.643, 0.766, -0.766, 0.643);
     stoneScan(uv, gx, gy, fl, ar, nh);
-    stoneScan(tw * uv * 0.37 + 0.53, tw * gx * 0.37, tw * gy * 0.37, fl, arB, nhB);
     float kB = smoothstep(0.32, 0.68, texture(uNoise, mp * 0.0083 + 0.4).b * 0.6 + m1.g * 0.4);
-    ar = mix(ar, arB, kB); nh = mix(nh, nhB, kB);
+    if (kB > 0.01) {
+      stoneScan(tw * uv * 0.37 + 0.53, tw * gx * 0.37, tw * gy * 0.37, fl, arB, nhB);
+      ar = mix(ar, arB, kB); nh = mix(nh, nhB, kB);
+    }
     vec3 mean = textureLod(uTexA, vec3(uv, fl), 9.0).rgb;
     ar.rgb = mean + (ar.rgb - mean) * mix(1.0, 0.45, smoothstep(8.0, 60.0, dist));
     ar.rgb *= (0.84 + 0.32 * (m1.r * 0.6 + m2.g * 0.4)) * (0.9 + 0.2 * texture(uNoise, mp * 0.0047 + 0.13).r);
@@ -581,7 +589,9 @@ void main(){
     sand=max(rise*(.52+.29*pocket.r)*(1.-steps),max(.055*settle*(1.-steps),.38*gustS));
     sand*=upf;
     // Sand on the landing area is the photographed sand, scattered so it never tiles, with its own grain and relief.
-    vec4 sg, sgn; stoneScan(ground/${fl(MATS[MAT.SAND].rep)}, dx/${fl(MATS[MAT.SAND].rep)}, dy/${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}, sg, sgn);
+    // Elsewhere sand is only a trace of dust in the joints or the rotor wash: its mean colour does there.
+    vec4 sg=vec4(${v3(MATS[MAT.SAND].albedo)},.97), sgn=vec4(.5,.5,.5,1.);
+    if(padLike) stoneScan(ground/${fl(MATS[MAT.SAND].rep)}, dx/${fl(MATS[MAT.SAND].rep)}, dy/${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}, sg, sgn);
     vec2 wdir=vec2(.86,.5), wq=vec2(dot(ground,wdir),dot(ground,vec2(-wdir.y,wdir.x)));
     // The drifts' edges break up along the grain instead of following the mesh.
     rise=riser?0.:smoothstep(.0,.07,vP.y-level+.03*(sgn.b-.5)+.02*(pocket.r-.5));
@@ -635,7 +645,8 @@ void main(){
     bool floorish = layer == ${MAT.FLOOR} || layer == ${MAT.PAD} || layer == ${MAT.CAST} || layer == ${MAT.BLOCK};
     lvl += 0.22 * (1.0 - smoothstep(0.0, 7.0, abs(rxz - ${fl(H.STEPS[0][0] + 2.0)})));                                   // sand carried off the disc lies thick round its edge
     sand = floorish ? smoothstep(0.44, 0.86, lvl + jm * 0.30) * 0.94 : (layer == ${MAT.SAND} ? 0.0 : smoothstep(0.55, 0.9, lvl + 0.1) * 0.55 * upf);
-    vec4 sa, sn; stoneScan(vP.xz / ${fl(MATS[MAT.SAND].rep)}, dx / ${fl(MATS[MAT.SAND].rep)}, dy / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}, sa, sn);
+    vec4 sa = vec4(${v3(MATS[MAT.SAND].albedo)}, 0.97), sn = vec4(0.5, 0.5, 0.5, 1.0);
+    if (sand > 0.001) stoneScan(vP.xz / ${fl(MATS[MAT.SAND].rep)}, dx / ${fl(MATS[MAT.SAND].rep)}, dy / ${fl(MATS[MAT.SAND].rep)}, ${fl(MAT.SAND)}, sa, sn);
     albedo = mix(albedo, sa.rgb * (0.86 + 0.28 * m2.r), sand); rough = mix(rough, 0.985, sand); cav = mix(cav, 1.0, sand * 0.8);
     N = normalize(mix(N, Ng + (sn.xyz * 2.0 - 1.0).xzy * vec3(0.25, 0.0, 0.25), sand * 0.85));
     if (layer == ${MAT.SAND} && !padLike) {   // wind ripples on the drifts

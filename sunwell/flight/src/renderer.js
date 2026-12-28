@@ -3,9 +3,9 @@
 //   jittered depth/normal prepass → SSAO → optional pool reflection → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=37';
+import * as S from './shaders.js?v=38';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js?v=2';
-import { MAT_RELIEF } from './materials.js?v=2';
+import { MAT_RELIEF } from './materials.js?v=3';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
 import { makeLib } from '../world/lib.js';
 import { visibility } from '../world/airframe.js?v=17';
@@ -396,7 +396,8 @@ export class Pipeline {
     const glass = { ...blend, polygonOffset: false, depthWrite: true, side: THREE.FrontSide };
     this.mats = {
       opaque: {
-        main: this._mat(S.worldVert, S.worldFrag, { PASS_MAIN: 1, ...sh }),
+        main: this._mat(S.worldVert, S.worldFrag, { PASS_MAIN: 1, ...sh }, { depthFunc: THREE.LessEqualDepth, depthWrite: false }),
+        zmain: this._mat(S.worldVert, S.worldFrag, { PASS_MAIN: 1, DEPTH_ONLY: 1, ...sh }, { colorWrite: false }),
         refl: this._mat(S.worldVert, S.worldFrag, { PASS_REFL: 1 }, { side: THREE.BackSide }),
         probe: this._mat(S.worldVert, S.worldFrag, { PASS_PROBE: 1, SHADOW_TAPS: 8 }),
         pre: this._mat(S.preVert, S.preFrag, {}, {}),
@@ -691,7 +692,11 @@ export class Pipeline {
     fx.comp.uniforms.uReflWater.value = pool >= 0 ? T.reflW.texture : this.white;
     fx.comp.uniforms.uReflIdx.value = pool;
     // 4. forward HDR
-    this._pass('main'); r.setRenderTarget(T.main); r.setClearColor(0x000000, 1); r.clear(true, true, false); r.render(this.scene, camera);
+    // Depth first with the same vertex shader, then the shading with an equal-depth test: the expensive surface
+    // shader runs once per visible pixel instead of once per overlapping surface.
+    r.setRenderTarget(T.main); r.setClearColor(0x000000, 1); r.clear(true, true, false);
+    this._pass('zmain'); this.sky.visible = false; r.render(this.scene, camera);
+    this._pass('main'); r.render(this.scene, camera);
     // 5. light shafts
     if (q.vol) {
       this._fs(fx.vol, T.volA);
