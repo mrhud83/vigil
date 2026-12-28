@@ -1,7 +1,7 @@
 // src/main.js — boot, UI, input, frame loop
 import * as THREE from '../vendor/three.module.min.js';
-import { Pipeline } from './renderer.js?v=40';
-import { loadWorld } from './world.js?v=40';
+import { Pipeline } from './renderer.js?v=41';
+import { loadWorld } from './world.js?v=41';
 import { Player } from './player.js?v=17';
 
 const $ = (id) => document.getElementById(id);
@@ -10,8 +10,8 @@ const setLoad = (f, msg) => { if (msg) window.__swLog?.(f.toFixed(2) + ' ' + msg
 const tick = () => new Promise((r) => setTimeout(r, 20));
 const MOBILE = params.has('mobile') || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 1000) || /iPhone|iPad|Android/i.test(navigator.userAgent);
 const QUALITY = {
-  mobile: { plume: 5000, scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, msaa: 0, tex: 512, decal: 2048 },
-  performance: { scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, msaa: 0, tex: 512 },
+  mobile: { dofMax: 8, plume: 5000, scale: 0.6, dpr: 1.5, shadowTaps: 6, shadowSize: 2048, aoTaps: 5, volSteps: 14, reflScale: 0.3, msaa: 0, tex: 512, decal: 2048 },
+  performance: { dofMax: 10, scale: 0.5, dpr: 1.5, shadowTaps: 8, shadowSize: 2048, aoTaps: 6, volSteps: 18, reflScale: 0.34, msaa: 0, tex: 512 },
   balanced: { scale: 1, dpr: 2, shadowTaps: 12, shadowSize: 4096, aoTaps: 8, volSteps: 24, reflScale: 0.5, msaa: 0, tex: 1024 },
   native: { scale: 1, dpr: 2, shadowTaps: 16, shadowSize: 4096, aoTaps: 10, volSteps: 40, reflScale: 0.5, msaa: 4, tex: 1024 },
   ultra: { scale: 1, dpr: 2, shadowTaps: 24, shadowSize: 8192, aoTaps: 14, volSteps: 64, reflScale: 0.75, msaa: 4, tex: 1024 },
@@ -105,7 +105,7 @@ const FILM = [
 let film = null;
 // recording: whatever the canvas shows from the moment it starts (walking, the drone, the film) until Escape, then the file downloads itself
 let rec = null, lastRec = null;
-let setLens = () => {}, stepLens = () => {};
+let setLens = () => {}, stepLens = () => {}, setStop = () => {}, stepStop = () => {};
 // hand the finished video to whoever can save it: the page's host where it has one (a claude.ai artifact may not download by itself), else the browser
 async function saveRec() {
   if (!lastRec) return; const note = (t) => { $('recNote').textContent = t; };
@@ -290,8 +290,17 @@ function ui() {
   $('ev').oninput = (e) => { pipe.opts.ev = +e.target.value; $('evv').textContent = (+e.target.value > 0 ? '+' : '') + (+e.target.value).toFixed(1).replace('.0', '') + ' EV'; };
   for (const bt of document.querySelectorAll('button[data-shot]')) bt.onclick = () => { const i = +bt.dataset.shot; explore(); setShot(i); };
   const lensBtns = [...document.querySelectorAll('button[data-mm]')];
-  setLens = (mm) => { state.mm = mm; for (const o of lensBtns) o.setAttribute('aria-pressed', +o.dataset.mm === mm); resize(); };
-  stepLens = (d) => { const i = lensBtns.findIndex((o) => +o.dataset.mm === (state.mm || 0)); setLens(+lensBtns[Math.max(0, Math.min(lensBtns.length - 1, i + d))].dataset.mm); };
+  // focal length: chips for the classic primes, a slider for anything between (log scale, 12 to 200 mm; far left is natural)
+  const MM0 = 12, MM1 = 200, toS = (mm) => mm ? 0.04 + 0.96 * Math.log(mm / MM0) / Math.log(MM1 / MM0) : 0, fromS = (v) => v < 0.02 ? 0 : Math.round(MM0 * Math.pow(MM1 / MM0, Math.max(0, v - 0.04) / 0.96));
+  setLens = (mm, fromSlider) => { state.mm = mm; for (const o of lensBtns) o.setAttribute('aria-pressed', +o.dataset.mm === mm); if (!fromSlider) $('mm').value = toS(mm); $('mmv').textContent = mm ? mm + ' mm' : 'Natural'; resize(); };
+  stepLens = (d) => { const mm = state.mm || 0, list = lensBtns.map((o) => +o.dataset.mm); const next = d > 0 ? list.find((v) => v > mm) : [...list].reverse().find((v) => v < mm); if (next !== undefined) setLens(next); };
+  $('mm').oninput = (e) => { setLens(fromS(+e.target.value), true); if (freeCam) setShot(-1); };
+  // aperture: f-number of the depth of field (0: a pinhole, everything sharp)
+  const stopBtns = [...document.querySelectorAll('button[data-f]')];
+  setStop = (f) => { pipe.opts.fstop = f; for (const o of stopBtns) o.setAttribute('aria-pressed', +o.dataset.f === f); };
+  stepStop = (d) => { const list = stopBtns.map((o) => +o.dataset.f), i = list.indexOf(pipe.opts.fstop); setStop(list[Math.max(0, Math.min(list.length - 1, i + d))]); };
+  for (const o of stopBtns) o.onclick = () => setStop(+o.dataset.f);
+  setStop(params.has('f') ? +params.get('f') : MOBILE ? 0 : 4);
   for (const o of lensBtns) o.onclick = () => { setLens(+o.dataset.mm); if (freeCam) setShot(-1); };
   setLens(+(params.get('mm') || 0));
   $('drone').onclick = () => { explore(); if (!fly) toggleFly(); };
@@ -346,6 +355,7 @@ function ui() {
     if (k === 'Digit0' || (shot && /^(Key[WASD]|Space)$/.test(k))) setShot(-1);
     if (k === 'KeyV') { if (!e.repeat) toggleFly(); return; }
     if (k === 'BracketLeft' || k === 'BracketRight') { stepLens(k === 'BracketLeft' ? -1 : 1); return; }
+    if (k === 'Comma' || k === 'Period') { stepStop(k === 'Comma' ? -1 : 1); return; }   // , opens up, . stops down
     if (k === 'KeyP') { if (rec) stopRec(); else startRec(); return; }
 
     if (k === 'KeyR') { pipe.rotorOn = !pipe.rotorOn; $('rotors').checked = pipe.rotorOn; return; }
