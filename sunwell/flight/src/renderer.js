@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → optional pool reflection → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=41';
+import * as S from './shaders.js?v=42';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js?v=2';
 import { MAT_RELIEF } from './materials.js?v=3';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js?v=2';
@@ -397,7 +397,7 @@ export class Pipeline {
     this.mats = {
       opaque: {
         main: this._mat(S.worldVert, S.worldFrag, { PASS_MAIN: 1, ...sh }, { depthFunc: THREE.LessEqualDepth, depthWrite: false }),
-        zmain: this._mat(S.worldVert, S.worldFrag, { PASS_MAIN: 1, DEPTH_ONLY: 1, ...sh }, { colorWrite: false }),
+        zmain: this._mat(S.worldVert, S.worldFrag, { PASS_MAIN: 1, DEPTH_ONLY: 1, ...sh }, { colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }),   // laid a hair behind, so the shaded draw passes on drivers whose two programs do not land on bit-identical depth
         refl: this._mat(S.worldVert, S.worldFrag, { PASS_REFL: 1 }, { side: THREE.BackSide }),
         probe: this._mat(S.worldVert, S.worldFrag, { PASS_PROBE: 1, SHADOW_TAPS: 8 }),
         pre: this._mat(S.preVert, S.preFrag, {}, {}),
@@ -724,7 +724,7 @@ export class Pipeline {
       const fm = 0.012 / Math.tan(camera.fov * Math.PI / 360);   // focal length that gives this view on a 24 mm tall gate
       const fu = fx.focus.uniforms; fu.uAspect.value = this.w / this.h;
       fu.uRate.value = this._focusInit ? 1 - Math.exp(-dt / 0.28) : 1; this._fs(fx.focus, T.focus); this._focusInit = true;
-      const maxR = Math.round(Math.min(q.dofMax ?? 16, this.h / 2 * 0.035));
+      const maxR = Math.round(Math.min(q.dofMax ?? 22, this.h / 2 * 0.045));
       const du = fx.dof.uniforms; du.uTex.value = hdr.texture; du.uTexel.value.set(1 / T.dofH.width, 1 / T.dofH.height); du.uFocus.value = T.focus.texture;
       du.uLensP.value.set(fm, o.fstop, T.dofH.height, Math.max(1, maxR)); this._fs(fx.dof, T.dofH);
       const mu = fx.dofMix.uniforms; mu.uTex.value = hdr.texture; mu.uBlur.value = T.dofH.texture; mu.uFocus.value = T.focus.texture;

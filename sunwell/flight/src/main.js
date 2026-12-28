@@ -1,7 +1,7 @@
 // src/main.js — boot, UI, input, frame loop
 import * as THREE from '../vendor/three.module.min.js';
-import { Pipeline } from './renderer.js?v=41';
-import { loadWorld } from './world.js?v=41';
+import { Pipeline } from './renderer.js?v=42';
+import { loadWorld } from './world.js?v=42';
 import { Player } from './player.js?v=17';
 
 const $ = (id) => document.getElementById(id);
@@ -300,7 +300,7 @@ function ui() {
   setStop = (f) => { pipe.opts.fstop = f; for (const o of stopBtns) o.setAttribute('aria-pressed', +o.dataset.f === f); };
   stepStop = (d) => { const list = stopBtns.map((o) => +o.dataset.f), i = list.indexOf(pipe.opts.fstop); setStop(list[Math.max(0, Math.min(list.length - 1, i + d))]); };
   for (const o of stopBtns) o.onclick = () => setStop(+o.dataset.f);
-  setStop(params.has('f') ? +params.get('f') : MOBILE ? 0 : 4);
+  setStop(params.has('f') ? +params.get('f') : MOBILE ? 0 : 2);
   for (const o of lensBtns) o.onclick = () => { setLens(+o.dataset.mm); if (freeCam) setShot(-1); };
   setLens(+(params.get('mm') || 0));
   $('drone').onclick = () => { explore(); if (!fly) toggleFly(); };
