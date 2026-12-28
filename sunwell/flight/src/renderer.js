@@ -3,7 +3,7 @@
 //   jittered depth/normal prepass → SSAO → optional pool reflection → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=40';
+import * as S from './shaders.js?v=41';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js?v=2';
 import { MAT_RELIEF } from './materials.js?v=3';
 import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js?v=2';
@@ -443,6 +443,9 @@ export class Pipeline {
       down: fs(S.bloomDownFrag, { uTex: u(null), uTexel: u(new THREE.Vector2()), uFirst: u(0), uEx: u(0.19), uAdapt: adapt, uExpo: u(null) }),
       up: fs(S.bloomUpFrag, { uTex: u(null), uPrev: u(null), uTexel: u(new THREE.Vector2()), uMix: u(0.5) }),
       meter: fs(S.meterFrag, { uTex: u(null), uDepth: U.uDepth, uSunUV: u(this.sunUV), uAspect: u(1), uRate: u(1), uMode: u(0) }, {}, meterBlend),
+      focus: fs(S.focusFrag, { uDepth: U.uDepth, uInvProj: U.uInvProj, uAspect: u(1), uRate: u(1) }, {}, meterBlend),
+      dof: fs(S.dofFrag, { uTex: u(null), uTexel: u(new THREE.Vector2()), uDepth: U.uDepth, uInvProj: U.uInvProj, uFocus: u(null), uLensP: u(new THREE.Vector4()) }),
+      dofMix: fs(S.dofMixFrag, { uTex: u(null), uBlur: u(null), uDepth: U.uDepth, uInvProj: U.uInvProj, uFocus: u(null), uLensP: u(new THREE.Vector4()) }),
       final: fs(S.finalFrag, { uBlur: u(new THREE.Vector2()), uHDR: u(null), uBloom: u(null), uExpo: u(null), uFlare: u(null), uNoise: U.uNoise, uRes: u(new THREE.Vector2()), uSunUV: u(this.sunUV), uEV: u(0), uLens: u(1), uSharp: u(0.5), uTime: U.uTime, uHalo: u(0.68), uFade: u(1), uKey: key, uAdapt: adapt, uHDRout: u(0), uShadowLift: u(0), uFlareAmt: u(0.46) }),
     };
   }
@@ -553,7 +556,7 @@ export class Pipeline {
     const rs = this.q.reflScale, key = [w, h, rs, this.q.msaa].join();
     if (key === this._ak) return; this._ak = key; this.w = w; this.h = h;
     // Preserve adapted brightness and flare across render-scale changes.
-    const T = this.T || {}; for (const k in T) { if (k === 'expo' || k === 'sun') continue; if (Array.isArray(T[k])) T[k].forEach((t) => t.dispose()); else T[k].dispose(); }
+    const T = this.T || {}; for (const k in T) { if (k === 'expo' || k === 'sun' || k === 'focus') continue; if (Array.isArray(T[k])) T[k].forEach((t) => t.dispose()); else T[k].dispose(); }
     const hw = w >> 1, hh = h >> 1, samples = Math.min(this.q.msaa, this.r.capabilities.maxSamples);
     const depth = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); depth.minFilter = depth.magFilter = THREE.NearestFilter;
     this.T = {
@@ -563,7 +566,8 @@ export class Pipeline {
       volA: rt(hw, hh), volB: rt(hw, hh),
       comp: rt(w, h), hist: [rt(w, h), rt(w, h)],
       down: [], up: [],
-      expo: T.expo || rt(1, 1), sun: T.sun || rt(1, 1),
+      expo: T.expo || rt(1, 1), sun: T.sun || rt(1, 1), focus: T.focus || rt(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }),
+      dofH: rt(hw, hh), dofOut: rt(w, h),
     };
     if (!T.expo) this._meterInit = false;
     this.histValid = false;
@@ -715,6 +719,18 @@ export class Pipeline {
       tu.uBlend.value = !this.histValid ? 0 : this.still > 0 ? Math.min(0.965, 1 - 1 / (2 + this.still)) : 0.79;
       this._fs(fx.taa, cur); hdr = cur; this.histValid = true;
     }
+    // depth of field: a real lens of this focal length and f-number, focused by the centre of the frame
+    if (o.fstop > 0) {
+      const fm = 0.012 / Math.tan(camera.fov * Math.PI / 360);   // focal length that gives this view on a 24 mm tall gate
+      const fu = fx.focus.uniforms; fu.uAspect.value = this.w / this.h;
+      fu.uRate.value = this._focusInit ? 1 - Math.exp(-dt / 0.28) : 1; this._fs(fx.focus, T.focus); this._focusInit = true;
+      const maxR = Math.round(Math.min(q.dofMax ?? 16, this.h / 2 * 0.035));
+      const du = fx.dof.uniforms; du.uTex.value = hdr.texture; du.uTexel.value.set(1 / T.dofH.width, 1 / T.dofH.height); du.uFocus.value = T.focus.texture;
+      du.uLensP.value.set(fm, o.fstop, T.dofH.height, Math.max(1, maxR)); this._fs(fx.dof, T.dofH);
+      const mu = fx.dofMix.uniforms; mu.uTex.value = hdr.texture; mu.uBlur.value = T.dofH.texture; mu.uFocus.value = T.focus.texture;
+      mu.uLensP.value.set(fm, o.fstop, this.h, Math.max(1, maxR) * this.h / T.dofH.height); this._fs(fx.dofMix, T.dofOut);
+      hdr = T.dofOut;
+    } else this._focusInit = false;
     this.prevVP.copy(vp);
     camera.projectionMatrix.copy(proj0); camera.projectionMatrixInverse.copy(proj0).invert();
     // 8. bloom (thresholded after exposure) — its alpha channel carries plain luminance down to the meter

@@ -1444,3 +1444,55 @@ void main(){ float t = vUV.y;
   alpha = min(0.8, alpha * 2.4) * smoothstep(0.15, 0.75, uHover.w);
   outColor = vec4(vec3(0.060, 0.050, 0.038) * alpha, alpha); }   // a dark smear: against sunlit sand a blade in motion only darkens what is behind it
 `;
+
+// ---- depth of field: a thin lens on a full-frame (36 x 24 mm) gate.
+// Circle of confusion c = A f |D - S| / (D (S - f)), with A = f / N the entrance pupil, everything in metres;
+// on screen it spans c / 0.024 of the picture height. Negative: in front of the focus plane.
+const DOFCOMMON = /* glsl */`
+uniform sampler2D uDepth; uniform mat4 uInvProj; uniform vec4 uLensP;   // focal (m), f-number, picture height (px of this pass), max radius (px)
+uniform sampler2D uFocus;
+float planeDepth(vec2 uv){ float d = texture(uDepth, uv).r; if (d >= 0.9999999) return 1e5; vec4 v = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return max(-v.z / v.w, 1e-3); }
+float cocPx(float D){
+  float f = uLensP.x, S = max(texture(uFocus, vec2(0.5)).r, f * 1.05);
+  float c = (f / uLensP.y) * f * (D - S) / (D * (S - f));
+  return clamp(c / 0.024 * uLensP.z * 0.5, -uLensP.w, uLensP.w);   // radius
+}`;
+// autofocus: the nearest solid thing in a small centre patch, eased like a lens motor (blended into a 1x1 target)
+export const focusFrag = /* glsl */`
+precision highp float; in vec2 vUv; uniform sampler2D uDepth; uniform mat4 uInvProj; uniform float uAspect; uniform float uRate; layout(location = 0) out vec4 outColor;
+float planeDepth(vec2 uv){ float d = texture(uDepth, uv).r; if (d >= 0.9999999) return 1e4; vec4 v = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return max(-v.z / v.w, 0.05); }
+void main(){
+  // a weighted median-ish: the closer of the centre and the mean of a ring, so a thin strut does not steal focus
+  float c = planeDepth(vec2(0.5)), s = 0.0;
+  for (int i = 0; i < 12; i++) { float a = float(i) * 0.5236; s += log(planeDepth(0.5 + 0.035 * vec2(cos(a) / uAspect, sin(a)))); }
+  float ring = exp(s / 12.0), d = min(max(c, ring * 0.7), 4000.0);
+  outColor = vec4(d, d, d, uRate);
+}`;
+// half resolution gather (after Gustafsson's single-pass bokeh): golden-angle spiral, a sample behind the centre may
+// spread only as far as the centre's own blur, so sharp foreground never smears onto the background behind it
+export const dofFrag = /* glsl */`
+precision highp float; in vec2 vUv; uniform sampler2D uTex; uniform vec2 uTexel; layout(location = 0) out vec4 outColor;
+${DOFCOMMON}
+void main(){
+  float cd = planeDepth(vUv), cs = abs(cocPx(cd));
+  vec3 col = texture(uTex, vUv).rgb; float tot = 1.0, r = 0.75, ang = 0.0;
+  for (int i = 0; i < 150; i++) {
+    if (r >= uLensP.w) break;
+    vec2 tc = vUv + vec2(cos(ang), sin(ang)) * uTexel * r;
+    vec3 sc = min(texture(uTex, tc).rgb, vec3(60.0)); float sd = planeDepth(tc), ss = abs(cocPx(sd));
+    if (sd > cd) ss = min(ss, cs * 2.0);
+    float m = smoothstep(r - 0.5, r + 0.5, ss);
+    col += mix(col / tot, sc, m); tot += 1.0;
+    ang += 2.39996323; r += 1.0 / r;
+  }
+  outColor = vec4(col / tot, cs);
+}`;
+// full resolution: blend the sharp frame into the blurred one by each pixel's own circle
+export const dofMixFrag = /* glsl */`
+precision highp float; in vec2 vUv; uniform sampler2D uTex; uniform sampler2D uBlur; layout(location = 0) out vec4 outColor;
+${DOFCOMMON}
+void main(){
+  vec4 sharp = texture(uTex, vUv), soft = texture(uBlur, vUv);
+  float k = smoothstep(0.6, 2.0, abs(cocPx(planeDepth(vUv))));
+  outColor = vec4(mix(sharp.rgb, soft.rgb, k), sharp.a);
+}`;
