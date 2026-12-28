@@ -1,6 +1,6 @@
-import {V,GROUP,FLAG} from './kit.js';
+import {V,GROUP,FLAG} from './kit.js?v=2';
 import {MAT} from './defs.js';
-import {rod,beam} from './lib.js';
+import {rod,beam} from './lib.js?v=2';
 
 export function socket(s,lane) {
   const high=lane%2===0, rear=lane>=2;

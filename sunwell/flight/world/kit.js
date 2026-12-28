@@ -34,7 +34,7 @@ export class Builder {
     this.m = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]; // columns X,Y,Z then translation
     this.stack = [];
     this._mat = 0; this._tint = [1, 1, 1]; this._group = 0; this._flags = 0;
-    this._uvLocal = false; this._uvS = 1;
+    this._uvLocal = false; this._uvS = 1; this._uvFlow = false; this._pn = null;
     this.colliders = []; // [x0,z0,x1,z1,y0,y1]
   }
   // ---- state -------------------------------------------------------------
@@ -44,6 +44,9 @@ export class Builder {
   flags(f) { this._flags = f; return this; }
   uvLocal(on = true) { this._uvLocal = on; return this; }              // box-project UVs in local space
   uvScale(s) { this._uvS = s; return this; }
+  // Planar UVs per polygon in its own plane, running along local Z: a sloped panel is no longer split down its
+  // diagonal by two triangles choosing different world axes, and the grain follows the fuselage.
+  uvFlow(on = true) { this._uvFlow = on; return this; }
   lm(d) { this._lm = d; return this; }                                  // light-map density (texels per metre) for following flat quads; 0 = vertex lit
   zone(i) { this._zone = i; return this; }
   // ---- walkable world (all in WORLD coordinates, the transform stack is ignored) ----
@@ -58,8 +61,8 @@ export class Builder {
   // named start location: stand at (x,z), look at (tx,ty,tz)
   place(name, x, z, tx, ty, tz, y = 0.3) { this.places.push({ name, at: [x, z], y, look: [tx, ty, tz], zone: this._zone }); return this; }   // y: a height just above the floor to stand on (upper levels)
   tess(m) { this._tess = m; return this; }                              // multiplies finalize()'s maxEdge for following triangles (bake density)
-  push() { this.stack.push([this.m.slice(), this._mat, this._tint.slice(), this._group, this._flags, this._uvLocal, this._uvS, this._tess]); return this; }
-  pop() { [this.m, this._mat, this._tint, this._group, this._flags, this._uvLocal, this._uvS, this._tess] = this.stack.pop(); return this; }
+  push() { this.stack.push([this.m.slice(), this._mat, this._tint.slice(), this._group, this._flags, this._uvLocal, this._uvS, this._tess, this._uvFlow]); return this; }
+  pop() { [this.m, this._mat, this._tint, this._group, this._flags, this._uvLocal, this._uvS, this._tess, this._uvFlow] = this.stack.pop(); return this; }
   translate(x, y, z) { const m = this.m; m[9] += m[0] * x + m[3] * y + m[6] * z; m[10] += m[1] * x + m[4] * y + m[7] * z; m[11] += m[2] * x + m[5] * y + m[8] * z; return this; }
   rotY(a) { const m = this.m, c = Math.cos(a), s = Math.sin(a); for (let i = 0; i < 3; i++) { const x = m[i], z = m[6 + i]; m[i] = x * c - z * s; m[6 + i] = x * s + z * c; } return this; }
   rotX(a) { const m = this.m, c = Math.cos(a), s = Math.sin(a); for (let i = 0; i < 3; i++) { const y = m[3 + i], z = m[6 + i]; m[3 + i] = y * c + z * s; m[6 + i] = -y * s + z * c; } return this; }
@@ -74,6 +77,14 @@ export class Builder {
   _flip() { const m = this.m; return dot([m[0], m[1], m[2]], cross([m[3], m[4], m[5]], [m[6], m[7], m[8]])) < 0; }
   _auto(p, n) { const ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]), s = this._uvS; return ay >= ax && ay >= az ? [p[0] * s, p[2] * s] : ax >= az ? [p[2] * s, p[1] * s] : [p[0] * s, p[1] * s]; }
 
+  _flowUV(p, n) {
+    const s = this._uvS, ax = Math.abs(n[2]) < 0.96 ? [0, 0, 1] : [1, 0, 0];
+    const u = norm(sub(ax, mul(n, dot(ax, n)))), v = cross(n, u);
+    return [dot(p, u) * s, dot(p, v) * s];
+  }
+  // polygon normal (Newell), shared by every triangle of one quad or fan
+  _polyN(pts) { let x = 0, y = 0, z = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); z += (a[0] - b[0]) * (a[1] + b[1]); } const l = Math.hypot(x, y, z); return l > 1e-9 ? [x / l, y / l, z / l] : null; }
+
   // ---- low level ---------------------------------------------------------
   // tri(p0,p1,p2, n?, t?) — p: local points; n: null (flat) or [n0,n1,n2]; t: null (auto) or [t0,t1,t2]
   tri(p0, p1, p2, n = null, t = null) {
@@ -83,7 +94,7 @@ export class Builder {
     if (this._flip()) { P = [p0, p2, p1]; if (N) N = [n[0], n[2], n[1]]; if (T) T = [t[0], t[2], t[1]]; }
     for (let i = 0; i < 3; i++) {
       const ln = N ? N[i] : fn, wp = this.xf(P[i]), wn = this._nrm(ln);
-      const uv = T ? T[i] : (this._uvLocal ? this._auto(P[i], ln) : this._auto(wp, wn));
+      const uv = T ? T[i] : this._uvFlow ? this._flowUV(P[i], this._pn || fn || norm(cross(sub(p1, p0), sub(p2, p0)))) : (this._uvLocal ? this._auto(P[i], ln) : this._auto(wp, wn));
       g.v.push(wp[0], wp[1], wp[2], wn[0], wn[1], wn[2], uv[0], uv[1], this._mat, this._tint[0], this._tint[1], this._tint[2]);
     }
     g.f.push(this._flags); g.t.push(this._tess); g.z.push(this._zone);
@@ -114,16 +125,18 @@ export class Builder {
   // convex planar polygon (CCW seen from outside), one light-map chart for the whole fan
   poly(pts, uv = null) {
     const keep = this._chart; this._chart = this._newChart(pts.map((p) => this.xf(p))); if (this._chart < 0) this._chart = -2;
+    const kp = this._pn; if (this._uvFlow && !uv) this._pn = this._polyN(pts);
     for (let i = 1; i < pts.length - 1; i++) this.tri(pts[0], pts[i], pts[i + 1], null, uv && [uv[0], uv[i], uv[i + 1]]);
-    this._chart = keep; return this;
+    this._pn = kp; this._chart = keep; return this;
   }
   // quad a,b,c,d CCW seen from outside. uv: null (auto) or [ta,tb,tc,td]; n: null or [na..nd]
   quad(a, b, c, d, uv = null, n = null) {
     const keep = this._chart;
     if (keep === -1) { this._chart = n ? -2 : this._newChart([this.xf(a), this.xf(b), this.xf(c), this.xf(d)]); if (this._chart < 0) this._chart = -2; }
+    const kp = this._pn; if (this._uvFlow && !uv) this._pn = this._polyN([a, b, c, d]);
     this.tri(a, b, c, n && [n[0], n[1], n[2]], uv && [uv[0], uv[1], uv[2]]);
     this.tri(a, c, d, n && [n[0], n[2], n[3]], uv && [uv[0], uv[2], uv[3]]);
-    this._chart = keep;
+    this._pn = kp; this._chart = keep;
     return this;
   }
   // ---- primitives --------------------------------------------------------

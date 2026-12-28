@@ -1,8 +1,8 @@
-import {airframe, socket} from './airframe.js?v=17';
+import {airframe, socket} from './airframe.js?v=18';
 // world/thopter.js — the flyer on the landing disc: a plated, insect-like craft with eight blade wings laid back along its tail.
 // Local frame: +z towards the nose, +x to its right, y up, origin on the ground under the cabin.
 // The hull is a loft of chamfered sections; every skin plate is its own slightly raised piece, so seams and edges catch the light.
-import { frame, rod, beam } from './lib.js';
+import { frame, rod, beam } from './lib.js?v=2';
 
 // key stations: z, then the right half of the section: top half-width, shoulder half-width, belly half-width, and four heights
 const KEY = [
@@ -31,7 +31,7 @@ ST.push(KEY[KEY.length - 1]);
 export function thopter(b, lib, opt = {}) {
   const { MAT, GROUP, FLAG, rng, V } = lib, R = rng(77);
   b.push(); if (!opt.origin) b.translate(-3.2, 0, 1.4).rotY(-2.05).scale(1, 0.88, 1);
-  b.lm(0).group(GROUP.OPAQUE).flags(0);
+  b.lm(0).group(GROUP.OPAQUE).flags(0).uvFlow();   // each skin plate mapped in its own plane, grain along the fuselage
   const mir = (p) => [-p[0], p[1], p[2]];
   const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
   const towards = (p, q, d) => { const l = V.len(V.sub(q, p)); return lerp(p, q, Math.min(0.3, d / Math.max(l, 1e-4))); };
