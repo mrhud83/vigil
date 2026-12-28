@@ -1189,7 +1189,7 @@ vec4 s(vec2 o){
   if (uFirst > 0.5) {
     c.rgb = min(c.rgb, vec3(300.0)); c.a = min(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), 40.0);
     float y = max(max(c.r, c.g), c.b) * uEx * adaptGain(texture(uExpo, vec2(0.5)).r, uAdapt);
-    c.rgb *= smoothstep(0.34, 1.32, y) * min(1.0, 8.0 / max(1e-4, y));
+    c.rgb *= smoothstep(0.2, 1.05, y) * min(1.0, 12.0 / max(1e-4, y));   // a lower knee and a higher cap: sunlit stone and glints bloom more
   }
   return c;
 }

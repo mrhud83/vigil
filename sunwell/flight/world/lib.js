@@ -1,5 +1,5 @@
 // world/lib.js — helpers handed to the zone's build(b, lib).
-import { GROUP, FLAG, rng, V } from './kit.js';
+import { GROUP, FLAG, rng, V } from './kit.js?v=2';
 import { MAT, MATS, H, HB, SUN_DIR } from './defs.js';
 
 // value noise (2D / 3D), fbm

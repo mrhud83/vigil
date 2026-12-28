@@ -3,13 +3,13 @@
 //   jittered depth/normal prepass → SSAO → optional pool reflection → forward HDR pass (light maps, MSAA) →
 //   ray-marched light shafts → pools + fog composite → temporal accumulation → bloom → light meters → film curve, sun flare, lens.
 import * as THREE from '../vendor/three.module.min.js';
-import * as S from './shaders.js?v=38';
+import * as S from './shaders.js?v=40';
 import { MATS, MAT, H, SUN_DIR, SUN_E } from '../world/defs.js?v=2';
 import { MAT_RELIEF } from './materials.js?v=3';
-import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js';
-import { makeLib } from '../world/lib.js';
-import { visibility } from '../world/airframe.js?v=17';
-import { thopter } from '../world/thopter.js?v=17';
+import { Builder, V, GROUP, FLAG, rng } from '../world/kit.js?v=2';
+import { makeLib } from '../world/lib.js?v=2';
+import { visibility } from '../world/airframe.js?v=18';
+import { thopter } from '../world/thopter.js?v=18';
 
 const HF = THREE.HalfFloatType;
 const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: HF, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
@@ -432,7 +432,7 @@ export class Pipeline {
     const light = { uShadow: U.uShadow, uShadowD: U.uShadowD, uShadowM: U.uShadowM, uShadowP: U.uShadowP, uShadowT: U.uShadowT, uProbe: U.uProbe, uProbePos: U.uProbePos, uProbeMin: U.uProbeMin, uProbeMax: U.uProbeMax, uProbeLum: U.uProbeLum, uFlash: U.uFlash, uFlashPos: U.uFlashPos, uFlashDir: U.uFlashDir, uNoise: U.uNoise, uWaterRect: U.uWaterRect, uWaterInfo: U.uWaterInfo, uWaterBox: U.uWaterBox, uWake: U.uWake };
     const fx = this.fx || {}; for (const k in fx) fx[k].dispose();
     const meterBlend = { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
-    const key = u(0.19), adapt = u(0.56);
+    const key = u(0.25), adapt = u(0.56);
     this.fx = {
       ssao: fs(S.ssaoFrag, { ...recon, uNormal: u(null), uProj: u(new THREE.Matrix4()), uRes: u(new THREE.Vector2()), uRadius: u(0.75) }, { AO_TAPS: q.aoTaps }),
       aoBlur: fs(S.aoBlurFrag, { uTex: u(null), uDir: u(new THREE.Vector2()) }),
@@ -443,7 +443,7 @@ export class Pipeline {
       down: fs(S.bloomDownFrag, { uTex: u(null), uTexel: u(new THREE.Vector2()), uFirst: u(0), uEx: u(0.19), uAdapt: adapt, uExpo: u(null) }),
       up: fs(S.bloomUpFrag, { uTex: u(null), uPrev: u(null), uTexel: u(new THREE.Vector2()), uMix: u(0.5) }),
       meter: fs(S.meterFrag, { uTex: u(null), uDepth: U.uDepth, uSunUV: u(this.sunUV), uAspect: u(1), uRate: u(1), uMode: u(0) }, {}, meterBlend),
-      final: fs(S.finalFrag, { uBlur: u(new THREE.Vector2()), uHDR: u(null), uBloom: u(null), uExpo: u(null), uFlare: u(null), uNoise: U.uNoise, uRes: u(new THREE.Vector2()), uSunUV: u(this.sunUV), uEV: u(0), uLens: u(1), uSharp: u(0.5), uTime: U.uTime, uHalo: u(0.225), uFade: u(1), uKey: key, uAdapt: adapt, uHDRout: u(0), uShadowLift: u(0), uFlareAmt: u(0.46) }),
+      final: fs(S.finalFrag, { uBlur: u(new THREE.Vector2()), uHDR: u(null), uBloom: u(null), uExpo: u(null), uFlare: u(null), uNoise: U.uNoise, uRes: u(new THREE.Vector2()), uSunUV: u(this.sunUV), uEV: u(0), uLens: u(1), uSharp: u(0.5), uTime: U.uTime, uHalo: u(0.68), uFade: u(1), uKey: key, uAdapt: adapt, uHDRout: u(0), uShadowLift: u(0), uFlareAmt: u(0.46) }),
     };
   }
 
@@ -486,9 +486,9 @@ export class Pipeline {
     const [el,az,rgb,fill,density] = presets[name] || presets.amber;
     const e = el*Math.PI/180, a = az*Math.PI/180;
     this.U.uSunDir.value.set(Math.cos(e)*Math.cos(a), Math.sin(e), Math.cos(e)*Math.sin(a));
-    this.U.uSunE.value.fromArray(rgb);
-    this.opts.bounce = fill;
-    this.opts.shadowLift = name === 'amber' ? .16 : 0;
+    this.U.uSunE.value.fromArray(rgb).multiplyScalar(1.35);   // a harder, brighter sun
+    this.opts.bounce = fill * 1.15;
+    this.opts.shadowLift = name === 'amber' ? .46 : .3;   // shade opened up so it reads as lit by the sky, not black
     this.air = density;
     if (this.world) {
       this._shadow(); this._probes();
