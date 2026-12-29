@@ -1,7 +1,7 @@
 // src/main.js — boot, UI, input, frame loop
 import * as THREE from '../vendor/three.module.min.js';
-import { Pipeline } from './renderer.js?v=42';
-import { loadWorld } from './world.js?v=42';
+import { Pipeline } from './renderer.js?v=43';
+import { loadWorld } from './world.js?v=43';
 import { Player } from './player.js?v=17';
 
 const $ = (id) => document.getElementById(id);
@@ -214,19 +214,22 @@ function orbitOn() {
 }
 // Start just outside the three rings. Keep the drone and look controller
 // in sync so the first live frame has the same pose as the loading frame.
+// v1 is the first smoothing stage, v the second (what moves the camera); auto is the opening glide, which carries on
+// by itself until a control is touched; roll is the bank into a turn.
+const mkFly = (p, yaw, pitch, auto = new THREE.Vector3()) => ({ p, v: auto.clone(), v1: auto.clone(), auto, yaw, pitch, roll: 0 });
 function launchDrone() {
-  const p = new THREE.Vector3(-56.52, .15, 3.0);
-  const yaw = Math.atan2(p.x + 3.2, p.z - 1.4);
-  const pitch = THREE.MathUtils.degToRad(20);
+  // a few metres up over the outer ring, drifting in towards the flyer
+  const p = new THREE.Vector3(-50.5, 4.6, 8.5), at = new THREE.Vector3(-3.2, 1.9, 1.4);
+  const d = at.clone().sub(p), yaw = Math.atan2(-d.x, -d.z), pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
   player.yaw = player.sYaw = yaw;
   player.pitch = player.sPitch = pitch;
-  fly = { p, v: new THREE.Vector3(), yaw, pitch };
+  fly = mkFly(p, yaw, pitch, d.setY(0).normalize().multiplyScalar(2.1).setY(-0.12));
   camera.position.copy(p);
   camera.rotation.set(pitch, yaw, 0);
 }
 function toggleFly() {
   if (fly) { setShot(-1); return; }
-  setShot(-1); fly = { p: camera.position.clone(), v: new THREE.Vector3(), yaw: player.sYaw, pitch: player.sPitch }; resize();
+  setShot(-1); fly = mkFly(camera.position.clone(), player.sYaw, player.sPitch); resize();
 }
 
 function resize() {
@@ -418,15 +421,23 @@ function frame(t) {
   if (fly) { const f = inp.f, st = inp.s; inp.f = 0; inp.s = 0; player.update(dt, inp); inp.f = f; inp.s = st; } else player.update(dt, inp);
   if (fly) {   // drone: the same look, free of the floor
     // a heavy camera: slow cruise, long ease in and out of every move, and the look itself glides after the mouse
-    const kl = state.mode === 'play' ? 1 - Math.exp(-dt * 4.5) : 0; fly.yaw += (player.sYaw - fly.yaw) * kl; fly.pitch += (player.sPitch - fly.pitch) * kl;
+    const kl = state.mode === 'play' ? 1 - Math.exp(-dt * 3.2) : 0, dy = (player.sYaw - fly.yaw) * kl;
+    fly.yaw += dy; fly.pitch += (player.sPitch - fly.pitch) * kl;
+    // bank a little into the turn, and level out slowly
+    fly.roll += (THREE.MathUtils.clamp(-dy / Math.max(dt, 1e-3) * 0.05, -0.1, 0.1) - fly.roll) * (1 - Math.exp(-dt * 2.2));
     const sp = (inp.run ? 11 : 4) * (inp.crouch ? 0.35 : 1), cy = Math.cos(fly.yaw), sy = Math.sin(fly.yaw), cp = Math.cos(fly.pitch), spt = Math.sin(fly.pitch);
     const up = (keys.has('KeyE') || keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
     const want = new THREE.Vector3((-sy * cp * inp.f + cy * inp.s) * sp, (spt * inp.f + up) * sp, (-cy * cp * inp.f - sy * inp.s) * sp);
-    fly.v.lerp(want, 1 - Math.exp(-dt * 1.15)); fly.p.addScaledVector(fly.v, dt);
+    // the opening glide lasts until a control is touched, then hands over smoothly
+    fly.auto.multiplyScalar(inp.f || inp.s || up ? Math.exp(-dt * 2.5) : Math.exp(-dt / 9)); want.add(fly.auto);
+    // two smoothing stages: no jerk at the start or end of a move; quicker to pick up speed than to lose it,
+    // so every move carries on and settles over a few seconds
+    const tau = want.lengthSq() > fly.v1.lengthSq() + 1e-4 ? 0.5 : 1.25;
+    fly.v1.lerp(want, 1 - Math.exp(-dt / tau)); fly.v.lerp(fly.v1, 1 - Math.exp(-dt / tau)); fly.p.addScaledVector(fly.v, dt);
     const r = Math.hypot(fly.p.x, fly.p.z), y = fly.p.y, lim = y > 17.5 ? (y > 25 ? 150 : 24.5) : 58.2; if (r > lim) { fly.p.x *= lim / r; fly.p.z *= lim / r; }
     const minY = THREE.MathUtils.lerp(.4, .12, THREE.MathUtils.smoothstep(r, 47, 51));
     fly.p.y = Math.max(minY, Math.min(r > 25 ? Math.max(16.4, Math.min(y, 16.4)) : 140, fly.p.y));
-    camera.position.copy(fly.p); camera.rotation.set(fly.pitch, fly.yaw, 0);
+    camera.position.copy(fly.p); camera.rotation.set(fly.pitch, fly.yaw, fly.roll);
   }
   if (freeCam) {
     camera.position.copy(freeCam.p); if (shot) { const u = (t - shot.t0) / 1000, e = Math.sin(Math.min(1, u / 40) * Math.PI / 2) * 6; camera.position.x += shot.drift[0] * e; camera.position.z += shot.drift[2] * e; }
