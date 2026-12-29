@@ -151,9 +151,11 @@ float padVisibility(vec3 P, vec3 N, float noise){
   float fade=max(uHover.z,smoothstep(.40,.49,max(border.x,border.y)));
   if (fade>=1.) return sunShadow0(P,N,noise);
   // Fixed tent filter over bilinear comparisons. Keep the receiver depth
-  // offset large enough for the slanted light in Dusk.
+  // offset large enough for the slanted light in Dusk, and clear of the floor's
+  // own few centimetres of relief: at 1 cm the stone shadowed itself in a lace
+  // of dark cells round the nose. The hull is a foot and more above the floor.
   vec2 stepUV=1.35/vec2(textureSize(uPadDepth,0));
-  q.z-=(.012+36.*stepUV.x*length(uSunDir.xz)/max(.3,uSunDir.y))/uShadowP.z;
+  q.z-=(.05+36.*stepUV.x*length(uSunDir.xz)/max(.3,uSunDir.y))/uShadowP.z;
   float sum=0.;
   for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
     float w=float((2-abs(x))*(2-abs(y)));
