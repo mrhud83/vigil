@@ -49,9 +49,11 @@ export function airframe(b,gear=false) {
     const n=norm(q.reduce((sum,p,i)=>add(sum,cross(p,q[(i+1)%len])),[0,0,0]));
     let prev=q;
     // A painted retainer frame, not a band of black: chamfered outer lip, a raised face split by a shallow groove,
-    // a dark machined step down to the glass and a thin rubber gasket against it.
-    const kind={lip:()=>paint(1.07),face:()=>paint(.80),groove:()=>dark(.62),inner:()=>paint(.70),step:()=>dark(.55),gasket:()=>seal()};
-    for(const [gap,h,k] of [[.012,.012,'lip'],[w*.48,.018,'face'],[w*.52,.011,'groove'],[w*.58,.016,'groove'],[w,.014,'inner'],[w+.01,-.006,'step'],[w+.022,-.016,'step'],[w+.031,-.022,'gasket']]){
+    // a painted step and a bare machined edge down to the glass, and a thin bead of weathered rubber against it.
+    // Nothing here is pure black: real rubber and shaded metal still show their colour and catch the sky.
+    const rubber=()=>b.mat(MAT.FABRIC).tint(.092,.084,.074);   // albedo ~.05: weathered rubber, matte
+    const kind={lip:()=>paint(1.07),face:()=>paint(.80),groove:()=>dark(.62),inner:()=>paint(.70),step:()=>paint(.58),edge:()=>dark(1.45),gasket:rubber};
+    for(const [gap,h,k] of [[.012,.012,'lip'],[w*.48,.018,'face'],[w*.52,.011,'groove'],[w*.58,.016,'groove'],[w,.014,'inner'],[w+.007,-.004,'step'],[w+.014,-.011,'edge'],[w+.019,-.014,'gasket']]){
       const ring=q.map((p,i)=>{
         const u=norm(sub(q[(i+len-1)%len],p)),v=norm(sub(q[(i+1)%len],p));
         return add(add(p,mul(add(u,v),gap/Math.max(.25,1+dot(u,v)))),mul(n,h));
