@@ -22,7 +22,7 @@ vec4 weatherPane(vec3 point,float edge,inout vec3 n){
   vec2 p=point.xy+point.z*vec2(.81,-.46);
   float px=clamp(max(length(dFdx(p)),length(dFdy(p))),.0003,.1);
   float fw=clamp(fwidth(edge)*.55,.0005,.012);
-  float gasket=1.-smoothstep(.006-fw,.006+fw,edge);
+  float gasket=1.-smoothstep(.0025-fw,.0025+fw,edge);
   float veil=filmNoise(p*3.6)*.65+filmNoise(p*13.)*.35;
   float grain=mix(filmNoise(p*145.),.5,smoothstep(.002,.009,px));
   float dust=exp(-edge*44.)*(.22+.75*veil+.45*grain)+.035*veil+.35*smoothstep(.79,.95,grain);

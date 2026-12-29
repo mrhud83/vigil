@@ -1,4 +1,4 @@
-import { glazing } from './glazing.js?v=17';
+import { glazing } from './glazing.js?v=18';
 // src/shaders.js — all GLSL (ES 3.00). Materials are THREE.RawShaderMaterial with glslVersion GLSL3.
 import { SKY, MATS, MAT, H } from '../world/defs.js?v=2';
 const fl = (x) => Number(x).toFixed(4);
@@ -933,7 +933,7 @@ void main(){
   vec3 radiance=reflected*laminate*F*(.91+.18*wear.w)+glint;
   radiance+=vec3(.014,.011,.009)+vec3(.55,.36,.20)*(.28+sun*uSunE/PI)*
     (.19*wear.y+wear.z*(.42+3.*pow(glancing,9.)));
-  outColor=vec4(mix(radiance,vec3(.006,.005,.004),wear.x),1.-transmission);
+  outColor=vec4(mix(radiance,vec3(.045,.039,.031)*(.6+.8*wear.y),wear.x),1.-transmission);   // sealant bead: dusty dark grey, not a black line
 }
 `;
 
