@@ -124,3 +124,6 @@ Wikimedia is rate limiting our shared address: one request at a time, at least 5
 
 ## Size of the project folder
 Raised to 400 MB in total because of the film-only files; everything outside `cine/` stays within 250 MB. The orchestrator commits large binaries only when they are final, since every version stays in git history.
+
+## Reference photographs
+The orchestrator runs one slow download into `/home/user/data/refs/florence/` with `index.json` (page and date of each). Nobody else requests Wikimedia while it runs. References are for looking and comparing only and are never shipped.

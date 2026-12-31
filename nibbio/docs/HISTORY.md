@@ -49,3 +49,23 @@ Computed, not painted on by an orange grade. Date for the sun: 24 April (today's
 8. **Night:** moonlight, very few flames, stars, river sheen.
 Whites and skies keep detail; contrast is gentle in the highlights; saturation sits in small areas (cloth, roundels, gilding), not over the whole picture.
 Check against at least 8 dated photographs of Florence and the Tuscan hills by time of day, side by side, before review. Modern things in the photographs are ignored; only the light is compared.
+
+## Period pictures: first evidence for how the city looked
+Files arrive in `/home/user/data/refs/florence/art_*.jpg` (`index_paintings.json` gives page and date). Period pictures outrank modern photographs for what stood, colours of plaster, paving, dress, boats and planting; photographs outrank them for proportion, material close up and light. Painters move and simplify buildings: two pictures that agree beat one. Log in docs/FLORENCE.md which picture supports which detail. Dates below are to be confirmed from the picture's own page.
+
+| Picture | Use it for |
+|---|---|
+| Ghirlandaio, Sassetti Chapel, Confirmation of the Rule (1480s) | Piazza della Signoria, palace front, Loggia without statues [S] |
+| Ghirlandaio, Sassetti Chapel, Raising of the Boy (1480s) | Piazza Santa Trinita, old church front, Palazzo Spini, the medieval bridge [S] |
+| Botticini, Assumption (about 1475) | Panorama of the city, Arno plain, fields and hills from outside [S] |
+| Execution of Savonarola (after 1498) | The whole Signoria: paving, raised platform, side streets, roofs, crowd dress, view to the hills |
+| Catena view and Rosselli's view (1470s-80s) | Skyline, walls, gates, bridges, wool sheds, gardens inside the walls |
+| Codex Rustici (about 1450) | Church fronts, one by one |
+| Buonsignori's plan (1584) | Building by building massing, courtyards, gardens. Later: strip Uffizi, Boboli, fortresses |
+| Siege of Florence, Palazzo Vecchio (about 1530 as shown) | The city from the southern hills: walls, towers, farm land |
+| Stradano's Mercato Vecchio, later market paintings and 1880s photographs | The lost market quarter, stalls, column. Leave out the fish loggia of 1568 |
+| Cassone Adimari (about 1450) | Baptistery and street life, awnings, dress |
+| Leonardo's Arno valley drawing (1473), Annunciation, Saint Anne | How distance, haze and mountains should look |
+| Pollaiuolo's Saint Sebastian and Annunciation | The Arno plain, river bends, Florence in the distance |
+| Gozzoli's Magi chapel | Terraced hills, farm towers, tree shapes |
+| Zocchi, Bellotto, Vanvitelli (1700s) | River banks, weirs, mills, boats and Tuscan light before the embankments. Later than our date: use with care |
