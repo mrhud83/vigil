@@ -121,3 +121,6 @@ Budget guide: up to 2 s per output sub-frame, 30 M triangles, 3000 draw calls, a
 Shared close-range geometry comes from the surface artist only: `src/world/materials/rooftiles.js` buildRoofTiles() and `kit.js` buildFacade(); the city engineer supplies roof planes and wall rows and does not model tiles or shutters.
 `common.glsl.js` Surface gets `float sunVis` (default 1.0), multiplied into direct sun only.
 Wikimedia is rate limiting our shared address: one request at a time, at least 5 s apart, wait 10 minutes after a 429, and keep every downloaded reference in /home/user/data/refs/ for the others.
+
+## Size of the project folder
+Raised to 400 MB in total because of the film-only files; everything outside `cine/` stays within 250 MB. The orchestrator commits large binaries only when they are final, since every version stays in git history.
