@@ -71,3 +71,6 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; } dt 
 .places small { display: none; } .places [aria-checked=true] small { display: block; } .places span { font-size: clamp(52px, 17vw, 96px); } .launch { flex-direction: column; align-items: stretch; } .launch .sunpath { max-width: none; } .sunpath .names button { font-size: 13px; } }
 @media (max-height: 480px) { .places { flex-direction: row; gap: 0 30px; } .places span { font-size: 44px; } .launch { flex-direction: row; } }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; } }
+
+/* the picture goes dark while the machine is lifted back into the air */
+#fade { position: fixed; inset: 0; background: #0b0a09; opacity: 0; pointer-events: none; }

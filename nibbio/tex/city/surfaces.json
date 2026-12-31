@@ -1,0 +1,386 @@
+{
+ "plaster_a": {
+  "cls": "H",
+  "size": 4.0,
+  "mean": [
+   0.5,
+   0.455,
+   0.385
+  ],
+  "rough": 0.911,
+  "height": 0.421,
+  "source": "plastered_wall_03"
+ },
+ "plaster_b": {
+  "cls": "H",
+  "size": 2.2,
+  "mean": [
+   0.4,
+   0.335,
+   0.25
+  ],
+  "rough": 0.856,
+  "height": 0.614,
+  "source": "rough_plaster_broken"
+ },
+ "rubble": {
+  "cls": "H",
+  "size": 2.6,
+  "mean": [
+   0.285,
+   0.235,
+   0.17
+  ],
+  "rough": 0.522,
+  "height": 0.689,
+  "source": "castle_wall_slates"
+ },
+ "filaretto": {
+  "cls": "H",
+  "size": 2.3,
+  "mean": [
+   0.3,
+   0.235,
+   0.155
+  ],
+  "rough": 0.767,
+  "height": 0.552,
+  "source": "rustic_stone_wall"
+ },
+ "brick": {
+  "cls": "H",
+  "size": 2.2,
+  "mean": [
+   0.27,
+   0.15,
+   0.095
+  ],
+  "rough": 0.937,
+  "height": 0.646,
+  "source": "medieval_red_brick"
+ },
+ "paving_flag": {
+  "cls": "H",
+  "size": 3.0,
+  "mean": [
+   0.235,
+   0.205,
+   0.165
+  ],
+  "rough": 0.719,
+  "height": 0.594,
+  "source": "red_sandstone_pavement"
+ },
+ "stone_fine": {
+  "cls": "H",
+  "size": 2.0,
+  "mean": [
+   0.3,
+   0.27,
+   0.225
+  ],
+  "rough": 0.841,
+  "height": 0.48,
+  "source": "rock_surface"
+ },
+ "plaster_c": {
+  "cls": "S",
+  "size": 2.2,
+  "mean": [
+   0.33,
+   0.305,
+   0.26
+  ],
+  "rough": 0.832,
+  "height": 0.452,
+  "source": "plaster_grey_04"
+ },
+ "plaster_streak": {
+  "cls": "S",
+  "size": 2.4,
+  "mean": [
+   0.34,
+   0.32,
+   0.275
+  ],
+  "rough": 0.854,
+  "height": 0.505,
+  "source": "worn_mossy_plasterwall"
+ },
+ "brick_worn": {
+  "cls": "S",
+  "size": 1.8,
+  "mean": [
+   0.25,
+   0.14,
+   0.092
+  ],
+  "rough": 0.978,
+  "height": 0.629,
+  "source": "castle_brick_02_red"
+ },
+ "bossage": {
+  "cls": "S",
+  "size": 3.6,
+  "mean": [
+   0.28,
+   0.22,
+   0.148
+  ],
+  "rough": 0.927,
+  "height": 0.406,
+  "source": "rough_block_wall"
+ },
+ "stone_hewn": {
+  "cls": "S",
+  "size": 2.4,
+  "mean": [
+   0.29,
+   0.23,
+   0.155
+  ],
+  "rough": 0.813,
+  "height": 0.514,
+  "source": "quarry_wall_02"
+ },
+ "marble_white": {
+  "cls": "S",
+  "size": 1.6,
+  "mean": [
+   0.55,
+   0.53,
+   0.48
+  ],
+  "rough": 0.173,
+  "height": 0.753,
+  "source": "acg:Marble012"
+ },
+ "marble_cream": {
+  "cls": "S",
+  "size": 1.6,
+  "mean": [
+   0.5,
+   0.465,
+   0.39
+  ],
+  "rough": 0.176,
+  "height": 0.746,
+  "source": "acg:Marble014"
+ },
+ "marble_green": {
+  "cls": "S",
+  "size": 1.2,
+  "mean": [
+   0.06,
+   0.078,
+   0.064
+  ],
+  "rough": 0.241,
+  "height": 0.74,
+  "source": "acg:Marble016"
+ },
+ "marble_pink": {
+  "cls": "S",
+  "size": 1.6,
+  "mean": [
+   0.33,
+   0.19,
+   0.15
+  ],
+  "rough": 0.188,
+  "height": 0.728,
+  "source": "acg:Marble020"
+ },
+ "paving_brick": {
+  "cls": "S",
+  "size": 1.8,
+  "mean": [
+   0.22,
+   0.135,
+   0.09
+  ],
+  "rough": 0.879,
+  "height": 0.637,
+  "source": "herringbone_brick"
+ },
+ "road": {
+  "cls": "S",
+  "size": 3.0,
+  "mean": [
+   0.29,
+   0.235,
+   0.165
+  ],
+  "rough": 0.869,
+  "height": 0.547,
+  "source": "gravel_ground_01"
+ },
+ "cobble": {
+  "cls": "S",
+  "size": 2.0,
+  "mean": [
+   0.22,
+   0.195,
+   0.155
+  ],
+  "rough": 0.578,
+  "height": 0.539,
+  "source": "cobblestone_floor_08"
+ },
+ "river_bank": {
+  "cls": "S",
+  "size": 2.9,
+  "mean": [
+   0.24,
+   0.2,
+   0.145
+  ],
+  "rough": 0.838,
+  "height": 0.574,
+  "source": "river_small_rocks"
+ },
+ "earth_far": {
+  "cls": "S",
+  "size": 25.0,
+  "mean": [
+   0.25,
+   0.19,
+   0.125
+  ],
+  "rough": 0.804,
+  "height": 0.533,
+  "source": "dirt_aerial_03"
+ },
+ "soil": {
+  "cls": "S",
+  "size": 2.0,
+  "mean": [
+   0.15,
+   0.105,
+   0.068
+  ],
+  "rough": 0.976,
+  "height": 0.524,
+  "source": "farm_soil"
+ },
+ "grass_near": {
+  "cls": "S",
+  "size": 2.0,
+  "mean": [
+   0.085,
+   0.115,
+   0.038
+  ],
+  "rough": 0.685,
+  "height": 0.435,
+  "source": "leafy_grass"
+ },
+ "grass_far": {
+  "cls": "S",
+  "size": 15.0,
+  "mean": [
+   0.1,
+   0.125,
+   0.042
+  ],
+  "rough": 0.809,
+  "height": 0.541,
+  "source": "aerial_grass_rock"
+ },
+ "grass_dry": {
+  "cls": "S",
+  "size": 2.0,
+  "mean": [
+   0.235,
+   0.19,
+   0.105
+  ],
+  "rough": 0.808,
+  "height": 0.44,
+  "source": "withered_grass"
+ },
+ "litter": {
+  "cls": "S",
+  "size": 1.5,
+  "mean": [
+   0.14,
+   0.1,
+   0.055
+  ],
+  "rough": 0.759,
+  "height": 0.493,
+  "source": "forest_leaves_04"
+ },
+ "wood_grey": {
+  "cls": "S",
+  "size": 1.5,
+  "mean": [
+   0.15,
+   0.13,
+   0.105
+  ],
+  "rough": 0.843,
+  "height": 0.478,
+  "source": "wood_planks_grey"
+ },
+ "wood_brown": {
+  "cls": "S",
+  "size": 1.0,
+  "mean": [
+   0.13,
+   0.078,
+   0.045
+  ],
+  "rough": 0.866,
+  "height": 0.74,
+  "source": "wood_shutter"
+ },
+ "lichen": {
+  "cls": "S",
+  "size": 3.0,
+  "mean": [
+   0.21,
+   0.195,
+   0.12
+  ],
+  "rough": 0.805,
+  "height": 0.553,
+  "source": "mossy_rock"
+ },
+ "metal": {
+  "cls": "S",
+  "size": 1.0,
+  "mean": [
+   0.2,
+   0.2,
+   0.2
+  ],
+  "rough": 0.476,
+  "height": 0.512,
+  "source": "acg:Metal032"
+ },
+ "bark_pine": {
+  "cls": "S",
+  "size": 1.6,
+  "mean": [
+   0.17,
+   0.115,
+   0.078
+  ],
+  "rough": 0.707,
+  "height": 0.549,
+  "source": "pine_bark"
+ },
+ "bark_grey": {
+  "cls": "S",
+  "size": 1.0,
+  "mean": [
+   0.17,
+   0.145,
+   0.11
+  ],
+  "rough": 0.902,
+  "height": 0.343,
+  "source": "bark_brown_02"
+ }
+}

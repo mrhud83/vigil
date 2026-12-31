@@ -1,0 +1,1031 @@
+{
+"duomo": {
+"origin": [
+76.6,
+47.7,
+-2.4
+],
+"replaces": [
+"ba87e752-7c15-41b2-8bdd-8b12888617b9"
+],
+"clear": [],
+"radius": 110,
+"near": 900,
+"hero": true,
+"samples": [],
+"files": {
+"near": "duomo.glb",
+"far": "duomo_far.glb"
+},
+"tris": {
+"near": 804452,
+"far": 53638
+},
+"bytes": {
+"near": 7703000,
+"far": 573124
+},
+"box": [
+[
+-110.0,
+0.0,
+-50.3
+],
+[
+50.3,
+115.9,
+50.3
+]
+]
+},
+"campanile": {
+"origin": [
+-24.5,
+47.7,
+27.85
+],
+"replaces": [
+"b8bb5982-2217-411d-be64-2154cf290d3c"
+],
+"clear": [],
+"radius": 12,
+"near": 700,
+"hero": true,
+"samples": [],
+"files": {
+"near": "campanile.glb",
+"far": "campanile_far.glb"
+},
+"tris": {
+"near": 156354,
+"far": 9850
+},
+"bytes": {
+"near": 1367544,
+"far": 100248
+},
+"box": [
+[
+-8.2,
+0.0,
+-8.2
+],
+[
+8.2,
+85.4,
+8.2
+]
+]
+},
+"baptistery": {
+"origin": [
+-76.3,
+47.3,
+-5.3
+],
+"replaces": [
+"2c19d83c-66fe-426a-bf82-84d7214bc550"
+],
+"clear": [],
+"radius": 20,
+"near": 600,
+"hero": true,
+"samples": [],
+"files": {
+"near": "baptistery.glb",
+"far": "baptistery_far.glb"
+},
+"tris": {
+"near": 308636,
+"far": 40895
+},
+"bytes": {
+"near": 2258448,
+"far": 389480
+},
+"box": [
+[
+-21.4,
+-0.6,
+-16.8
+],
+[
+16.8,
+38.3,
+16.8
+]
+]
+},
+"palazzo_signoria": {
+"origin": [
+-3.0,
+49.9,
+417.0
+],
+"replaces": [
+"5ecdb3f3-2704-4f18-9a43-2f64b12c6603"
+],
+"clear": [],
+"radius": 60,
+"near": 700,
+"hero": true,
+"samples": [],
+"files": {
+"near": "palazzo_signoria.glb",
+"far": "palazzo_signoria_far.glb"
+},
+"tris": {
+"near": 260646,
+"far": 20129
+},
+"bytes": {
+"near": 2506796,
+"far": 217848
+},
+"box": [
+[
+-10.4,
+-1.5,
+-30.0
+],
+[
+58.9,
+93.4,
+42.5
+]
+]
+},
+"loggia_signoria": {
+"origin": [
+-3.0,
+49.9,
+417.0
+],
+"replaces": [
+"112483e9-268b-45aa-b646-2afe3f1a237f"
+],
+"clear": [],
+"radius": 50,
+"near": 450,
+"hero": true,
+"samples": [],
+"files": {
+"near": "loggia_signoria.glb",
+"far": "loggia_signoria_far.glb"
+},
+"tris": {
+"near": 56073,
+"far": 2310
+},
+"bytes": {
+"near": 525536,
+"far": 27792
+},
+"box": [
+[
+-56.6,
+-1.0,
+-2.1
+],
+[
+-11.5,
+21.5,
+31.2
+]
+]
+},
+"signoria_quarter": {
+"origin": [
+-3.0,
+49.9,
+417.0
+],
+"replaces": [
+"aec13ea0-1fcc-4be5-ba29-ba02d7e41b6d"
+],
+"clear": [
+[
+[
+-66,
+456
+],
+[
+-44,
+456
+],
+[
+-44,
+494
+],
+[
+-66,
+494
+]
+],
+[
+[
+45,
+400
+],
+[
+122,
+400
+],
+[
+122,
+484
+],
+[
+45,
+484
+]
+]
+],
+"radius": 80,
+"near": 350,
+"hero": false,
+"samples": [],
+"files": {
+"near": "signoria_quarter.glb",
+"far": "signoria_quarter_far.glb"
+},
+"tris": {
+"near": 127711,
+"far": 10799
+},
+"bytes": {
+"near": 1490388,
+"far": 138200
+},
+"box": [
+[
+-17.6,
+-2.0,
+-15.6
+],
+[
+121.2,
+22.8,
+67.7
+]
+]
+},
+"ponte_vecchio": {
+"origin": [
+-230,
+41.8,
+566.5
+],
+"replaces": [
+"7872a360-3921-479d-b72f-ecb5a1442e21",
+"cbd3fe16-7e29-4db3-a882-b28dad6b39e0"
+],
+"clear": [],
+"radius": 60,
+"near": 600,
+"hero": true,
+"samples": [],
+"files": {
+"near": "ponte_vecchio.glb",
+"far": "ponte_vecchio_far.glb"
+},
+"tris": {
+"near": 197240,
+"far": 7346
+},
+"bytes": {
+"near": 2611928,
+"far": 107876
+},
+"water": true,
+"box": [
+[
+-46.5,
+-3.0,
+-50.8
+],
+[
+28.8,
+34.2,
+64.9
+]
+]
+},
+"ponte_santa_trinita": {
+"origin": [
+-457,
+41.8,
+451.7
+],
+"replaces": [],
+"clear": [],
+"radius": 60,
+"near": 350,
+"hero": false,
+"samples": [],
+"files": {
+"near": "ponte_santa_trinita.glb",
+"far": "ponte_santa_trinita_far.glb"
+},
+"tris": {
+"near": 30537,
+"far": 746
+},
+"bytes": {
+"near": 463016,
+"far": 12496
+},
+"water": true,
+"box": [
+[
+-25.6,
+-3.0,
+-46.4
+],
+[
+25.6,
+11.0,
+46.5
+]
+]
+},
+"ponte_carraia": {
+"origin": [
+-699.5,
+41.8,
+317
+],
+"replaces": [],
+"clear": [],
+"radius": 75,
+"near": 350,
+"hero": false,
+"samples": [],
+"files": {
+"near": "ponte_carraia.glb",
+"far": "ponte_carraia_far.glb"
+},
+"tris": {
+"near": 34079,
+"far": 782
+},
+"bytes": {
+"near": 494224,
+"far": 12968
+},
+"water": true,
+"box": [
+[
+-34.9,
+-3.0,
+-59.8
+],
+[
+34.9,
+10.7,
+60.3
+]
+]
+},
+"ponte_grazie": {
+"origin": [
+220.5,
+41.8,
+768
+],
+"replaces": [],
+"clear": [],
+"radius": 80,
+"near": 400,
+"hero": false,
+"samples": [],
+"files": {
+"near": "ponte_grazie.glb",
+"far": "ponte_grazie_far.glb"
+},
+"tris": {
+"near": 66859,
+"far": 4954
+},
+"bytes": {
+"near": 921176,
+"far": 65316
+},
+"water": true,
+"box": [
+[
+-26.1,
+-3.0,
+-75.5
+],
+[
+26.1,
+18.3,
+67.2
+]
+]
+},
+"pescaia_san_niccolo": {
+"origin": [
+900,
+0,
+842
+],
+"replaces": [],
+"clear": [],
+"radius": 110,
+"near": 300,
+"hero": false,
+"samples": [],
+"files": {
+"near": "pescaia_san_niccolo.glb",
+"far": "pescaia_san_niccolo_far.glb"
+},
+"tris": {
+"near": 29980,
+"far": 3288
+},
+"bytes": {
+"near": 242108,
+"far": 44528
+},
+"water": true,
+"box": [
+[
+-103.8,
+39.0,
+-60.3
+],
+[
+86.0,
+57.3,
+63.8
+]
+]
+},
+"pescaia_santa_rosa": {
+"origin": [
+-915,
+0,
+215
+],
+"replaces": [],
+"clear": [],
+"radius": 120,
+"near": 300,
+"hero": false,
+"samples": [],
+"files": {
+"near": "pescaia_santa_rosa.glb",
+"far": "pescaia_santa_rosa_far.glb"
+},
+"tris": {
+"near": 32598,
+"far": 3884
+},
+"bytes": {
+"near": 269464,
+"far": 51708
+},
+"water": true,
+"box": [
+[
+-65.7,
+35.2,
+-127.1
+],
+[
+42.1,
+53.3,
+118.1
+]
+]
+},
+"santa_croce": {
+"origin": [
+500,
+47.9,
+494.2
+],
+"replaces": [
+"b1e7d608-ad77-4181-8a63-62d03e1d4812",
+"1157c8eb-d7a1-46e7-bc90-c03c33a05361"
+],
+"clear": [],
+"radius": 80,
+"near": 450,
+"hero": true,
+"samples": [],
+"files": {
+"near": "santa_croce.glb",
+"far": "santa_croce_far.glb"
+},
+"tris": {
+"near": 355441,
+"far": 19549
+},
+"bytes": {
+"near": 4417348,
+"far": 203208
+},
+"box": [
+[
+-19.9,
+-2.0,
+-19.2
+],
+[
+99.9,
+60.4,
+134.8
+]
+]
+},
+"santa_maria_novella": {
+"origin": [
+-535.8,
+46.3,
+-123.7
+],
+"replaces": [
+"0595dd29-3f28-4db5-a7bc-0f9986a9da09"
+],
+"clear": [],
+"radius": 80,
+"near": 450,
+"hero": false,
+"samples": [],
+"files": {
+"near": "santa_maria_novella.glb",
+"far": "santa_maria_novella_far.glb"
+},
+"tris": {
+"near": 208724,
+"far": 16721
+},
+"bytes": {
+"near": 2270544,
+"far": 170572
+},
+"box": [
+[
+-60.0,
+-2.0,
+-91.5
+],
+[
+43.7,
+68.3,
+3.5
+]
+]
+},
+"san_miniato": {
+"origin": [
+714.5,
+131.6,
+1500.1
+],
+"replaces": [
+"d58869a5-c683-4f28-81da-d02ea6a6d11f"
+],
+"clear": [],
+"radius": 50,
+"near": 450,
+"hero": true,
+"samples": [],
+"files": {
+"near": "san_miniato.glb",
+"far": "san_miniato_far.glb"
+},
+"tris": {
+"near": 86488,
+"far": 3854
+},
+"bytes": {
+"near": 1123232,
+"far": 54060
+},
+"box": [
+[
+-14.6,
+-4.0,
+-9.0
+],
+[
+43.8,
+20.9,
+50.1
+]
+]
+},
+"san_salvatore": {
+"origin": [
+748,
+113.7,
+1301
+],
+"replaces": [
+"855d5a94-76cd-48f2-a690-ee5073260112"
+],
+"clear": [],
+"radius": 35,
+"near": 300,
+"hero": false,
+"samples": [],
+"files": {
+"near": "san_salvatore.glb",
+"far": "san_salvatore_far.glb"
+},
+"tris": {
+"near": 38298,
+"far": 2490
+},
+"bytes": {
+"near": 519064,
+"far": 32624
+},
+"box": [
+[
+-23.3,
+-3.0,
+-21.6
+],
+[
+27.1,
+22.6,
+21.6
+]
+]
+},
+"bargello": {
+"origin": [
+180,
+49.6,
+300
+],
+"replaces": [
+"6af52630-bdb3-4b5b-b9e9-bc9e546aac81"
+],
+"clear": [],
+"radius": 40,
+"near": 230,
+"hero": false,
+"samples": [],
+"files": {
+"near": "bargello.glb",
+"far": "bargello_far.glb"
+},
+"tris": {
+"near": 177365,
+"far": 10432
+},
+"bytes": {
+"near": 2365916,
+"far": 122968
+},
+"box": [
+[
+-33.5,
+-1.5,
+-19.4
+],
+[
+36.4,
+55.0,
+22.4
+]
+]
+},
+"badia": {
+"origin": [
+127,
+49.5,
+289
+],
+"replaces": [
+"e612ee15-dc42-45a3-80d0-031c6ade4a2c"
+],
+"clear": [],
+"radius": 20,
+"near": 230,
+"hero": false,
+"samples": [],
+"files": {
+"near": "badia.glb",
+"far": "badia_far.glb"
+},
+"tris": {
+"near": 50945,
+"far": 3830
+},
+"bytes": {
+"near": 690352,
+"far": 45704
+},
+"box": [
+[
+-11.4,
+-1.5,
+-10.5
+],
+[
+15.4,
+71.0,
+13.6
+]
+]
+},
+"orsanmichele": {
+"origin": [
+-79,
+49.7,
+265
+],
+"replaces": [
+"bc8e8f8c-911f-486b-8eea-130f84a43500"
+],
+"clear": [],
+"radius": 20,
+"near": 230,
+"hero": false,
+"samples": [],
+"files": {
+"near": "orsanmichele.glb",
+"far": "orsanmichele_far.glb"
+},
+"tris": {
+"near": 115757,
+"far": 9014
+},
+"bytes": {
+"near": 1518012,
+"far": 100992
+},
+"box": [
+[
+-19.1,
+-1.5,
+-13.3
+],
+[
+19.1,
+42.4,
+13.8
+]
+]
+},
+"san_lorenzo": {
+"origin": [
+-155,
+46.7,
+-200
+],
+"replaces": [
+"0a473414-9594-4241-8ac2-33b0349d0165",
+"0a78d649-da7b-49cd-bdf7-077afff8c653"
+],
+"clear": [],
+"radius": 55,
+"near": 230,
+"hero": false,
+"samples": [],
+"files": {
+"near": "san_lorenzo.glb",
+"far": "san_lorenzo_far.glb"
+},
+"tris": {
+"near": 129441,
+"far": 13311
+},
+"bytes": {
+"near": 1672744,
+"far": 137532
+},
+"box": [
+[
+-34.2,
+-2.0,
+-42.9
+],
+[
+53.4,
+37.4,
+61.6
+]
+]
+},
+"santo_spirito": {
+"origin": [
+-618,
+48.1,
+628
+],
+"replaces": [
+"ff68fe1b-9df2-4568-9925-08977d9744e5",
+"05a72331-64f1-4bda-97ad-70bb301169f2"
+],
+"clear": [],
+"radius": 60,
+"near": 230,
+"hero": false,
+"samples": [],
+"files": {
+"near": "santo_spirito.glb",
+"far": "santo_spirito_far.glb"
+},
+"tris": {
+"near": 80221,
+"far": 10342
+},
+"bytes": {
+"near": 1040912,
+"far": 107536
+},
+"box": [
+[
+-41.3,
+-1.5,
+-47.8
+],
+[
+35.4,
+46.1,
+52.8
+]
+]
+},
+"palazzo_strozzi": {
+"origin": [
+-340.5,
+48.0,
+202.5
+],
+"replaces": [
+"7ddba8c7-0500-42e9-b9d0-12e757af089d"
+],
+"clear": [],
+"radius": 34,
+"near": 230,
+"hero": false,
+"samples": [],
+"files": {
+"near": "palazzo_strozzi.glb",
+"far": "palazzo_strozzi_far.glb"
+},
+"tris": {
+"near": 202626,
+"far": 17312
+},
+"bytes": {
+"near": 2511592,
+"far": 169336
+},
+"box": [
+[
+-28.9,
+-1.5,
+-24.0
+],
+[
+30.6,
+32.9,
+22.6
+]
+]
+},
+"palazzo_medici": {
+"origin": [
+-27,
+47.3,
+-240
+],
+"replaces": [
+"bfec9d2c-2e1a-4918-aaf5-e0bff7503f15"
+],
+"clear": [],
+"radius": 34,
+"near": 230,
+"hero": false,
+"samples": [],
+"files": {
+"near": "palazzo_medici.glb",
+"far": "palazzo_medici_far.glb"
+},
+"tris": {
+"near": 167849,
+"far": 15342
+},
+"bytes": {
+"near": 2071072,
+"far": 164008
+},
+"box": [
+[
+-30.3,
+-1.5,
+-11.8
+],
+[
+29.2,
+27.6,
+47.8
+]
+]
+},
+"palazzo_pitti": {
+"origin": [
+-487,
+57.0,
+869
+],
+"replaces": [
+"f8ff772a-8f88-482a-8a37-8c04fbbcbc31"
+],
+"clear": [],
+"radius": 40,
+"near": 230,
+"hero": false,
+"samples": [],
+"files": {
+"near": "palazzo_pitti.glb",
+"far": "palazzo_pitti_far.glb"
+},
+"tris": {
+"near": 79726,
+"far": 5958
+},
+"bytes": {
+"near": 1028816,
+"far": 65940
+},
+"box": [
+[
+-28.2,
+-4.0,
+-14.4
+],
+[
+37.2,
+40.8,
+42.0
+]
+]
+},
+"innocenti": {
+"origin": [
+405,
+48.7,
+-350
+],
+"replaces": [],
+"clear": [
+[
+[
+368,
+-322
+],
+[
+415,
+-381
+],
+[
+427,
+-372
+],
+[
+380,
+-313
+]
+]
+],
+"radius": 38,
+"near": 230,
+"hero": false,
+"samples": [],
+"files": {
+"near": "innocenti.glb",
+"far": "innocenti_far.glb"
+},
+"tris": {
+"near": 34884,
+"far": 6170
+},
+"bytes": {
+"near": 326500,
+"far": 62988
+},
+"box": [
+[
+-38.3,
+-1.0,
+-33.4
+],
+[
+21.2,
+20.2,
+36.2
+]
+]
+}
+}

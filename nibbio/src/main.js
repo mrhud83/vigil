@@ -10,7 +10,7 @@ const CITY = { florence: { lat: 43.7731, lon: 11.2560, name: 'Florence' }, rome:
 const READY = ['florence'];                    // places that have passed review
 const S = { city: READY.includes(P.get('city')) ? P.get('city') : 'florence', time: TIMES.some(([k]) => k === P.get('time')) ? P.get('time') : 'golden', quality: null, view: P.get('view') === 'gopro' ? 'gopro' : 'chase', screen: 'menu' };
 const canvas = $('view'), input = createInput(canvas), audio = createAudio();
-let G = null, busy = false, raf = 0, last = 0, held = false;
+let faded = 0, G = null, busy = false, raf = 0, last = 0, held = false;
 
 const screen_ = (s) => { S.screen = s; document.body.dataset.screen = s; $('menu').inert = s !== 'menu'; $('hud').inert = s !== 'fly'; input.setEnabled(s === 'fly'); if (s === 'fly') canvas.focus({ preventScroll: true }); };
 function fail(msg, err) { if (err) console.error(err); $('failText').textContent = msg; $('fail').hidden = false; cancelAnimationFrame(raf); }
@@ -39,7 +39,7 @@ async function build(keep) {
   const world = createWorld({ engine, sky, city: S.city, quality: S.quality, onProgress: progress }), machine = createMachine({ engine, quality: S.quality });
   await Promise.all([world.ready, machine.ready]);
   engine.scene.add(world.group, machine.group);
-  const flight = createFlight({ rig: rig.RIG ?? rig, heightAt: world.surfaceAt ?? world.heightAt, windField: world.windField, hit: world.hit, sunDir: sky.sunDir });
+  const flight = createFlight({ rig: rig.RIG ?? rig, heightAt: world.surfaceAt ?? world.heightAt, windField: world.windField, hit: world.hit, sunDir: sky.sunDir, city: S.city, tuning: S.quality === 'low' ? { hz: 120 } : {} });
   flight.reset(from ?? world.spawn); const cams = createCameras({ engine, machine, flight, surfaceAt: world.surfaceAt }); cams.setView(S.view);
   if (flight.setAssist) flight.setAssist($('optAssist').checked);
   G = { city: S.city, engine, sky, world, machine, flight, cams };
@@ -57,7 +57,7 @@ async function fly(keep) {
 function tick(dt) {
   const { engine, sky, world, machine, flight, cams } = G, inp = input.poll(dt);
   flight.step(dt, inp); machine.setPose(flight.state); machine.update(dt); cams.update(dt, inp); sky.update?.(dt, engine.camera); world.update(engine.camera, dt, flight.state); engine.render(dt);
-  const s = flight.state, g = world.heightAt(s.pos.x, s.pos.z), agl = s.pos.y - Math.max(0, g); audio.update(s, dt, { view: S.view, agl, overWater: world.isWater?.(s.pos.x, s.pos.z) ?? g <= 0 });
+  const s = flight.state; if (s.fade !== faded) $('fade').style.opacity = faded = s.fade; const g = world.heightAt(s.pos.x, s.pos.z), agl = s.pos.y - Math.max(0, g); audio.update(s, dt, { view: S.view, agl, overWater: world.isWater?.(s.pos.x, s.pos.z) ?? g <= 0 });
   if (document.body.classList.contains('gauge')) { $('gAlt').textContent = `${Math.round(agl)} m up`; $('gSpd').textContent = `${Math.round(s.airspeed * 3.6)} km/h`; }
 }
 function frame(t) { if (S.screen !== 'fly') return; const dt = Math.min(.1, Math.max(.001, (t - last) / 1000)); last = t; if (!$('settings').open) { try { tick(dt); } catch (e) { return fail('Something broke in mid-air. Reload to fly again.', e); } } raf = requestAnimationFrame(frame); }

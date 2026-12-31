@@ -1,10 +1,12 @@
 // src/render/sky.js — sun, moon and air. Table-based atmosphere after Hillaire (EGSR 2020): transmittance, multiple scattering, sky view, aerial perspective.
-// createSky({lat, lon}) can be made before the engine; the engine calls sky.update(renderer, camera) once per frame and only redoes what changed.
+// createSky({lat, lon}) can be made before the engine; hours are local solar time unless tz (hours east of UTC) is given;
+// date is in today's calendar, default 24 April 1505. The engine calls sky.update(renderer, camera) once per frame and only redoes what changed.
 import * as THREE from 'three';
 import { UTIL, E_SUN } from './common.glsl.js';
 import { makePass, runPass, makeRT, u } from './pass.js';
 
-const RG = 6360, RT = 6440, BR = [5.802e-3, 13.558e-3, 33.1e-3], OZ = [0.65e-3, 1.881e-3, 0.085e-3];   // km, 1/km
+const RG = 6360, RT = 6440, BR = [7.4e-3, 13.6e-3, 29.8e-3], OZ = [1.65e-3, 1.80e-3, 0.11e-3];   // km, 1/km; averaged over what the sRGB primaries stand for (about 615, 549, 460 nm), so twilight comes out blue, not magenta
+const ANG = [0.86, 1.0, 1.26];
 const SUN_TINT = [1.0, 0.965, 0.92];                                     // sunlight above the air, linear sRGB
 const deg = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
 
@@ -28,22 +30,22 @@ const dirFrom = (el, az, v = new THREE.Vector3()) => v.set(Math.cos(el * deg) * 
 
 // what each named time looks like: sun height that defines it, haze (aerosol extinction per km at sea level), mist, clouds, and the photographer's settings
 export const TIMES = {
-  dawn:    { el: 2.2, rising: true,  haze: 0.075, mist: 1.0, cover: 0.30, dens: 0.8, cirrus: 0.55, ev: -0.05, wb: 5200 },
-  morning: { el: 24,  rising: true,  haze: 0.060, mist: 0.10, cover: 0.34, dens: 0.9, cirrus: 0.25, ev: 0.0, wb: 5700 },
-  midday:  { el: 62,  rising: true,  haze: 0.050, mist: 0.0, cover: 0.40, dens: 1.0, cirrus: 0.20, ev: 0.0, wb: 5900 },
-  golden:  { el: 9,   rising: false, haze: 0.072, mist: 0.05, cover: 0.36, dens: 0.9, cirrus: 0.50, ev: 0.0, wb: 5300 },
-  dusk:    { el: -3.2, rising: false, haze: 0.070, mist: 0.12, cover: 0.32, dens: 0.8, cirrus: 0.70, ev: -0.35, wb: 5400 },
-  night:   { hours: 23.75, haze: 0.045, mist: 0.10, cover: 0.24, dens: 0.8, cirrus: 0.30, ev: -1.5, wb: 4900 },
+  dawn:    { el: 2.0, rising: true,  haze: 0.050, basin: 1.0, mist: 1.0, cover: 0.13, dens: 0.8, cirrus: 0.55, ev: -0.10, wb: 5500 },
+  morning: { el: 26,  rising: true,  haze: 0.047, basin: 0.65, mist: 0.03, cover: 0.20, dens: 0.9, cirrus: 0.25, ev: 0.0, wb: 5800 },
+  midday:  { hours: 12.2, haze: 0.055, basin: 0.60, mist: 0.0, cover: 0.27, dens: 1.0, cirrus: 0.18, ev: 0.25, wb: 5900 },
+  golden:  { el: 7.0, rising: false, haze: 0.048, basin: 0.95, mist: 0.0, cover: 0.20, dens: 0.9, cirrus: 0.50, ev: 0.0, wb: 6000 },
+  dusk:    { el: -3.4, rising: false, haze: 0.050, basin: 1.0, mist: 0.06, cover: 0.17, dens: 0.8, cirrus: 0.70, ev: -0.35, wb: 5100 },
+  night:   { hours: 23.0, haze: 0.040, basin: 0.6, mist: 0.10, cover: 0.13, dens: 0.8, cirrus: 0.30, ev: -1.6, wb: 5000 },
 };
 
 const ATM = /* glsl */`
 const float RG = ${RG.toFixed(1)}, RT = ${RT.toFixed(1)};
 const vec3 BR = vec3(${BR.join(',')}), OZ = vec3(${OZ.join(',')});
 uniform float uMie;      // scattering + absorption by aerosol at sea level, 1/km
-const float HM = 1.2, SSA = 0.93;
-void medium(float h, out vec3 sR, out float sM, out vec3 ext){
+const float HM = 1.2, SSA = 0.93; const vec3 ANG = vec3(0.86, 1.0, 1.26);
+void medium(float h, out vec3 sR, out vec3 sM, out vec3 ext){
   float r = exp(-h / 8.0), m = exp(-h / HM) + 0.02 * exp(-h / 6.0);
-  sR = BR * r; sM = uMie * m * SSA; ext = sR + uMie * m + OZ * max(0.0, 1.0 - abs(h - 25.0) / 15.0);
+  sR = BR * r; sM = ANG * uMie * m * SSA; ext = sR + ANG * uMie * m + OZ * max(0.0, 1.0 - abs(h - 25.0) / 15.0);
 }
 float topDist(float r, float mu){ return max(0.0, -r * mu + sqrt(max(0.0, r * r * (mu * mu - 1.0) + RT * RT))); }
 float groundDist(float r, float mu){ float D = r * r * (mu * mu - 1.0) + RG * RG; if (mu >= 0.0 || D < 0.0) return -1.0; return -r * mu - sqrt(D); }
@@ -61,7 +63,7 @@ vec3 march(float h0, vec3 d, float tMax, int steps, vec3 L, vec3 E, out vec3 T){
   for (int i = 0; i < steps; i++) {
     float f = (float(i) + 1.0) / float(steps), t1 = tMax * f * f, dt = t1 - t0, t = t0 + dt * 0.4; t0 = t1;
     vec3 p = vec3(0.0, r0, 0.0) + d * t; float r = length(p), h = max(r - RG, 0.0), mu = dot(p / r, L);
-    vec3 sR, ext; float sM; medium(h, sR, sM, ext);
+    vec3 sR, ext; vec3 sM; medium(h, sR, sM, ext);
     vec3 s = sunT(h, mu) * (sR * pr + sM * pm) + multi(h, mu) * (sR + sM), st = exp(-ext * dt);
     S += T * (s - s * st) / max(ext, 1e-7); T *= st;
   }
@@ -72,7 +74,7 @@ const transFrag = UTIL + ATM + /* glsl */`
 void main(){
   float a = vUv.x * 2.0 - 1.0, mu = sign(a) * a * a, h = vUv.y * vUv.y * (RT - RG), r = RG + h;
   float gd = groundDist(r, mu), t = topDist(r, mu); vec3 tau = vec3(0.0); const int N = 48;
-  for (int i = 0; i < N; i++) { float x = (float(i) + 0.5) / float(N) * t; float hh = sqrt(r * r + x * x + 2.0 * r * mu * x) - RG; vec3 sR, e; float sM; medium(max(hh, 0.0), sR, sM, e); tau += e * t / float(N); }
+  for (int i = 0; i < N; i++) { float x = (float(i) + 0.5) / float(N) * t; float hh = sqrt(r * r + x * x + 2.0 * r * mu * x) - RG; vec3 sR, e; vec3 sM; medium(max(hh, 0.0), sR, sM, e); tau += e * t / float(N); }
   // the disc sinks behind the edge of the earth over half a degree
   float muH = -sqrt(max(0.0, 1.0 - (RG / r) * (RG / r))); float vis = smoothstep(-0.0095, 0.0045, mu - muH);
   outColor = vec4(exp(-tau) * vis, 1.0);
@@ -87,7 +89,7 @@ void main(){
     float z = 1.0 - (2.0 * float(k) + 1.0) / float(ND), a = float(k) * 2.39996323, q = sqrt(max(0.0, 1.0 - z * z)); vec3 d = vec3(q * cos(a), z, q * sin(a));
     float r0 = RG + h0, gd = groundDist(r0, d.y), t = gd > 0.0 ? gd : topDist(r0, d.y), dt = t / float(NS); vec3 T = vec3(1.0);
     for (int i = 0; i < NS; i++) {
-      vec3 p = vec3(0.0, r0, 0.0) + d * (float(i) + 0.35) * dt; float r = length(p), h = max(r - RG, 0.0); vec3 sR, e; float sM; medium(h, sR, sM, e);
+      vec3 p = vec3(0.0, r0, 0.0) + d * (float(i) + 0.35) * dt; float r = length(p), h = max(r - RG, 0.0); vec3 sR, e; vec3 sM; medium(h, sR, sM, e);
       vec3 s = sR + sM, st = exp(-e * dt), g = (1.0 - st) / max(e, 1e-7);
       L2 += T * s * g * texture(uTrans, tUV(h, dot(p / r, L))).rgb / (4.0 * NIB_PI) / float(ND) ; F += T * s * g / float(ND); T *= st;
     }
@@ -127,15 +129,15 @@ vec3 envLight(vec3 d){
 const readFrag = UTIL + SKYLIGHT + /* glsl */`void main(){ float z = vUv.y, a = (vUv.x) * 2.0 * NIB_PI, q = sqrt(max(0.0, 1.0 - z * z)); outColor = vec4(min(envLight(vec3(q * cos(a), max(z, 0.005), q * sin(a))), vec3(500.0)), 1.0); }`;
 const envFrag = UTIL + SKYLIGHT + /* glsl */`uniform vec3 uFX; uniform vec3 uFY; uniform vec3 uFZ; void main(){ vec2 p = vUv * 2.0 - 1.0; outColor = vec4(min(envLight(normalize(uFZ + uFX * p.x + uFY * p.y)), vec3(200.0)), 1.0); }`;
 
-export function createSky({ lat = 43.7731, lon = 11.256, date = { y: 2026, m: 6, d: 21 }, tz = 2, groundAlbedo = [0.20, 0.165, 0.125], haze = 1 } = {}) {
-  const V3 = THREE.Vector3, sky = {
+export function createSky({ lat = 43.7731, lon = 11.256, date = { y: 1505, m: 4, d: 24 }, tz = null, groundAlbedo = [0.235, 0.17, 0.115], haze = 1, engine = null } = {}) {
+  const V3 = THREE.Vector3, zone = tz ?? lon / 15, noon = 12 + zone - lon / 15, sky = {
     lat, lon, date, tz, time: 'golden', hours: 12, haze, sunEl: 0, sunAz: 0, preset: { ...TIMES.golden },
     sunDir: new V3(0, 1, 0), sunColor: new V3(), moonDir: dirFrom(34, 158), moonPhase: 0.93, keyDir: new V3(0, 1, 0), keyColor: new V3(), skySH: Array.from({ length: 9 }, () => new V3()),
     cloudE: new V3(), skyIrradiance: new V3(), groundRadiance: new V3(), version: 0,
   };
   // uniforms every lit material reads
   sky.uniforms = {
-    uAerial: u(null), uKeyDir: u(sky.keyDir), uKeyE: u(sky.keyColor), uAir: u(new THREE.Vector4(5e-5, 1200, 60000, 0)), uMist: u(new THREE.Vector4(0, 60, 40, 0.25)), uMistCol: u(new V3()),
+    uAerial: u(null), uKeyDir: u(sky.keyDir), uKeyE: u(sky.keyColor), uAir: u(new THREE.Vector4(5e-5, 1200, 60000, 0)), uMist: u(new THREE.Vector4(0, 60, 40, 0.25)), uBasin: u(new THREE.Vector4(0, 45, 110, 0)), uMistCol: u(new V3()),
     uSH: u(sky.skySH), uSkyEnv: u(null), uSkyEnvLod: u(6), uNight: u(0), uBounceAlb: u(new V3(...groundAlbedo)),
   };
   // uniforms of the sky picture itself
@@ -149,13 +151,13 @@ export function createSky({ lat = 43.7731, lon = 11.256, date = { y: 2026, m: 6,
   // light left after the air, from height h (km) towards elevation sine mu
   function transmittance(h, mu) {
     const r = RG + h, t = Math.max(0, -r * mu + Math.sqrt(Math.max(0, r * r * (mu * mu - 1) + RT * RT))), n = 64, tau = [0, 0, 0], mie = I.uMie.value;
-    for (let i = 0; i < n; i++) { const x = (i + 0.5) / n * t, hh = Math.max(0, Math.sqrt(r * r + x * x + 2 * r * mu * x) - RG), a = Math.exp(-hh / 8), m = mie * (Math.exp(-hh / 1.2) + 0.02 * Math.exp(-hh / 6)), o = Math.max(0, 1 - Math.abs(hh - 25) / 15); for (let k = 0; k < 3; k++) tau[k] += (BR[k] * a + m + OZ[k] * o) * t / n; }
+    for (let i = 0; i < n; i++) { const x = (i + 0.5) / n * t, hh = Math.max(0, Math.sqrt(r * r + x * x + 2 * r * mu * x) - RG), a = Math.exp(-hh / 8), m = mie * (Math.exp(-hh / 1.2) + 0.02 * Math.exp(-hh / 6)), o = Math.max(0, 1 - Math.abs(hh - 25) / 15); for (let k = 0; k < 3; k++) tau[k] += (BR[k] * a + m * ANG[k] + OZ[k] * o) * t / n; }
     const muH = -Math.sqrt(Math.max(0, 1 - (RG / r) ** 2)), s = clamp((mu - muH + 0.0095) / 0.014, 0, 1), vis = s * s * (3 - 2 * s);
     return tau.map((x) => Math.exp(-x) * vis);
   }
   function solveHours(el, rising) {
-    let best = 12, err = 1e9; const noon = 13.3;
-    for (let h = rising ? 3 : noon; h <= (rising ? noon : 23.5); h += 0.01) { const e = Math.abs(sunPosition(lat, lon, date, h, tz).el - el); if (e < err) { err = e; best = h; } }
+    let best = noon, err = 1e9;
+    for (let h = rising ? noon - 9 : noon; h <= (rising ? noon : noon + 9); h += 0.01) { const e = Math.abs(sunPosition(lat, lon, date, h, zone).el - el); if (e < err) { err = e; best = h; } }
     return best;
   }
   sky.hoursOf = (id) => TIMES[id].hours ?? solveHours(TIMES[id].el, TIMES[id].rising);
@@ -167,15 +169,19 @@ export function createSky({ lat = 43.7731, lon = 11.256, date = { y: 2026, m: 6,
     else {
       h = ((t % 24) + 24) % 24; const l = Object.keys(TIMES).map((id) => [sky.hoursOf(id), TIMES[id], id]).sort((a, b) => a[0] - b[0]);
       let i = l.findIndex((x) => x[0] > h); const b = l[i < 0 ? 0 : i], a = l[(i < 0 ? 0 : i) - 1] || l[l.length - 1], span = ((b[0] - a[0]) + 24) % 24 || 24, k = (((h - a[0]) + 24) % 24) / span;
-      p = {}; for (const key of ['haze', 'mist', 'cover', 'dens', 'cirrus', 'ev', 'wb']) p[key] = lerp(a[1][key], b[1][key], k); sky.time = (k < 0.5 ? a : b)[2];
+      p = {}; for (const key of ['haze', 'basin', 'mist', 'cover', 'dens', 'cirrus', 'ev', 'wb']) p[key] = lerp(a[1][key], b[1][key], k); sky.time = (k < 0.5 ? a : b)[2];
     }
-    sky.hours = h; sky.preset = p; const s = sunPosition(lat, lon, date, h, tz); sky.sunEl = s.el; sky.sunAz = s.az; dirFrom(s.el, s.az, sky.sunDir);
+    sky.hours = h; sky.preset = p; const s = sunPosition(lat, lon, date, h, zone); sky.sunEl = s.el; sky.sunAz = s.az; dirFrom(s.el, s.az, sky.sunDir);
     I.uMie.value = p.haze * sky.haze; dirtyAir = dirtySun = true; light(); return sky;
   };
   sky.setHaze = (k) => { sky.haze = k; return sky.setTime(typeof sky.time === 'string' && Math.abs(sky.hours - sky.hoursOf(sky.time)) < 0.02 ? sky.time : sky.hours); };
   // valley mist: base height of the ground it lies on, thickness, strength multiplier (the world sets this per city)
-  sky.setMist = ({ base = 45, height = 45, strength = 1 } = {}) => { sky.mist = { base, height, strength }; light(); };
-  sky.mist = { base: 45, height: 45, strength: 1 };
+  sky.setMist = (o = {}) => { Object.assign(sky.mist, o); dirtySun = true; light(); };
+  sky.mist = { base: 48, height: 13, strength: 1 };
+  // haze that fills the valley (the Arno basin): thick near the river, clear some 150 m up. Same idea, thicker layer, blue rather than white
+  sky.setBasin = (o = {}) => { Object.assign(sky.basin, o); dirtySun = true; light(); };
+  sky.basin = { base: 45, height: 115, strength: 1 };
+  sky.setGround = (rgb) => { groundAlbedo = rgb; sky.uniforms.uBounceAlb.value.fromArray(rgb); I.uGroundAlb.value.fromArray(rgb); sky.invalidate(); };
 
   function light() {
     const useMoon = sky.sunEl < -8.5, key = useMoon ? sky.moonDir : sky.sunDir, E = useMoon ? [0.055, 0.060, 0.070] : SUN_TINT.map((x) => x * E_SUN);
@@ -186,7 +192,8 @@ export function createSky({ lat = 43.7731, lon = 11.256, date = { y: 2026, m: 6,
     sky.sunColor.set(...SUN_TINT.map((x, i) => x * E_SUN * Ts[i])); P.uSunDisc.value.copy(sky.sunColor).multiplyScalar(1 / 6.8e-5 * 0.16);   // the true disc would overflow; bloom restores the glare
     const night = clamp((-3 - sky.sunEl) / 6, 0, 1); sky.uniforms.uNight.value = clamp((1.5 - sky.sunEl) / 6, 0, 1); P.uStars.value = clamp((-6 - sky.sunEl) / 6, 0, 1);
     P.uNightSky.value.set(0.00030, 0.00042, 0.00072).multiplyScalar(night); const Tm = transmittance(0.15, sky.moonDir.y); P.uMoonE.value.set(1.0 * Tm[0], 0.95 * Tm[1], 0.86 * Tm[2]).multiplyScalar(0.35 + 0.65 * (1 - night)); P.uMoonPhase.value = sky.moonPhase;
-    sky.uniforms.uAir.value.x = I.uMie.value * 1e-3; const m = sky.mist; sky.uniforms.uMist.value.set(0.00042 * sky.preset.mist * m.strength, m.base, m.height, 0.55);
+    sky.uniforms.uAir.value.x = I.uMie.value * 1e-3; const m = sky.mist; sky.uniforms.uMist.value.set(0.0034 * sky.preset.mist * m.strength, m.base, m.height, 0.75);
+    const b = sky.basin; sky.uniforms.uBasin.value.set(0.000135 * sky.preset.basin * sky.haze * b.strength, b.base, b.height, 0);
     P.uCloudAvg.value.set(sky.preset.cover, 0.75, 0, 0);
   }
 
@@ -205,6 +212,10 @@ export function createSky({ lat = 43.7731, lon = 11.256, date = { y: 2026, m: 6,
   // cube faces in GL order; +y up in our world, WebGL cube faces are stored top-down
   const FACES = [[[0, 0, -1], [0, -1, 0], [1, 0, 0]], [[0, 0, 1], [0, -1, 0], [-1, 0, 0]], [[1, 0, 0], [0, 0, 1], [0, 1, 0]], [[1, 0, 0], [0, 0, -1], [0, -1, 0]], [[1, 0, 0], [0, -1, 0], [0, 0, 1]], [[-1, 0, 0], [0, -1, 0], [0, 0, -1]]];
   function ambient(renderer) {
+    const lit = () => P.uCloudLit.value.copy(sky.cloudE).multiplyScalar(0.17).add(sky.skyIrradiance.clone().multiplyScalar(0.18));
+    sky.skyIrradiance.set(0, 0, 0); lit(); gather(renderer); lit(); gather(renderer); lit();
+  }
+  function gather(renderer) {
     runPass(renderer, R.mR, R.read); renderer.readRenderTargetPixels(R.read, 0, 0, 32, 16, buf);
     const n = 512, L = Array.from({ length: 9 }, () => [0, 0, 0]), E = [0, 0, 0], w = 2 * Math.PI / n, K = [0.282095, 0.488603, 0.488603, 0.488603, 1.092548, 1.092548, 0.315392, 1.092548, 0.546274], A = [Math.PI, 2.094395, 2.094395, 2.094395, 0.785398, 0.785398, 0.785398, 0.785398, 0.785398];
     const add = (x, y, z, c, w) => { const b = [1, y, z, x, x * y, y * z, 3 * z * z - 1, x * z, x * x - y * y]; for (let k = 0; k < 9; k++) for (let j = 0; j < 3; j++) L[k][j] += c[j] * w * b[k] * K[k]; };
@@ -214,12 +225,12 @@ export function createSky({ lat = 43.7731, lon = 11.256, date = { y: 2026, m: 6,
     const kd = sky.keyDir.y, G = groundAlbedo.map((a, k) => a * (E[k] + sky.keyColor.getComponent(k) * Math.max(kd, 0) * 0.62) / Math.PI);        // a third of the ground lies in the shadow of walls and trees
     sky.groundRadiance.fromArray(G); for (const [x, y, z] of px) add(x, -y, z, G, w);
     for (let k = 0; k < 9; k++) sky.skySH[k].fromArray(L[k]).multiplyScalar(A[k] * K[k]);
-    const cE = sky.cloudE, s = sky.sunEl; P.uCloudLit.value.set(cE.x, cE.y, cE.z).multiplyScalar(0.17).add(sky.skyIrradiance.clone().multiplyScalar(0.18));
-    sky.uniforms.uMistCol.value.copy(sky.skyIrradiance).multiplyScalar(0.8 / Math.PI * 0.62).add(sky.keyColor.clone().multiplyScalar(0.035));
+    sky.uniforms.uMistCol.value.copy(sky.skyIrradiance).multiplyScalar(1 / Math.PI).add(sky.groundRadiance).multiplyScalar(0.5);
   }
   function env(renderer) { for (let f = 0; f < 6; f++) { const [x, y, z] = FACES[f]; R.fx.value.fromArray(x); R.fy.value.fromArray(y); R.fz.value.fromArray(z); R.env.texture.generateMipmaps = f === 5; runPass(renderer, R.mE, R.env, f); } }
 
-  sky.update = (renderer, camera) => {
+  sky.update = () => {};                                       // others may call this each frame; the tables are redone by the engine
+  sky.renderTables = (renderer, camera) => {
     if (!R) init(renderer);
     const h = clamp((camera ? camera.position.y : 100) / 1000, 0.002, 4), moved = Math.abs(h - lastH) > 0.012 + lastH * 0.04;
     if (!dirtyAir && !dirtySun && !moved) return false;
@@ -232,6 +243,6 @@ export function createSky({ lat = 43.7731, lon = 11.256, date = { y: 2026, m: 6,
   };
   sky.invalidate = () => { dirtyAir = dirtySun = true; };
   sky.dispose = () => { if (R) for (const k in R) if (R[k].dispose) R[k].dispose(); R = null; };
-  sky.setTime('golden');
+  sky.setTime('golden'); if (engine) engine.setSky(sky);
   return sky;
 }

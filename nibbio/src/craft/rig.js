@@ -84,7 +84,7 @@ const MID_REF = [v3(0.62, 0.128, -0.372), ...MID_Z.map((z, i) => {
   let a = 0, b = 1; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (ribRef(i, m)[2] < z) a = m; else b = m; }
   const p = ribRef(i, a); return v3(p[0], p[1] - (i ? 0.024 : 0.012) - MID_R[i], z);
 })];
-{ const p = MID_REF[8], q = MID_REF[7]; MID_REF.push(v3(p[0] + (p[0] - q[0]) * 0.55, p[1] + (p[1] - q[1]) * 0.55, p[2] + 0.02)); }
+{ const p = MID_REF[8], q = MID_REF[7]; MID_REF.push(v3(p[0] + (p[0] - q[0]) * 0.24, p[1] + (p[1] - q[1]) * 0.24, p[2] + 0.02)); }
 
 export const SPARS = {
   // the root pole of each wing runs through the centre to a cut end on the other side. Right wing = rear pole, left wing = front pole.
@@ -120,7 +120,7 @@ const LE_T = LE_X.map(x => leRefCurve.solve(0, x)); LE_T[7] = 1;
 /** v of a cloth row at a column (the hem is cut in scallops between the ribs). */
 export function clothRowV(gu, row) {
   const C = CLOTH_WING.ribCols; let i = 0; while (i < C.length - 2 && gu > C[i + 1]) i++;
-  const t = (gu - C[i]) / (C[i + 1] - C[i]), hem = CLOTH_WING.clothEnd - 0.055 * Math.sin(Math.PI * t), f = row / (CLOTH_WING.nv - 1);
+  const t = (gu - C[i]) / (C[i + 1] - C[i]), hem = CLOTH_WING.clothEnd - 0.034 * Math.sin(Math.PI * t), f = row / (CLOTH_WING.nv - 1);
   return hem * (0.85 * f + 0.15 * f * f);   // rows a little denser at the leading edge
 }
 /** Rest cloth grid of a wing. Float32Array(nu*nv*3), index = (row*nu + col)*3; col 0 = root rib .. 23 = tip pole, row 0 = leading spar .. 13 = hem. */
@@ -259,16 +259,16 @@ export const FRAME = {
   hangers: { x: 0.205, topY: -0.24, bottomY: -0.415, z: 0.02 },                // the two hanging pegs with rollers under the board
   wheels: { x: 0.215, y: -0.03, z: 0.12, radius: 0.075, teeth: 14, pinion: { y: -0.135, radius: 0.034, teeth: 7 } }
 };
-export const STIRRUPS = { bar: 0.17, ropeLength: 1.05, R: [0.105, -0.23, 1.10], L: [-0.105, -0.23, 1.10], stroke: 0.22 };   // foot bar centres at mid stroke; stroke along z
+export const STIRRUPS = { bar: 0.17, ropeLength: 1.05, R: [0.112, -0.333, 1.074], L: [-0.112, -0.333, 1.074], stroke: 0.18 };   // foot bar centres at mid stroke; stroke along z
 
 /* ------------------------------------------------------------------ pilot: 1.75 m wooden figure, prone, face forward */
 export const PILOT = {
   height: 1.75, mass: 66,
   joints: {                                                                      // rest pose, right side; mirror x for the left
     pelvis: [0, -0.040, 0.235], waist: [0, -0.030, 0.135], chest: [0, -0.025, -0.060], neck: [0, 0.015, -0.225], head: [0, 0.035, -0.310], headCentre: [0, 0.015, -0.385],
-    shoulder: [0.180, 0.000, -0.130], elbow: [0.375, -0.120, 0.020], wrist: [0.335, -0.165, -0.270], hip: [0.092, -0.065, 0.275], knee: [0.125, -0.200, 0.660], ankle: [0.105, -0.165, 1.055]
+    shoulder: [0.180, 0.000, -0.130], elbow: [0.375, -0.120, 0.020], wrist: [0.335, -0.165, -0.270], hip: [0.092, -0.065, 0.275], knee: [0.130, -0.280, 0.655], ankle: [0.112, -0.225, 1.030]
   },
-  lengths: { upperArm: 0.275, foreArm: 0.262, hand: 0.17, thigh: 0.415, shin: 0.400, foot: 0.235, headHeight: 0.245 },
+  lengths: { upperArm: 0.275, foreArm: 0.262, hand: 0.17, thigh: 0.440, shin: 0.430, foot: 0.235, headHeight: 0.245 },
   shift: { lateral: 0.10, fore: 0.09 }                                           // metres of torso travel at pilot.lateral / fore = 1 (+x right, fore = towards -z)
 };
 
@@ -285,7 +285,7 @@ export const DRIVE_ROPES = [
 
 /* ------------------------------------------------------------------ sockets */
 export const SOCKETS = {
-  gopro: { position: [0.0, 0.395, -0.120], lookPitch: -0.36, fov: 82, note: 'clamped to the ridge of the centre stirrup; sees both roots, ropes, hoop, hands' },
+  gopro: { position: [0.0, 0.470, 0.030], lookPitch: -0.30, fov: 82, note: 'clamped to the ridge of the centre stirrup; sees both roots, ropes, hoop, hands' },
   goproLow: { position: [0.0, 0.045, -0.640], lookPitch: -0.05, fov: 88, note: 'on the hoop, ahead of the face; clean horizon' },
   goproBack: { position: [0.30, 0.24, -0.62], lookYaw: Math.PI - 0.42, lookPitch: -0.18, fov: 84, note: 'looks back at the pilot' },
   chase: { position: [0, 1.35, 6.4], lookAt: [0, 0.05, -1.2], fov: 46 }

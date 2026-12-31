@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Machine bench</title>
+<style>html,body{margin:0;height:100%;background:#222;overflow:hidden}canvas{width:100%;height:100%;display:block}#bar{position:fixed;left:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:6px;font:13px system-ui}#bar button{background:#0009;color:#fff;border:1px solid #fff5;padding:5px 9px;border-radius:4px}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<canvas id="c"></canvas><div id="bar"></div>
+<script type="module">
+// Bench for the machine.  ?q=ultra&view=side|low|field|desert|front|hand|gopro|chase|barn&time=golden&t=1.3&pose=ref|demo   Drag to orbit, wheel to zoom.
+import * as THREE from 'three'; import { createEngine } from './src/render/engine.js'; import { createSky } from './src/render/sky.js'; import { createMachine, REFERENCE_POSE, demoState } from './src/craft/machine.js';
+const Q = new URLSearchParams(location.search), still = Q.has('shoot'), canvas = document.getElementById('c'), quality = Q.get('q') || 'ultra';
+const engine = createEngine({ canvas, quality: Q.get('rq') || (quality === 'cine' ? 'ultra' : quality), still }), sky = createSky({ lat: 43.7731, lon: 11.256 }); engine.setSky(sky); sky.setTime(Q.get('time') || 'golden');
+const { scene, camera } = engine, machine = createMachine({ engine, quality }); scene.add(machine.group);
+const Y0 = 60, off = Q.has('fly') ? 140 : +(Q.get('h') || .43); machine.group.position.set(0, Y0 + off, 0);
+{ const g = new THREE.PlaneGeometry(4000, 4000); g.rotateX(-Math.PI / 2); const m = engine.patchMaterial(new THREE.MeshStandardMaterial({ color: 0x8a7a55, roughness: .95 }), { surface: 'float n1 = gN(s.P.xz * 0.7), n2 = gN(s.P.xz * 9.0), n3 = gN(s.P.xz * 63.0); s.albedo = mix(vec3(0.20, 0.155, 0.085), vec3(0.33, 0.27, 0.16), n1 * 0.6 + n2 * 0.4) * (0.72 + 0.5 * n3);', fragmentPars: 'float gN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(nibHash(i), nibHash(i + vec2(1.0, 0.0)), f.x), mix(nibHash(i + vec2(0.0, 1.0)), nibHash(i + 1.0), f.x), f.y); }' }); const o = new THREE.Mesh(g, m); o.position.y = Y0; o.receiveShadow = true; scene.add(o); }
+window.THREE = THREE; window.dev = { engine, sky, machine, REFERENCE_POSE, demoState };
+const tgt = new THREE.Vector3(); let fov = 40;
+// the engine owns the projection: angles go through its film camera.  fstop 0 = everything sharp
+const lens = (f, o = {}) => engine.setFilm({ focalMm: 18 / (Math.tan(f * Math.PI / 360) * innerWidth / innerHeight), fstop: 0, lens: 'spherical', ...o }); window.lens = lens;
+// cam([x,y,z], [tx,ty,tz], fov) in body coordinates of the parked machine
+window.cam = (p, a, f = 40, roll = 0) => { machine.group.updateMatrixWorld(true); camera.position.set(...p).applyMatrix4(machine.group.matrixWorld); tgt.set(...a).applyMatrix4(machine.group.matrixWorld); camera.up.set(Math.sin(roll), Math.cos(roll), 0); camera.lookAt(tgt); lens(fov = f); camera.updateMatrixWorld(true); engine.resetHistory?.(); };
+window.socket = n => { const o = machine.sockets[n]; machine.group.updateMatrixWorld(true); o.getWorldPosition(camera.position); o.getWorldQuaternion(camera.quaternion); n.startsWith('gopro') ? (engine.setFilm(null), engine.setLens('gopro')) : lens(o.userData.fov); camera.updateMatrixWorld(true); engine.resetHistory?.(); };
+// cameras solved from the owner's renders (tools/craft/measure_refs.py), body frame
+const REF = {"refSide": {"p": [-7.0704, -0.794, -1.8273], "q": [-0.04026, -0.79515, 0.0818, 0.59952], "fov": 15.45}, "refDesert": {"p": [7.8975, -2.2833, -3.8471], "q": [0.12117, 0.8299, -0.07481, 0.53943], "fov": 17.92}, "refLowSun": {"p": [0.1328, -0.171, -0.7086], "q": [0.02184, 0.91532, -0.15042, 0.37295], "fov": 79.43}, "refTree": {"p": [0.3156, -0.0265, -0.8959], "q": [-0.03312, 0.89316, 0.02307, 0.44793], "fov": 77.68}, "refGrass": {"p": [1.9102, 0.134, -1.041], "q": [-0.03911, 0.82663, 0.03308, 0.56041], "fov": 26.57}, "refHand": {"p": [-0.3688, -0.3247, -1.029], "q": [-0.0903, 0.9131, -0.13568, -0.37375], "fov": 31.19}, "refFront": {"p": [-0.0183, 0.0259, -4.0951], "q": [-0.00236, -0.99757, -0.06962, 0.00271], "fov": 32.42}};
+const VIEWS = { side: [[4.8, .5, .4], [0, .0, .5], 32], low: [[-2.6, -.2, -4.6], [0, .05, 0], 42], front: [[0, .15, -5.2], [0, 0, 0], 46], field: [[3.4, 1.0, -4.6], [0, 0, 0], 44], desert: [[2.4, 1.3, 5.6], [0, 0, 0], 44], barn: [[1.7, -.95, -1.9], [.2, .1, .1], 58], hand: [[.95, .12, -1.05], [.3, -.15, -.3], 34], top: [[0, 9, .01], [0, 0, 0], 44], chase: [[0, 1.35, 6.4], [0, .05, -1.2], 46] };
+let pose = Q.get('pose') || 'ref', time = +(Q.get('t') || 0), run = !still && pose === 'demo';
+const setPose = () => pose === 'ref' ? machine.setPose({ ...REFERENCE_POSE }) : machine.demo(time);
+window.pose = (p, t = 0, o) => { pose = p; time = t; p === 'ref' ? setPose() : machine.setPose(demoState(t, o || {})); run = false; };
+const refcam = r => { const g = machine.group; g.updateMatrixWorld(true); camera.position.set(...r.p).applyMatrix4(g.matrixWorld); camera.quaternion.set(...r.q).premultiply(g.quaternion); lens(r.fov); camera.updateMatrixWorld(true); tgt.setFromMatrixPosition(g.matrixWorld); engine.resetHistory?.(); };
+window.yaw = a => { machine.group.rotation.y = a * Math.PI / 180; machine.group.updateMatrixWorld(true); };
+const view = n => REF[n] ? refcam(REF[n]) : machine.sockets[n] ? socket(n) : cam(...(VIEWS[n] || VIEWS.side)); setPose(); view(Q.get('view') || 'side');
+window.view = view; await machine.ready; console.log('# machine triangles', machine.stats.triangles, JSON.stringify(machine.stats.tags)); engine.installShoot(() => {}); window.__ready = true;
+if (!still) {
+  for (const n of [...Object.keys(REF), ...Object.keys(VIEWS), 'gopro', 'goproLow', 'goproBack']) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => view(n); document.getElementById('bar').append(b); } { const b = document.createElement('button'); b.textContent = 'move / rest'; b.onclick = () => { run = !run; pose = run ? 'demo' : 'ref'; setPose(); }; document.getElementById('bar').append(b); }
+  let d = null; canvas.onpointerdown = e => { d = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); }; canvas.onpointerup = () => { d = null; };
+  const orb = (dx, dy, k) => { const v = camera.position.clone().sub(tgt), s = new THREE.Spherical().setFromVector3(v); s.theta -= dx * .006; s.phi = Math.min(3.0, Math.max(.1, s.phi - dy * .006)); s.radius *= k; camera.position.copy(tgt).add(v.setFromSpherical(s)); camera.up.set(0, 1, 0); camera.lookAt(tgt); };
+  canvas.onpointermove = e => { if (d) { orb(e.clientX - d[0], e.clientY - d[1], 1); d = [e.clientX, e.clientY]; } }; canvas.onwheel = e => { e.preventDefault(); orb(0, 0, Math.exp(e.deltaY * .001)); };
+  const fit = () => engine.resize ? engine.resize() : 0; addEventListener('resize', fit); let last = 0; engine.renderer.setAnimationLoop(ms => { const dt = Math.min(.05, (ms - last) / 1000); last = ms; if (run) { time += dt; machine.demo(time); } engine.render(dt); });
+}
+</script></html>

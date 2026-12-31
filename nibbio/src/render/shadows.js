@@ -13,7 +13,7 @@ const SETS = {
   cine:   { size: 4096, radii: [7, 80, 520, 4000], every: [1, 1, 1, 1], forward: [0, 0.45, 0.5, 0.45] },
 };
 export function createShadows({ renderer, quality, reversed, sky }) {
-  let set, rt, dist = null, distMat; const V3 = THREE.Vector3, V4 = THREE.Vector4;
+  let set, rt, dist = null, distMat, cleared = false; const V3 = THREE.Vector3, V4 = THREE.Vector4;
   const U = {
     uShadowMap: u(null), uShadowDist: u(null), uShadowM: u(Array.from({ length: 4 }, () => new THREE.Matrix4())), uShadowTile: u(Array.from({ length: 4 }, () => new V4())),
     uShadowInfo: u(Array.from({ length: 4 }, () => new V4())), uShadowMeta: u(new V4(reversed ? 1 : 0, 0, 0.0047, 1)),
@@ -35,7 +35,7 @@ export function createShadows({ renderer, quality, reversed, sky }) {
       distMat = makePass('shadow-dist', /* glsl */`uniform sampler2D uD; uniform vec4 uRange; uniform float uRev; void main(){ ivec2 p = ivec2(gl_FragCoord.xy) * 4; float m = 1.0; for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) { float d = texelFetch(uD, p + ivec2(i, j), 0).r; if (uRev > 0.5) d = 1.0 - d; m = min(m, d); } outColor = vec4(m * (vUv.y < 0.5 ? (vUv.x < 0.5 ? uRange.x : uRange.y) : (vUv.x < 0.5 ? uRange.z : uRange.w)), 0.0, 0.0, 1.0); }`, { uD: u(dt), uRange: u(new V4()), uRev: u(reversed ? 1 : 0) });
       U.uShadowDist.value = dist.texture;
     } else { dist = null; U.uShadowDist.value = null; }
-    frame = 0;
+    frame = 0; cleared = false;
   };
   S.setQuality(quality);
 
@@ -57,7 +57,8 @@ export function createShadows({ renderer, quality, reversed, sky }) {
   // scene matrices must be up to date
   S.render = (scene, view, machinePos, uniforms) => {
     const active = S.enabled && sky.keyColor.y > 1e-4; for (let i = 0; i < 4; i++) U.uShadowInfo.value[i].w = active && i < set.radii.length ? 1 : 0;
-    S.calls = 0; if (!active) return;
+    S.calls = 0; if (!cleared) { cleared = true; const a = renderer.autoClear; renderer.autoClear = false; rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); renderer.setRenderTarget(rt); renderer.clear(true, true, false); if (dist) { renderer.setRenderTarget(dist); renderer.clear(true, false, false); } renderer.autoClear = a; }      // materials sample the atlas even when no sun is up
+    if (!active) return;
     if (lastDir.distanceToSquared(sky.keyDir) > 1e-9) frame = 0; lastDir.copy(sky.keyDir);
     const before = renderer.info.render.calls, auto = renderer.autoClear; let ready = false;
     renderer.autoClear = false; rt.scissorTest = true;

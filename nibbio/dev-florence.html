@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>dev-florence</title><style>html,body{margin:0;height:100%;background:#889}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module">
+// Test bench for the landmarks. ?q=near|far|cine  Drive from tools/florence/shoot.mjs through window.shot({...}).
+import * as THREE from 'three'; import { OrbitControls } from './vendor/addons/controls/OrbitControls.js'; import { build } from './src/world/florence/index.js'; import { fallbackMaterials } from './src/world/florence/fallback.js';
+const P = new URLSearchParams(location.search), W = +P.get('w') || innerWidth || 960, Hh = +P.get('h') || innerHeight || 540;
+if (P.get('engine')) { const { bench } = await import('./src/world/florence/bench.js'); await bench(P, W, Hh); await new Promise(() => {}); }
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, Hh); document.body.append(r.domElement); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = .8;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, W / Hh, .3, 20000); scene.background = new THREE.Color(.42, .56, .78); scene.fog = new THREE.FogExp2(new THREE.Color(.55, .65, .78), 1.1e-4);
+const env = new THREE.Scene(); { const g = new THREE.SphereGeometry(100, 32, 16), c = [], p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 100; const k = y < 0 ? [.26, .21, .16] : [.75 - .5 * Math.sqrt(y), .85 - .42 * Math.sqrt(y), 1.05 - .25 * Math.sqrt(y)]; c.push(...k); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); env.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }))); }
+scene.environment = new THREE.PMREMGenerator(r).fromScene(env, 0, .1, 1000).texture; scene.environmentIntensity = 1.0;
+const sun = new THREE.DirectionalLight(new THREE.Color(1, .9, .74), 5.2); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -4e-4; sun.shadow.normalBias = .06; scene.add(sun, sun.target);
+const mats = fallbackMaterials('./', P.get('q') === 'cine' ? 'cine' : 'high');
+const flat = () => 50; let world;
+const gnd = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), (() => { const g = mats.get(P.get('ground') || 'paving_flag'); return g; })()); { const uv = gnd.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 9000, uv.getY(i) * 9000); gnd.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(16).fill(.5).map((v, i) => i % 4 === 3 ? 1 : v), 4)); } gnd.rotation.x = -Math.PI / 2; gnd.position.y = P.get('gy') ? +P.get('gy') : 49.98; gnd.receiveShadow = true; scene.add(gnd);
+world = await build({ heightAt: (P.get('dem') || P.get('gy')) ? null : flat, materials: mats, quality: P.get('q') === 'cine' ? 'cine' : 'ultra', camera: cam, life: P.get('life') !== '0', walls: P.get('walls') !== '0' }); scene.add(world.group);
+const only = P.get('only')?.split(','); if (only) for (const it of world.items) if (!only.includes(it.name)) it.e.files = {};
+window.THREE = THREE; window.dev = { r, scene, cam, sun, world, mats };
+window.shot = async ({ pos, at, fov = 50, az = 215, el = 38, lod = 'near', box = 170, t = 1 }) => {
+  cam.position.set(...pos); cam.lookAt(...at); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+  if (P.get('q') === 'cine') world.setCine({ hero: [[at[0], at[2], 60]] });
+  if (lod === 'auto' || P.get('q') === 'cine') { world.update(0, cam); await world.settled(); world.update(0, cam); } else await world.force(lod); world.update(t, null);
+  const a = az * Math.PI / 180, e = el * Math.PI / 180, d = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); sun.target.position.set(...at); sun.position.copy(sun.target.position).addScaledVector(d, 900); const s = sun.shadow.camera; s.left = s.bottom = -box; s.right = s.top = box; s.near = 100; s.far = 2200; s.updateProjectionMatrix();
+  for (let k = 0; k < 80; k++) { mats.tick(); if (Object.values(mats.photos).flat().every(t => t.userData.ok || t.userData.fail)) break; await new Promise(q => setTimeout(q, 100)); } mats.tick();
+  r.render(scene, cam); return { url: r.domElement.toDataURL('image/jpeg', .9), info: { ...r.info.render } };
+};
+window.ready = true;
+if (!P.get('bench')) { const c = new OrbitControls(cam, r.domElement); cam.position.set(-60, 110, 190); c.target.set(30, 75, -5); c.update(); await window.shot({ pos: cam.position.toArray(), at: c.target.toArray(), lod: 'near' }); let last = 0; r.setAnimationLoop((ms) => { const dt = Math.min(.05, (ms - last) / 1000); last = ms; c.update(); mats.tick(); world.update(dt, cam); r.render(scene, cam); }); }
+</script>

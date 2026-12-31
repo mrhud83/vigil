@@ -90,9 +90,9 @@ let plain = null;
 export function depthMaterialFor(mat, uniforms) {
   if (mat.userData.nibDepth) return mat.userData.nibDepth;
   if (mat.userData.depthMaterial) return (mat.userData.nibDepth = mat.userData.depthMaterial);
-  const o = mat.userData.nib || {}, cut = mat.alphaTest > 0 && (mat.map || mat.alphaMap), moves = o.vertex || mat.displacementMap;
+  const o = mat.userData.nib || {}, cut = mat.alphaTest > 0 && (mat.map || mat.alphaMap), moves = o.vertex || o.vertexNormal || mat.displacementMap;
   if (!cut && !moves) return (mat.userData.nibDepth = plain || (plain = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide })));
-  const d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); if (cut) { d.map = mat.map; d.alphaMap = mat.alphaMap; d.alphaTest = mat.alphaTest; }
+  const d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); d.vertexColors = mat.vertexColors; if (cut) { d.map = mat.map; d.alphaMap = mat.alphaMap; d.alphaTest = mat.alphaTest; }
   if (mat.displacementMap) { d.displacementMap = mat.displacementMap; d.displacementScale = mat.displacementScale; d.displacementBias = mat.displacementBias; }
   if (o.vertex) {
     d.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, uniforms.shared, o.uniforms || {}); sh.defines = Object.assign(sh.defines || {}, o.defines || {}); sh.vertexShader = vertexCode(sh.vertexShader, { vertexPars: o.vertexPars, vertex: 'vec3 objectNormal = vec3(normal);\n' + (o.vertexNormal || '') + '\n' + o.vertex }, false); };

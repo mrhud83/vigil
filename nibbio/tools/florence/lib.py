@@ -1,6 +1,6 @@
 """Mesh library for the Florence landmarks. Metres. Builder frame: x right (east), y up, z towards the viewer (south).
 Every primitive takes a material name from docs/CONTRACT.md. UV0 is metres. Colour = tint/2 (RGB) + ambient occlusion (A)."""
-import numpy as np, shapely, json, os, subprocess, struct, sys, zlib
+import numpy as np, shapely, shapely.affinity, shapely.prepared, json, os, subprocess, struct, sys, zlib
 from shapely.geometry import Polygon, box as sbox
 from shapely.ops import unary_union
 pi=np.pi
@@ -19,7 +19,7 @@ def wallframe(a,b,y=0):
     a=np.asarray(a,float); b=np.asarray(b,float); d=(b-a)/np.linalg.norm(b-a)
     m=np.eye(4); m[:3,0]=(d[0],0,d[1]); m[:3,1]=(0,1,0); m[:3,2]=np.cross(m[:3,0],m[:3,1]); m[:3,3]=(a[0],y,a[1]); return m
 class Mesh:
-    def __init__(s,lod=0): s.lod=lod; s.near=lod==0; s.d={}; s.M=np.eye(4); s.stack=[]; s.tint=np.ones(3)
+    def __init__(s,lod=0): s.lod=lod; s.near=lod<=0; s.cine=lod<0; s.d={}; s.M=np.eye(4); s.stack=[]; s.tint=np.ones(3)
     def push(s,*ms):
         s.stack.append(s.M.copy())
         for m in ms: s.M=s.M@m
@@ -308,9 +308,11 @@ def corbel_table(m,mat,a,b,y,h,out,pitch,tint=None,arch='round',thick=0.5,ends=T
     """arches on brackets carrying a wall face that stands `out` metres proud; y is the springing foot of the brackets, y+h the top of the arch band"""
     a=np.asarray(a,float); b=np.asarray(b,float); L=np.hypot(*(b-a)); n=max(1,int(round(L/pitch))); p=L/n; bw=p*.24; clear=p-bw
     with m.push(wallframe(a,b,y)):
+        m.quad(facemat or mat,(0,0,0),(L,0,0),(L,h,0),(0,h,0),tint); m.quad(facemat or mat,(0,h,out),(0,h,0),(L,h,0),(L,h,out),tint) if m.near else None
         yb=h*.52; rise=min(clear/2,h-yb-.12) if arch=='round' else min(clear*.8,h-yb-.1)
         if m.near:
-            holes=[(round_arch if arch=='round' else pointed)((i+.5)*p,yb-.01,clear,rise+.01+ (0 if arch=='round' else 0),**({'n':8} if arch=='round' else {'n':4})) for i in range(n)]
+            kk=max(.5,(rise/clear)**2+.25); rr=clear*np.sqrt(kk-.25)
+            holes=[round_arch((i+.5)*p,yb-.01,clear,rise+.01,8) if arch=='round' else pointed((i+.5)*p,yb-.01,clear,rr+.01,kk,4 if not m.cine else 8) for i in range(n)]
             if arch=='round' and rise<clear/2-1e-3: holes=[seg_arch((i+.5)*p,yb-.01,clear,rise+.01,rise,6) for i in range(n)]
             f=sbox(0,yb,L,h).difference(unary_union(holes)); m.poly(facemat or mat,f,out,tint)
             for g in holes:
@@ -452,15 +454,18 @@ def bake(D,rays=40,dist=22.,ground=0.0,extra=None,seed=1):
         a.append(np.clip(ao[inv],0.04,1))
     return D
 def weather(D,strength=1.0,base=0.0):
+    """age: soot and lichen where rain does not wash (low AO), runs below ledges, damp foot, dull upward faces. Marble in 1505 had stood 70-200 years uncleaned"""
     for k,a in D.items():
         P,N,U,C,F,ao=a; big=vnoise(P,1/7.,3)*.6+vnoise(P,1/2.3,5)*.4; v=1+(big-.5)*.22*strength
         grime=np.clip(1-ao,0,1)**1.3*.45*strength; up=np.clip(N[:,1]-.5,0,1)*2; foot=np.exp(-np.maximum(P[:,1]-base,0)/1.1)*.22*strength
-        if k.startswith('marble') : grime=grime*1.15+up*.28; warm=np.array([1.0,.965,.90])
-        elif k.startswith('stone') or k.startswith('brick') or k.startswith('wall'): grime=grime+up*.1; warm=np.array([1.,.97,.92])
+        runs=vnoise(P*[1,.07,1],1.6,11)*.65+vnoise(P*[1,.05,1],.55,12)*.35; runs=np.clip((runs-.45)*2.2,0,1)*(1-up)
+        if k.startswith('marble') : grime=grime*1.35+up*.32+runs*.20*strength; warm=np.array([1.0,.95,.86]); C=C*np.array([.90,.885,.85])
+        elif k.startswith(('stone','brick','wall')): grime=grime+up*.1+runs*.14*strength; warm=np.array([1.,.97,.92])
         elif k.startswith('roof'): grime=grime*.8; v=1+(big-.5)*.34*strength; warm=np.array([1.,.96,.9]); foot=foot*0
         else: grime=grime*.4; warm=np.ones(3); foot=foot*0
-        g=(v*(1-grime)*(1-foot))[:,None]; mix=np.clip(grime+foot,0,1)[:,None]; a[3]=np.clip(C*g*(1-mix+mix*warm),0,2)
+        g=(v*(1-np.clip(grime,0,.8))*(1-foot))[:,None]; mix=np.clip(grime+foot,0,1)[:,None]; a[3]=np.clip(C*g*(1-mix+mix*warm),0,2)
     return D
+TIGHT=dict(p=16,n=10,uv=4096,c=1)      # live models are rounded harder (make.py); film models keep everything
 def write_glb(path,groups,extras):
     """groups: list of (name, D). float GLB, then gltfpack quantises and meshopt-compresses it"""
     bufs=[];views=[];acc=[];meshes=[];nodes=[];mats=[];mi={};off=0
@@ -477,10 +482,10 @@ def write_glb(path,groups,extras):
         for k,(P,N,U,C,F,ao) in D.items():
             if len(F)==0: continue
             if k not in mi: mi[k]=len(mats); mats.append(dict(name=k,doubleSided=k in('cloth_awning','rope'),pbrMetallicRoughness=dict(baseColorFactor=[1,1,1,1],metallicFactor=0,roughnessFactor=.8)))
-            col=np.c_[np.clip(C/2,0,1),ao]; col=np.round(col*255).astype(np.uint8); tris+=len(F)
+            col=np.c_[np.clip(C/2,0,1),ao]; col=np.round(col*255/TIGHT['c'])*TIGHT['c']; col=np.clip(col,0,255).astype(np.uint8); U=np.round(U*TIGHT['uv'])/TIGHT['uv']; tris+=len(F)
             prims.append(dict(attributes=dict(POSITION=put(P.astype('<f4'),34962,5126,'VEC3',mm=True),NORMAL=put(N.astype('<f4'),34962,5126,'VEC3'),TEXCOORD_0=put(U.astype('<f4'),34962,5126,'VEC2'),COLOR_0=put(col,34962,5121,'VEC4',True)),indices=put(F.astype('<u4').ravel(),34963,5125,'SCALAR'),material=mi[k]))
         meshes.append(dict(primitives=prims,name=name)); nodes.append(dict(mesh=len(meshes)-1,name=name,extras=extras if len(groups)==1 else dict(extras,part=name)))
     J=dict(asset=dict(version='2.0',generator='nibbio tools/florence'),scene=0,scenes=[dict(nodes=list(range(len(nodes))),extras=extras)],nodes=nodes,meshes=meshes,materials=mats,accessors=acc,bufferViews=views,buffers=[dict(byteLength=off)])
     j=json.dumps(J,separators=(',',':')).encode(); j+=b' '*((4-len(j)%4)%4); b=b''.join(bufs)
     raw=path+'.raw.glb'; open(raw,'wb').write(struct.pack('<III',0x46546C67,2,20+len(j)+8+len(b))+struct.pack('<II',len(j),0x4E4F534A)+j+struct.pack('<II',len(b),0x004E4942)+b)
-    subprocess.run(['node',RAW+'/npm/node_modules/gltfpack/cli.js','-i',raw,'-o',path,'-cc','-kn','-km','-ke','-vp','16','-vtf','-vn','10','-vc','8'],check=True,stdout=subprocess.DEVNULL); os.remove(raw); return tris
+    subprocess.run(['node',RAW+'/npm/node_modules/gltfpack/cli.js','-i',raw,'-o',path,'-cc','-kn','-km','-ke','-vp',str(TIGHT['p']),'-vtf','-vn',str(TIGHT['n']),'-vc','8'],check=True,stdout=subprocess.DEVNULL); os.remove(raw); return tris

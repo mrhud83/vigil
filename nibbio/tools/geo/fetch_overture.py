@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from proj import CITIES
 OUT = '/home/user/data/geo/overture'; REL = '2026-12-16.0'
 city = sys.argv[1]; w, s, e, n = CITIES[city]['core']
-near = (w - .03, s - .02, e + .03, n + .02); far = (w - .22, s - .15, e + .22, n + .17)
+near = (w - .06, s - .035, e + .08, n + .05); far = (w - .22, s - .15, e + .22, n + .17)
 JOBS = [('buildings', 'building', near), ('buildings', 'building_part', near), ('transportation', 'segment', near), ('base', 'water', far),
         ('base', 'land_use', near), ('base', 'land', near), ('base', 'land_cover', far), ('base', 'infrastructure', near), ('places', 'place', (w, s, e, n))]
 f3 = fs.S3FileSystem(anonymous=True, region='us-west-2')

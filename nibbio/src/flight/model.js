@@ -6,20 +6,15 @@ export const NS = 9;               // stations per wing
 export const NB = 3;               // bending modes per wing (plus the rigid flap angle)
 export const NT = 2;               // torsion modes per wing
 
-export const PROVISIONAL = {
-  hinge: [0.55, 0.0, 0.0],         // right wing hinge (left is mirrored)
-  semi: 5.6,                       // hinge to tip along the spar, m
-  glideDihedral: 0.07,             // unloaded flap angle in the glide position, rad
-  sweepZ: null,
-  chordAt: r => 1.95 * Math.sqrt(Math.max(0.05, 1 - Math.pow(Math.max(0, r - 0.05), 2.6))) * (0.80 + 0.20 * Math.min(1, r / 0.25)),
-  leAt: r => -0.42 + 0.40 * r * r, // z of the leading edge relative to the hinge
-  sparFrac: 0.16,                  // elastic axis, fraction of chord from the leading edge
-  massWing: 24,                    // spars, ribs, lashings and cloth, one wing, kg
-  E: 9.0e9, sparRoot: 0.100, sparTip: 0.036,  // equivalent round spar, wood along the grain
-  GJroot: 9000, GJtip: 1300,      // N m^2, two spars tied by ribs and cloth
-  frame: { m: 38, c: [0, -0.35, 0.15], size: [1.3, 0.8, 1.9] },
-  pilot: { m: 72, c: [0, -0.62, 0.30], size: [0.45, 0.28, 1.6] },
-  tail: { m: 9, z0: 1.15, z1: 4.0, y0: -0.30, y1: -0.42, w0: 0.55, w1: 1.15, droop: 0.12 }
+// What the rig does not state. gain is the one large liberty: see docs/PHYSICS.md, "Tuned, not physical".
+export const EXTRA = {
+  gain: 2.6,            // the cloth surfaces work as if the air were this much denser
+  flex: 2.4,             // multiplies the bending compliance of the poles (lashed, jointed, green wood; tuned so the bow is visible)
+  twistFlex: 1.1,        // same for torsion
+  glideDihedral: 0.10,   // unloaded flap angle in glide, rad
+  sweepTrim: 0.0,        // wing sweep in flight (rig units, + aft), rad
+  washout: -0.03,        // rad at the tip, added to the built shape
+  clampX: 0.33           // the poles leave their supports here (upright forks), m
 };
 
 // symmetric Jacobi eigen-solver (small matrices, start-up only)
@@ -54,56 +49,57 @@ function modes(F, m, count) {
 }
 
 export function buildModel(rig, over = {}) {
-  const P = { ...PROVISIONAL, ...(rig && rig.flight ? rig.flight : {}), ...over }, n = NS;
-  const y = [], dy = [], c = [], zLE = [], zEA = [], m = [], It = [], r = [];
-  const edges = []; for (let i = 0; i <= n; i++) edges.push(P.semi * i / n);
-  const EI = s => { const q = s / P.semi, d = P.sparRoot + (P.sparTip - P.sparRoot) * q; return P.E * Math.PI * d ** 4 / 64 * (P.sparCount || 1); };
-  const GJ = s => P.GJroot + (P.GJtip - P.GJroot) * s / P.semi;
-  let area = 0, mw = 0;
+  const X = { ...EXTRA, ...over }, R = rig, n = NS, ST = R.STATIONS, SX = R.STATION_X, J = R.HINGE.sweep.point, half = R.SPAN / 2;
+  // --- cut the rest surface into nine streamwise strips -------------------------------------------------
+  const FU = 92, FV = 20, pts = []; for (let c = 0; c <= FU; c++) for (let r = 0; r <= FV; r++) pts.push(R.wingSurface(c / 4, (r / FV) * R.clothRowV(c / 4, R.CLOTH_WING.nv - 1)));
+  const cut = x => { // crossing points (z, y) of the plane x = const
+    const o = []; for (let c = 0; c <= FU; c++) for (let r = 0; r <= FV; r++) { const a = pts[c * (FV + 1) + r];
+      for (const q of [c < FU ? pts[(c + 1) * (FV + 1) + r] : null, r < FV ? pts[c * (FV + 1) + r + 1] : null]) { if (!q || a[0] === q[0] || (a[0] - x) * (q[0] - x) > 0) continue; const t = (x - a[0]) / (q[0] - a[0]); o.push([a[2] + t * (q[2] - a[2]), a[1] + t * (q[1] - a[1])]); } }
+    return o.sort((a, b) => a[0] - b[0]); };
+  let x0 = 9; for (const p of pts) if (p[0] < x0) x0 = p[0];
+  const interp = (arr, x) => { let i = 0; while (i < SX.length - 2 && x > SX[i + 1]) i++; const t = Math.min(1.2, Math.max(0, (x - SX[i]) / (SX[i + 1] - SX[i]))); return arr[i] + t * (arr[i + 1] - arr[i]); };
+  const y = [], dy = [], c = [], zLE = [], zEA = [], ea = [], m = [], It = [], r = [], y0 = [], slope0 = [], inc0 = [], camb = [], zCG = []; let area = 0;
+  const axZ = SX.map((_, i) => ST[i].axis[2]), axY = SX.map((_, i) => ST[i].axis[1]);
+  const EI = x => Math.max(300, interp(ST.map(s => s.EI), x)) / X.flex, GJ = x => Math.max(80, interp(ST.map(s => s.GJ), x)) / X.twistFlex;
+  const Q = R.SPARS.leading.pts.concat(R.SPARS.tipPole.pts.slice(1));
+  const lead = x => { let i = 0; while (i < Q.length - 2 && x > Q[i + 1][0]) i++; const t = Math.min(1, Math.max(0, (x - Q[i][0]) / (Q[i + 1][0] - Q[i][0] || 1))); return Q[i][2] + t * (Q[i + 1][2] - Q[i][2]); };
+  const lineM = ST.map(s => s.mass / s.width);
   for (let i = 0; i < n; i++) {
-    const a = edges[i], b = edges[i + 1], ym = (a + b) / 2, rr = ym / P.semi;
-    // chord averaged over the strip
-    let ch = 0, le = 0, w = 0; for (let k = 0; k < 8; k++) { const q = (a + (b - a) * (k + .5) / 8) / P.semi, cq = P.chordAt(q); ch += cq / 8; le += P.leAt(q) * cq; w += cq; }
-    y.push(ym); dy.push(b - a); c.push(ch); zLE.push(le / w); r.push(rr);
-    zEA.push(le / w + P.sparFrac * ch);
-    area += ch * (b - a);
-    const d = P.sparRoot + (P.sparTip - P.sparRoot) * rr;
-    m.push((d * d * 900 + 1.1 * ch) * (b - a)); mw += m[i];      // spar volume plus ribs and cloth per chord
+    const a = x0 + (half - x0) * i / n, b = x0 + (half - x0) * (i + 1) / n; let ch = 0, le = 0, inc = 0, cb = 0, wt = 0, ym = 0; const N = 9;
+    for (let k = 0; k < N; k++) { const x = a + (b - a) * (k + .5) / N, o = cut(x); if (o.length < 2) continue; const A = o[0], B = o[o.length - 1], L = B[0] - A[0]; if (L < 0.02) continue;
+      let hi = 0; for (const p of o) hi = Math.max(hi, p[1] - (A[1] + (B[1] - A[1]) * (p[0] - A[0]) / L));
+      ch += L / N; le += A[0] * L; inc += Math.atan2(A[1] - B[1], L) * L; cb += hi; ym += x * L; wt += L; }
+    const xm = ym / wt; y.push(xm); dy.push(b - a); c.push(ch); zLE.push(le / wt); r.push((xm - x0) / (half - x0)); inc0.push(inc / wt); camb.push(cb / wt);
+    const zl = lead(xm), za = interp(axZ, xm), e = zl + (za - zl) * 0.55;     // elastic axis between the two spars
+    zEA.push(e); ea.push((e - le / wt) / ch); y0.push(interp(axY, xm)); slope0.push((interp(axY, xm + 0.05) - interp(axY, xm - 0.05)) / 0.1);
+    let mm = 0; for (let k = 0; k < 10; k++) mm += interp(lineM, a + (b - a) * (k + .5) / 10) * (b - a) / 10; m.push(mm); zCG.push(e + 0.10 * ch); It.push(mm * (0.30 * ch) ** 2); area += ch * (b - a);
   }
-  for (let i = 0; i < n; i++) { m[i] *= P.massWing / mw; It.push(m[i] * (0.30 * c[i]) ** 2 + m[i] * (0.16 * c[i]) ** 2); }
-  // bending flexibility: F_ij = int_0^min (yi-s)(yj-s)/EI ds, slope flexibility for the local dihedral
-  const K = 60, F = [], G = [], Sl = [];
-  for (let i = 0; i < n; i++) { F.push([]); G.push([]); Sl.push([]);
-    for (let j = 0; j < n; j++) {
-      const L = Math.min(y[i], y[j]); let f = 0, g = 0, sl = 0;
-      for (let k = 0; k < K; k++) { const s = L * (k + .5) / K, e = EI(s); f += (y[i] - s) * (y[j] - s) / e * L / K; g += 1 / GJ(s) * L / K; sl += (y[j] - s) / e * L / K; }
-      F[i].push(f); G[i].push(g); Sl[i].push(sl);
-    } }
-  const bend = modes(F, m, NB), tors = modes(G, It, NT);
-  // slope of each mode at each station: phi' = w^2 * Sl * (m phi)
-  for (const b of bend) b.dphi = y.map((_, i) => { let s = 0; for (let j = 0; j < n; j++) s += Sl[i][j] * m[j] * b.phi[j]; return s * b.w * b.w; });
-  // tip values, extrapolated to the end of the spar
-  const tip = b => b.phi[n - 1] + (b.dphi ? b.dphi[n - 1] : (b.phi[n - 1] - b.phi[n - 2]) / (y[n - 1] - y[n - 2])) * (P.semi - y[n - 1]);
-  bend.forEach(b => { b.tip = tip(b); }); tors.forEach(b => { b.tip = tip(b); });
+  const mw = m.reduce((a, b) => a + b, 0), wingTotal = ST.reduce((a, s) => a + s.mass, 0), inner = 2 * Math.max(0, wingTotal - mw);
+  // --- flexibility of the tapered poles: F_ij = int (xi-s)(xj-s)/EI ds from the supports outward -----------
+  const K = 60, x0b = X.clampX, x0t = J[0];
+  const fl = (xi, xj) => { const L = Math.min(xi, xj) - x0b; if (L <= 0) return 0; let f = 0; for (let k = 0; k < K; k++) { const s = x0b + L * (k + .5) / K; f += (xi - s) * (xj - s) / EI(s) * L / K; } return f; };
+  const sl = (xi, xj) => { const L = Math.min(xi, xj) - x0b; if (L <= 0) return 0; let f = 0; for (let k = 0; k < K; k++) { const s = x0b + L * (k + .5) / K; f += (xj - s) / EI(s) * L / K; } return f; };
+  const gl = (xi, xj) => { const L = Math.min(xi, xj) - x0t; if (L <= 0) return 0; let f = 0; for (let k = 0; k < K; k++) f += 1 / GJ(x0t + L * (k + .5) / K) * L / K; return f; };
+  const F = y.map(a => y.map(b => fl(a, b))), GG = y.map(a => y.map(b => gl(a, b) + 1e-7 * (a === b)));
+  const bend = modes(F, m, NB), tors = modes(GG, It, NT);
+  const at = (b, f, mass, x) => { let s = 0; for (let j = 0; j < n; j++) s += f(x, y[j]) * mass[j] * b.phi[j]; return s * b.w * b.w; };
+  for (const b of bend) { b.dphi = y.map(x => at(b, sl, m, x)); b.st = SX.map(x => at(b, fl, m, x)); b.tip = at(b, fl, m, half); }
+  for (const b of tors) { b.st = SX.map(x => at(b, gl, It, x)); b.tip = at(b, gl, It, half); }
 
-  // lifting line influence (downwash at strip i of wing pair from horseshoes j), index 0..n-1 right, n..2n-1 left
-  const T = 2 * n, A = new Float64Array(T * T), hx = P.hinge[0];
-  const X = k => k < n ? hx + y[k] : -(hx + y[k - n]);
-  for (let i = 0; i < T; i++) for (let j = 0; j < T; j++) {
-    const h = dy[j % n] / 2, x1 = X(j) - h, x2 = X(j) + h, xi = X(i);
-    A[i * T + j] = (1 / (x2 - xi) - 1 / (x1 - xi)) / (4 * Math.PI);   // positive = downwash for positive circulation
-  }
+  // --- lifting line: downwash at strip i from the horseshoe of strip j (0..8 right, 9..17 left) -------------
+  const T = 2 * n, A = new Float64Array(T * T), mid = i => x0 + (half - x0) * (i + .5) / n, XX = k => k < n ? mid(k) : -mid(k - n);
+  for (let i = 0; i < T; i++) for (let j = 0; j < T; j++) { const h = dy[0] / 2, xi = XX(i); A[i * T + j] = (1 / (XX(j) + h - xi) - 1 / (XX(j) - h - xi)) / (4 * Math.PI); }
 
-  // tail: long low surface behind the pilot, 3 strips along its length, each split left and right
-  const t = P.tail, tail = { ...t, st: [], area: 0 };
-  for (let k = 0; k < 3; k++) for (const sgn of [-1, 1]) {
-    const q = (k + .5) / 3, wid = t.w0 + (t.w1 - t.w0) * q, len = (t.z1 - t.z0) / 3;
-    const S = wid * len / 2; tail.area += S;
-    tail.st.push({ x: sgn * wid * 0.25, y: t.y0 + (t.y1 - t.y0) * q, z: t.z0 + (t.z1 - t.z0) * q, S, sgn, q });
-  }
-  // aspect ratio of the whole tail, for its lift slope
-  tail.AR = Math.max(t.w0, t.w1) ** 2 / tail.area;
-  let zc = 0; for (const s of tail.st) zc += s.S * s.z / tail.area; tail.zc = zc;
+  const Ac = Float64Array.from({ length: T }, (_, i) => { const xi = XX(i); return (1 / (x0 - xi) - 1 / (-x0 - xi)) / (4 * Math.PI); });   // the open middle
 
-  return { P, n, y, dy, c, zLE, zEA, m, It, r, bend, tors, A, tail, area: area * 2, span: 2 * (hx + P.semi), hinge: P.hinge, mass: P.massWing * 2 + P.frame.m + P.pilot.m + t.m, semi: P.semi, F, chordMean: area / P.semi };
+  // --- tail: three slices along its length, each with a left and right half --------------------------------
+  const th = R.TAIL.hinge, tp = R.MASS.parts.find(p => p.id === 'tail'), tail = { hinge: th, st: [], area: 0, side: 0, z0: th[2], z1: th[2] + R.TAIL.length, m: tp.mass, c: tp.c }; let zc = 0, wmax = 0;
+  for (let k = 0; k < 3; k++) { const N = 6; let S = 0, x = 0, yy = 0, z = 0, side = 0;
+    for (let j = 0; j < N; j++) { const t = (k + (j + .5) / N) / 3, lo = R.tailSurface(8, t), hi = R.tailSurface(5, t), dz = R.TAIL.length / 3 / N, w = Math.max(lo[0], hi[0]); S += w * dz; x += w * .45 * w * dz; yy += (lo[1] * .5 + hi[1] * .5) * w * dz; z += lo[2] * w * dz; side += Math.abs(hi[1] - lo[1]) * dz; wmax = Math.max(wmax, w); }
+    for (const sgn of [-1, 1]) tail.st.push({ x: sgn * x / S, y: yy / S, z: z / S, S, sgn, q: (k + .5) / 3 }); tail.area += 2 * S; tail.side += side; zc += 2 * S * z / S; }
+  tail.zc = zc / tail.area; tail.AR = (2 * wmax) ** 2 / tail.area;
+  const pil = R.MASS.parts.find(p => p.id === 'pilot'), wing = R.MASS.parts.find(p => /wing/.test(p.id));
+  const lumps = R.MASS.parts.filter(p => p !== pil && p !== wing && p !== tp).map(p => ({ m: p.mass, c: p.c })); lumps.push({ m: inner, c: [0, 0.2, -0.4] });
+  return { X, n, x0, half, y, dy, c, zLE, zEA, zCG, ea, m, It, r, y0, slope0, inc0, camb, bend, tors, A, Ac, tail, lumps, pilot: { m: pil.mass, c: pil.c, size: [0.42, 0.24, 1.65], shift: R.PILOT.shift }, J,
+    area: 2 * area, span: 2 * half, mass: lumps.reduce((a, l) => a + l.m, 0) + pil.mass + 2 * mw + tail.m, hy: R.HINGE.flap.point[1], flapMin: R.HINGE.flap.min, flapMax: R.HINGE.flap.max, skidY: R.AERO.groundPoint, chordMean: area / (half - x0), SX };
 }
