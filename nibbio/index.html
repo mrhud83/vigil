@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#14110d">
+<title>Leonardo's Flying Machine</title>
+<meta name="description" content="Ride Leonardo da Vinci's ornithopter over Renaissance Florence, Rome and Capri.">
+<link rel="stylesheet" href="./src/ui/ui.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body data-screen="menu">
+<canvas id="view" aria-label="Flight view" tabindex="0"></canvas>
+<div id="veil" aria-hidden="true"></div>
+
+<main id="menu">
+  <h1>Leonardo's flying machine</h1>
+  <div class="places" role="radiogroup" aria-label="Place">
+    <button role="radio" data-city="florence" aria-checked="true"><span>Florence</span><small>as it stood in 1505</small></button>
+    <button role="radio" data-city="rome" aria-checked="false" aria-disabled="true"><span>Rome</span><small>next, as it stood in 1513</small></button>
+    <button role="radio" data-city="capri" aria-checked="false" aria-disabled="true"><span>Capri</span><small>after Rome</small></button>
+  </div>
+  <div class="launch">
+    <div class="sunpath" id="menuSun"></div>
+    <button id="fly" class="go">Fly</button>
+  </div>
+</main>
+
+<section id="loading" role="status" aria-live="polite"><p id="loadText">Lashing the wings</p><progress id="loadBar" max="1" value="0"></progress></section>
+
+<div id="hud">
+  <button id="btnMenu" aria-label="Settings">Settings</button>
+  <button id="btnView" aria-label="Change view">Chase view</button>
+  <p id="hint"></p>
+  <div id="gauge" aria-hidden="true"><span id="gAlt"></span><span id="gSpd"></span></div>
+</div>
+
+<div id="touch" aria-hidden="true"><div id="stick"><i></i></div><button id="flapBtn">Flap</button></div>
+
+<dialog id="settings" aria-label="Settings">
+  <form method="dialog">
+    <fieldset><legend>Time of day</legend><div class="sunpath" id="setSun"></div></fieldset>
+    <fieldset><legend>Place</legend><div class="seg" id="setCity"></div></fieldset>
+    <fieldset><legend>Picture quality</legend><div class="seg" id="setQuality"></div><p class="note" id="qNote"></p></fieldset>
+    <fieldset class="toggles"><legend>Flying</legend>
+      <label><input type="checkbox" id="optAssist" checked> Steadying hand</label>
+      <label><input type="checkbox" id="optInvert"> Invert pitch</label>
+      <label id="tiltRow" hidden><input type="checkbox" id="optTilt"> Steer by tilting the phone</label>
+      <label><input type="checkbox" id="optSound" checked> Sound</label>
+      <label><input type="checkbox" id="optGauge"> Show height and speed</label>
+    </fieldset>
+    <details><summary>Keys</summary>
+      <dl><dt>A D or arrows</dt><dd>shift weight left and right</dd><dt>W S</dt><dd>nose down, nose up</dd><dt>Space</dt><dd>beat the wings</dd><dt>Shift</dt><dd>beat harder</dd><dt>C</dt><dd>change view</dd><dt>Mouse drag</dt><dd>look around</dd><dt>T</dt><dd>next time of day</dd><dt>R</dt><dd>start again from the launch</dd><dt>H</dt><dd>hide everything</dd></dl>
+    </details>
+    <div class="row"><button value="close" class="go">Back to the air</button><button type="button" id="toMenu">Choose another flight</button></div>
+    <p class="note"><a href="./docs/SOURCES.md" target="_blank" rel="noopener">Sources and credits</a></p>
+  </form>
+</dialog>
+<section id="fail" role="alert" hidden><p id="failText"></p><button onclick="location.reload()">Try again</button></section>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
