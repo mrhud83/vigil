@@ -6,7 +6,7 @@ import { createInput } from './ui/input.js';
 import { createAudio } from './audio/audio.js';
 
 const $ = (id) => document.getElementById(id), P = new URLSearchParams(location.search), store = { get: (k, d) => { try { return localStorage.getItem('leo.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('leo.' + k, v); } catch {} } };
-const CITY = { florence: { lat: 43.7731, lon: 11.2560, name: 'Florence' }, rome: { lat: 41.8986, lon: 12.4769, name: 'Rome' }, capri: { lat: 40.5507, lon: 14.2430, name: 'Capri' } };
+const CITY = { florence: { lat: 43.7731, lon: 11.2560, name: 'Florence' }, rome: { lat: 41.8986, lon: 12.4769, name: 'Rome' }, venice: { lat: 45.4341, lon: 12.3388, name: 'Venice' } };
 const READY = ['florence'];                    // places that have passed review
 const S = { city: READY.includes(P.get('city')) ? P.get('city') : 'florence', time: TIMES.some(([k]) => k === P.get('time')) ? P.get('time') : 'golden', quality: null, view: P.get('view') === 'gopro' ? 'gopro' : 'chase', screen: 'menu' };
 const canvas = $('view'), input = createInput(canvas), audio = createAudio();
